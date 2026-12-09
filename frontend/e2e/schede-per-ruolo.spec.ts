@@ -59,3 +59,11 @@ test('Account senza aziende: pagina "non abilitato" ed Esci', async ({ page }) =
   await page.getByTestId('esci').click();
   await expect(page).toHaveURL(/\/login$/);
 });
+
+test('Link di una notifica: apre la pagina nell\'azienda indicata', async ({ page }) => {
+  await accedi(page, [azienda(1, 'Amministratore'), azienda(2, 'Operatore')]);
+  await expect(page.getByTestId('selettore-azienda')).toBeVisible();
+  await page.goto('/oggi?azienda=2');
+  await expect(page).toHaveURL(/\/oggi$/);
+  await expect.poll(() => schede(page)).toEqual(['oggi', 'storico']);
+});

@@ -6,5 +6,9 @@ export const environment = {
     authDomain: 'green-sheets-ef2ac.firebaseapp.com',
     projectId: 'green-sheets-ef2ac',
     appId: '1:170061183644:web:f6d8b232ec39b94837cb59',
+    messagingSenderId: '170061183644',
   },
+  // Chiave pubblica VAPID: console Firebase → Impostazioni progetto → Cloud Messaging → Certificati push web.
+  // Vuota = notifiche non disponibili.
+  vapidKey: '',
 };

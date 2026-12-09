@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateChildFn, CanActivateFn, Router } from '@angular/router';
 import { AuthService } from './auth.service';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import { SessioneService } from './sessione.service';
@@ -25,6 +25,21 @@ export const authGuard: CanActivateFn = async () => {
   const me = sessione.me()!;
   if (me.aziende.length === 0 && !me.gestorePiattaforma) return router.parseUrl('/non-abilitato');
   return true;
+};
+
+/**
+ * Link delle notifiche (`/oggi/nuovo?azienda=3`): prima di aprire la pagina si passa all'azienda indicata, se è tra
+ * quelle dell'utente, poi si prosegue sullo stesso indirizzo senza il parametro.
+ */
+export const aziendaDaLink: CanActivateChildFn = async (_route, state) => {
+  const router = inject(Router);
+  const azienda = inject(AziendaCorrenteService);
+  const url = router.parseUrl(state.url);
+  const id = Number(url.queryParams['azienda']);
+  if (!('azienda' in url.queryParams)) return true;
+  delete url.queryParams['azienda'];
+  if (azienda.aziende().some((a) => a.id === id) && id !== azienda.aziendaId()) await azienda.imposta(id);
+  return url;
 };
 
 /** Pagine di accesso: se la sessione c'è già si va direttamente all'app. */

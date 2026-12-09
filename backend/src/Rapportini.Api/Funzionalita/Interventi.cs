@@ -6,6 +6,7 @@ using Rapportini.Domain.Contesto;
 using Rapportini.Domain.Entita;
 using Rapportini.Infrastructure.Calcolo;
 using Rapportini.Infrastructure.Contesto;
+using Rapportini.Infrastructure.Notifiche;
 using Rapportini.Infrastructure.Persistenza;
 
 namespace Rapportini.Api.Funzionalita;
@@ -395,7 +396,7 @@ public static class InterventiEndpoints
 
     /// <summary>Dipendenze del salvataggio, raccolte per non ripeterle in ogni endpoint.</summary>
     public sealed record Servizi(RapportiniDbContext Db, ContestoRichiesta Ctx, ValidatoreIntervento Validatore,
-        IStatoPeriodo Periodo, ListinoProvider Listino, CalcolatoreImporti Calcolatore);
+        IStatoPeriodo Periodo, ListinoProvider Listino, CalcolatoreImporti Calcolatore, ServizioNotifiche Notifiche);
 
     // --- Suggerimenti ---
 
@@ -498,18 +499,25 @@ public static class InterventiEndpoints
         }
 
         // Colleghi presenti: proposta ai nuovi; ai colleghi tolti si annullano le proposte non ancora confermate.
+        var nuoviDestinatari = new List<int>();
         if (req.ColleghiIds is { } colleghiIds)
         {
             var voluti = colleghiIds.ToHashSet();
             var attuali = esistente is null ? [] : await s.Db.ProposteInterventi.Where(p => p.InterventoOrigineId == i.Id).ToListAsync(ct);
             s.Db.ProposteInterventi.RemoveRange(attuali.Where(p => !voluti.Contains(p.DestinatarioId) && p.Stato != StatoProposta.Confermata));
             foreach (var id in voluti.Where(id => attuali.All(p => p.DestinatarioId != id)))
+            {
                 i.Proposte.Add(new PropostaIntervento { DestinatarioId = id });
+                nuoviDestinatari.Add(id);
+            }
         }
 
         if (esistente is null) s.Db.Interventi.Add(i);
         await s.Db.SaveChangesAsync(ct);
-        return (null, await ConDettagli(s.Db).FirstAsync(x => x.Id == i.Id, ct));
+        var salvato = await ConDettagli(s.Db).FirstAsync(x => x.Id == i.Id, ct);
+        // Notifica ai colleghi appena indicati: un invio non riuscito non annulla il salvataggio.
+        await NotificheProposte.InviaAsync(s.Db, s.Notifiche, salvato, nuoviDestinatari, ct);
+        return (null, salvato);
     }
 
     /// <summary>

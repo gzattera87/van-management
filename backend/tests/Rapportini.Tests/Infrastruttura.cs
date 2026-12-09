@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.EntityFrameworkCore;
@@ -42,14 +43,24 @@ public sealed class AppFactory : WebApplicationFactory<Program>
 {
     public const string ProjectId = "test-project";
     private static readonly SymmetricSecurityKey Chiave = new(Encoding.UTF8.GetBytes("chiave-di-test-molto-lunga-almeno-32-byte!!"));
+    public const string SchedulerAudience = "https://rapportini-api-test.a.run.app";
+    public const string SchedulerServiceAccount = "scheduler-invoker@test-project.iam.gserviceaccount.com";
     private readonly string _connectionString;
     private readonly string? _bootstrapEmail;
+    private readonly TimeProvider? _orologio;
 
-    private AppFactory(string cs, string? bootstrapEmail) { _connectionString = cs; _bootstrapEmail = bootstrapEmail; }
+    /// <summary>FCM finto: registra i messaggi e simula i token non più registrati.</summary>
+    public FcmFinto Fcm { get; } = new();
 
-    public static async Task<AppFactory> CreaAsync(PostgresFixture pg, string? bootstrapEmail = null)
+    private AppFactory(string cs, string? bootstrapEmail, TimeProvider? orologio)
     {
-        var f = new AppFactory(await pg.NuovoDatabaseAsync(), bootstrapEmail);
+        _connectionString = cs; _bootstrapEmail = bootstrapEmail; _orologio = orologio;
+    }
+
+    /// <param name="orologio">Orologio dell'app (es. FakeTimeProvider); null = ora di sistema.</param>
+    public static async Task<AppFactory> CreaAsync(PostgresFixture pg, string? bootstrapEmail = null, TimeProvider? orologio = null)
+    {
+        var f = new AppFactory(await pg.NuovoDatabaseAsync(), bootstrapEmail, orologio);
         await using var scope = f.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<RapportiniDbContext>().Database.MigrateAsync();
         return f;
@@ -72,14 +83,46 @@ public sealed class AppFactory : WebApplicationFactory<Program>
         builder.UseSetting("Cache:TtlSecondi", "0");
         builder.UseSetting("Geo:Provider", "Fake");
         if (_bootstrapEmail is not null) builder.UseSetting("Bootstrap:AdminEmail", _bootstrapEmail);
-        builder.ConfigureServices(s => s.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
+        builder.UseSetting("Scheduler:Audience", SchedulerAudience);
+        builder.UseSetting("Scheduler:ServiceAccount", SchedulerServiceAccount);
+        builder.ConfigureServices(s =>
         {
-            o.Authority = null;
-            o.MetadataAddress = null!;
-            o.Configuration = new OpenIdConnectConfiguration();
-            o.TokenValidationParameters.IssuerSigningKey = Chiave;
-            o.TokenValidationParameters.ValidateIssuerSigningKey = true;
-        }));
+            // Firebase e Google OIDC firmati con la stessa chiave di test: li distinguono issuer e audience.
+            foreach (var schema in new[] { JwtBearerDefaults.AuthenticationScheme, Rapportini.Api.Auth.SchedulerAuth.Schema })
+                s.PostConfigure<JwtBearerOptions>(schema, o =>
+                {
+                    o.Authority = null;
+                    o.MetadataAddress = null!;
+                    o.Configuration = new OpenIdConnectConfiguration();
+                    o.TokenValidationParameters.IssuerSigningKey = Chiave;
+                    o.TokenValidationParameters.ValidateIssuerSigningKey = true;
+                    // Con l'orologio finto i token (firmati con l'ora reale) non devono scadere "nel passato".
+                    if (_orologio is not null) o.TokenValidationParameters.ValidateLifetime = false;
+                });
+            s.RemoveAll<Rapportini.Infrastructure.Notifiche.IClientFcm>();
+            s.AddSingleton<Rapportini.Infrastructure.Notifiche.IClientFcm>(Fcm);
+            if (_orologio is not null)
+            {
+                s.RemoveAll<TimeProvider>();
+                s.AddSingleton(_orologio);
+            }
+        });
+    }
+
+    /// <summary>Token OIDC "di Google" come quello di Cloud Scheduler.</summary>
+    public static string TokenScheduler(string email = SchedulerServiceAccount, string audience = SchedulerAudience, bool verificata = true)
+    {
+        var jwt = new JwtSecurityToken(Rapportini.Api.Auth.SchedulerAuth.IssuerGoogle, audience,
+            [new("email", email), new("email_verified", verificata ? "true" : "false", ClaimValueTypes.Boolean), new("sub", "1234567890")],
+            DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddHours(1), new SigningCredentials(Chiave, SecurityAlgorithms.HmacSha256));
+        return new JwtSecurityTokenHandler().WriteToken(jwt);
+    }
+
+    public HttpClient ClientScheduler(string? token = null)
+    {
+        var c = CreateClient();
+        c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token ?? TokenScheduler());
+        return c;
     }
 
     public static string Token(string uid, string email, bool verificata = true, string? name = null,
@@ -144,6 +187,35 @@ public sealed class AppFactory : WebApplicationFactory<Program>
             await db.SaveChangesAsync();
         });
         return d;
+    }
+}
+
+public sealed class FcmFinto : Rapportini.Infrastructure.Notifiche.IClientFcm
+{
+    private readonly object _lock = new();
+    private readonly List<Rapportini.Infrastructure.Notifiche.MessaggioPush> _inviati = [];
+    /// <summary>Token a cui FCM risponde "non registrato".</summary>
+    public HashSet<string> NonRegistrati { get; } = [];
+
+    public List<Rapportini.Infrastructure.Notifiche.MessaggioPush> Inviati { get { lock (_lock) return [.. _inviati]; } }
+    public List<Rapportini.Infrastructure.Notifiche.MessaggioPush> A(string token) => Inviati.Where(m => m.Token == token).ToList();
+    public void Svuota() { lock (_lock) _inviati.Clear(); }
+
+    public Task<IReadOnlyList<Rapportini.Infrastructure.Notifiche.EsitoInvio>> InviaAsync(
+        IReadOnlyList<Rapportini.Infrastructure.Notifiche.MessaggioPush> messaggi, CancellationToken ct)
+    {
+        var esiti = new List<Rapportini.Infrastructure.Notifiche.EsitoInvio>();
+        lock (_lock)
+            foreach (var m in messaggi)
+            {
+                if (NonRegistrati.Contains(m.Token)) esiti.Add(Rapportini.Infrastructure.Notifiche.EsitoInvio.TokenNonValido);
+                else
+                {
+                    _inviati.Add(m);
+                    esiti.Add(Rapportini.Infrastructure.Notifiche.EsitoInvio.Inviato);
+                }
+            }
+        return Task.FromResult<IReadOnlyList<Rapportini.Infrastructure.Notifiche.EsitoInvio>>(esiti);
     }
 }
 

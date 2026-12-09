@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, UrlTree, provideRouter } from '@angular/router';
 import { AuthService } from './auth.service';
-import { authGuard, soloAmministratore } from './guards';
+import { authGuard, aziendaDaLink, soloAmministratore } from './guards';
 import { Me } from './modelli';
 import { SessioneService } from './sessione.service';
 import { AziendaCorrenteService } from './azienda-corrente.service';
@@ -38,6 +38,25 @@ describe('guard', () => {
   it('account con un\'azienda entra', async () => {
     config(true, profilo([{ id: 1, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Operatore', registraOre: true }]));
     expect(await esegui(authGuard)).toBe(true);
+  });
+
+  it('link di una notifica: passa all\'azienda indicata e prosegue senza il parametro', async () => {
+    config(true, profilo([
+      { id: 1, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Operatore', registraOre: true },
+      { id: 2, ragioneSociale: 'B', dipendenteId: 2, ruolo: 'Amministratore', registraOre: true },
+    ]));
+    const az = TestBed.inject(AziendaCorrenteService);
+    await az.imposta(1);
+    const router = TestBed.inject(Router);
+    const link = (url: string) => TestBed.runInInjectionContext(() => aziendaDaLink({} as never, { url } as never));
+
+    const r = (await link('/mese?azienda=2&anno=2025')) as UrlTree;
+    expect(router.serializeUrl(r)).toBe('/mese?anno=2025');
+    expect(az.aziendaId()).toBe(2);
+    // Senza parametro si prosegue; un'azienda non propria è ignorata.
+    expect(await link('/oggi')).toBe(true);
+    expect(router.serializeUrl((await link('/oggi/nuovo?azienda=99')) as UrlTree)).toBe('/oggi/nuovo');
+    expect(az.aziendaId()).toBe(2);
   });
 
   it('operatore su pagina amministrativa torna a Oggi', async () => {

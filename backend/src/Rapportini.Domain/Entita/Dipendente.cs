@@ -19,6 +19,10 @@ public class Dipendente : IDiAzienda, IConAudit
     public decimal? CostoOrario { get; set; }
     /// <summary>Costo aziendale orario: serve solo per la marginalità.</summary>
     public decimal? CostoInternoOrario { get; set; }
+    /// <summary>Il dipendente vuole il promemoria giornaliero (lo decide dal proprio profilo).</summary>
+    public bool PromemoriaAttivi { get; set; } = true;
+    /// <summary>Data (locale dell'azienda) dell'ultimo promemoria giornaliero: al massimo uno al giorno.</summary>
+    public DateOnly? UltimoPromemoriaIl { get; set; }
     public int? ModificatoDaId { get; set; }
     public DateTimeOffset CreatoIl { get; set; }
     public DateTimeOffset ModificatoIl { get; set; }

@@ -50,3 +50,22 @@ gestione-casa). Payload `webpush` con `fcm_options.link` alla rotta dell'app.
 `firebase/messaging` con `firebase-messaging-sw.js` affiancato al service worker
 Angular (scope distinti o import nello stesso SW, da verificare con uno spike).
 Su iOS l'app spiega come aggiungerla alla schermata Home prima di chiedere il permesso.
+
+**Esito dello spike (0.1): un solo service worker, quello Angular.** Niente
+`firebase-messaging-sw.js`. Il service worker Angular (`ngsw-worker.js`, scope radice)
+gestisce già `push` e `notificationclick`: mostra `notification` del payload (titolo,
+testo, icona, `data`) e al tocco esegue `data.onActionClick.default`. Il backend manda
+quindi `webpush.notification` con
+`data.onActionClick.default = { operation: "navigateLastFocusedOrOpen", url: <rotta> }`
+(più `fcm_options.link` assoluto). Il client ottiene il token con
+`getToken(messaging, { vapidKey, serviceWorkerRegistration: await navigator.serviceWorker.ready })`,
+cioè con la registrazione di ngsw. Un solo SW nello scope radice è anche ciò che serve su iOS
+(PWA aggiunta alla schermata Home, iOS 16.4+). Limiti: le notifiche funzionano solo nella
+build di produzione (ngsw è spento in sviluppo e negli e2e) e richiedono la chiave VAPID
+in `environment.vapidKey`. La prova sui dispositivi reali (Android Chrome, iPhone) resta
+manuale, dopo il deploy.
+
+Le rotte delle notifiche portano l'azienda (`/oggi/nuovo?azienda=3`): il guard
+`aziendaDaLink` sulle pagine della shell passa a quell'azienda e prosegue senza il parametro.
+Preferenza e stato del dispositivo sono nella sezione "Promemoria" del menu laterale (il
+"profilo"); l'orario lo imposta l'amministratore in Impostazioni.

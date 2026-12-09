@@ -35,6 +35,7 @@ builder.Services.AddScoped<DashboardService>();
 // Licenza Community: gratuita per imprese con fatturato annuo sotto 1 milione di dollari.
 QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 builder.Services.AddServizioGeografico(cfg);
+builder.Services.AddNotifiche(cfg);
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 builder.Services.AddValidatorsFromAssemblyContaining<NuovaAziendaValidator>();
@@ -48,10 +49,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         o.MapInboundClaims = false;
         o.TokenValidationParameters.ValidIssuer = $"https://securetoken.google.com/{projectId}";
         o.TokenValidationParameters.ValidAudience = projectId;
-    });
+    })
+    // Cloud Scheduler → /internal/*: token OIDC di Google, schema separato.
+    .AddSchedulerOidc(cfg);
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policy.Amministratore, p => p.RequireClaim(MembroAziendaMiddleware.ClaimRuolo, "Amministratore"))
-    .AddPolicy(Policy.GestorePiattaforma, p => p.RequireClaim(UtenteMiddleware.ClaimGestore, "true"));
+    .AddPolicy(Policy.GestorePiattaforma, p => p.RequireClaim(UtenteMiddleware.ClaimGestore, "true"))
+    .AddPolicyScheduler(cfg);
 
 // --- Errori e CORS ---
 builder.Services.AddProblemDetails();
@@ -78,6 +82,7 @@ app.MapGet("/health", () => Results.Ok(new { stato = "ok" })).AllowAnonymous();
 
 var api = app.MapGroup("/api/v1").RequireAuthorization();
 api.MapGroup("/me").MapMe();
+api.MapGroup("/dispositivi").MapDispositivi();
 api.MapGroup("/piattaforma").RequireAuthorization(Policy.GestorePiattaforma).MapPiattaforma();
 
 // Rotte di azienda: le change successive aggiungono qui le loro feature.
@@ -106,6 +111,10 @@ azienda.MapGroup("/assenze").MapAssenzeOperatore();
 admin.MapGroup("/assenze").MapAssenzeAdmin();
 admin.MapGroup("/prospetto-ore").MapProspettoOre();
 admin.MapGroup("/dashboard").MapDashboard();
+azienda.MapGroup("/preferenze").MapPreferenze();
+
+// Endpoint interni: solo Cloud Scheduler (OIDC), fuori da /api e dai middleware dell'utente.
+app.MapGroup("/internal/promemoria").RequireAuthorization(Policy.Scheduler).MapPromemoriaInterni();
 
 app.Run();
 

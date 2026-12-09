@@ -12,7 +12,9 @@ using Rapportini.Infrastructure.Persistenza;
 namespace Rapportini.Api.Funzionalita;
 
 public record ImpostazioniDto(string RagioneSociale, string? PartitaIva, decimal CostoKmPredefinito, decimal AliquotaIva,
-    short ArrotondamentoMinuti, bool ContaAndataRitorno, decimal OreGiornata = 8m);
+    short ArrotondamentoMinuti, bool ContaAndataRitorno, decimal OreGiornata = 8m,
+    // Promemoria giornaliero: ora locale e fuso IANA; null in scrittura = invariati.
+    TimeOnly? OrarioPromemoria = null, string? FusoOrario = null);
 
 public sealed class ImpostazioniValidator : AbstractValidator<ImpostazioniDto>
 {
@@ -27,6 +29,9 @@ public sealed class ImpostazioniValidator : AbstractValidator<ImpostazioniDto>
             .WithMessage($"Valori ammessi: {string.Join(", ", Azienda.ArrotondamentiAmmessi)} minuti");
         RuleFor(x => x.OreGiornata).GreaterThan(0m).LessThanOrEqualTo(24m).WithMessage("Tra 0 e 24 ore")
             .PrecisionScale(4, 2, true).WithMessage("Al massimo 2 decimali");
+        RuleFor(x => x.FusoOrario).MaximumLength(40)
+            .Must(f => TimeZoneInfo.TryFindSystemTimeZoneById(f!, out _)).When(x => x.FusoOrario is not null)
+            .WithMessage("Fuso orario non riconosciuto");
     }
 }
 
@@ -63,6 +68,8 @@ public static class ImpostazioniEndpoints
             a.ArrotondamentoMinuti = req.ArrotondamentoMinuti;
             a.ContaAndataRitorno = req.ContaAndataRitorno;
             a.OreGiornata = req.OreGiornata;
+            if (req.OrarioPromemoria is { } orario) a.OrarioPromemoria = new TimeOnly(orario.Hour, orario.Minute);
+            if (req.FusoOrario is { } fuso) a.FusoOrario = fuso.Trim();
             await db.SaveChangesAsync(ct);
             return Dto(a);
         }).Valida<ImpostazioniDto>();
@@ -111,7 +118,7 @@ public static class ImpostazioniEndpoints
     }
 
     private static ImpostazioniDto Dto(Azienda a) => new(a.RagioneSociale, a.PartitaIva, a.CostoKmPredefinito,
-        a.AliquotaIva, a.ArrotondamentoMinuti, a.ContaAndataRitorno, a.OreGiornata);
+        a.AliquotaIva, a.ArrotondamentoMinuti, a.ContaAndataRitorno, a.OreGiornata, a.OrarioPromemoria, a.FusoOrario);
 }
 
 // --- Cataloghi per l'inserimento: solo elementi attivi e nessun prezzo ---

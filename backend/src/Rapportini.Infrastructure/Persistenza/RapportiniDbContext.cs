@@ -30,6 +30,7 @@ public class RapportiniDbContext(
     public DbSet<ContrattoCanoneAttivita> ContrattiCanoneAttivita => Set<ContrattoCanoneAttivita>();
     public DbSet<PropostaIntervento> ProposteInterventi => Set<PropostaIntervento>();
     public DbSet<Assenza> Assenze => Set<Assenza>();
+    public DbSet<DispositivoNotifiche> DispositiviNotifiche => Set<DispositivoNotifiche>();
 
     /// <summary>Indice UNIQUE sulla chiave client degli interventi: la sua violazione indica un invio ripetuto concorrente.</summary>
     public const string IndiceChiaveClient = "UX_Interventi_ChiaveClient";
@@ -72,6 +73,8 @@ public class RapportiniDbContext(
             e.Property(x => x.SedeLatitudine).HasPrecision(9, 6);
             e.Property(x => x.SedeLongitudine).HasPrecision(9, 6);
             e.Property(x => x.SedeModificataIl).HasColumnType("timestamptz");
+            e.Property(x => x.OrarioPromemoria).HasColumnType("time").HasDefaultValue(Azienda.OrarioPromemoriaPredefinito);
+            e.Property(x => x.FusoOrario).HasMaxLength(40).IsRequired().HasDefaultValue(Azienda.FusoOrarioPredefinito);
             e.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Aziende_ArrotondamentoMinuti", "\"ArrotondamentoMinuti\" IN (5, 10, 15, 30)");
@@ -99,6 +102,8 @@ public class RapportiniDbContext(
             e.HasIndex(x => x.UtenteId);
             e.Property(x => x.CostoOrario).HasPrecision(10, 2);
             e.Property(x => x.CostoInternoOrario).HasPrecision(10, 2);
+            // Sentinel true: un false esplicito in inserimento arriva al database invece del default.
+            e.Property(x => x.PromemoriaAttivi).HasDefaultValue(true).HasSentinel(true);
             e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
             e.ToTable(t =>
             {
@@ -428,6 +433,19 @@ public class RapportiniDbContext(
             e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.AziendaId, x.DipendenteId, x.Data });
             e.HasIndex(x => new { x.DipendenteId, x.Data }, "UX_Assenze_GiornataIntera").IsUnique().HasFilter("\"GiornataIntera\"");
+        });
+
+        // Dispositivi per le notifiche push: dell'utente (globali), un token FCM appartiene a un solo utente.
+        b.Entity<DispositivoNotifiche>(e =>
+        {
+            e.ToTable("DispositiviNotifiche");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.TokenFcm).HasMaxLength(512).IsRequired();
+            e.Property(x => x.UserAgent).HasMaxLength(200);
+            e.Property(x => x.UltimoUsoIl).HasColumnType("timestamptz");
+            e.HasOne(x => x.Utente).WithMany().HasForeignKey(x => x.UtenteId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.TokenFcm).IsUnique();
+            e.HasIndex(x => x.UtenteId);
         });
 
         // Audit: timestamptz su ogni tabella; filtro per azienda su ogni IDiAzienda.

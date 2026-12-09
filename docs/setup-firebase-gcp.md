@@ -236,6 +236,58 @@ Nomi allineati ai workflow in `.github/workflows/`.
 Nota: il deploy Cloud Run nel workflow non passa ancora `--service-account=rapportini-api@…`:
 senza, il servizio usa il service account di default di Compute e non legge i segreti.
 
+## 12-bis. Promemoria: FCM e Cloud Scheduler (change `add-promemoria`)
+
+Le variabili `$PROJECT`, `$REGION`, `$SA_API` sono quelle dei passi 1 e 8.
+
+1. **API**:
+   ```powershell
+   gcloud services enable fcm.googleapis.com cloudscheduler.googleapis.com
+   ```
+2. **Chiave VAPID** (notifiche web): console Firebase → ⚙️ Impostazioni progetto →
+   **Cloud Messaging** → **Certificati push web** → **Genera coppia di chiavi**. Copia la chiave
+   pubblica in `vapidKey` di `frontend/src/environments/environment.prod.ts` (non è un segreto).
+3. **Il backend invia con FCM** usando il proprio service account:
+   ```powershell
+   gcloud projects add-iam-policy-binding $PROJECT `
+     --member="serviceAccount:$SA_API" --role="roles/firebasecloudmessaging.admin" --condition=None
+   ```
+4. **Service account `scheduler-invoker`** (task 2.1), con il ruolo Cloud Run Invoker sul servizio:
+   ```powershell
+   gcloud iam service-accounts create scheduler-invoker --display-name="Cloud Scheduler → Rapportini API"
+   $SA_SCHED = "scheduler-invoker@$PROJECT.iam.gserviceaccount.com"
+   gcloud run services add-iam-policy-binding rapportini-api --region $REGION `
+     --member="serviceAccount:$SA_SCHED" --role="roles/run.invoker"
+   ```
+   Il servizio resta `--allow-unauthenticated` (lo chiama la PWA): il ruolo serve se un giorno lo
+   si rende privato. La protezione di `/internal/*` la fa il backend, che accetta solo token OIDC
+   di Google con audience = URL del servizio ed email = `$SA_SCHED`.
+5. **Job Cloud Scheduler** (task 2.2), fuso `Europe/Rome`:
+   ```powershell
+   $API_URL = gcloud run services describe rapportini-api --region $REGION --format="value(status.url)"
+
+   # Ogni 15 minuti nei giorni feriali: il backend invia solo dopo l'orario di ogni azienda, una volta al giorno.
+   gcloud scheduler jobs create http promemoria --location=$REGION `
+     --schedule="*/15 * * * 1-5" --time-zone="Europe/Rome" `
+     --uri="$API_URL/internal/promemoria/esegui" --http-method=POST `
+     --oidc-service-account-email=$SA_SCHED --oidc-token-audience=$API_URL `
+     --attempt-deadline=120s
+
+   # Giorno 3 di ogni mese alle 9:00: mese precedente non ancora chiuso.
+   gcloud scheduler jobs create http chiusura-mese --location=$REGION `
+     --schedule="0 9 3 * *" --time-zone="Europe/Rome" `
+     --uri="$API_URL/internal/promemoria/chiusura-mese" --http-method=POST `
+     --oidc-service-account-email=$SA_SCHED --oidc-token-audience=$API_URL `
+     --attempt-deadline=120s
+   ```
+   Cloud Scheduler ha 3 job gratuiti per account di fatturazione: questi due restano nella soglia
+   (verifica la pagina prezzi se l'account di fatturazione ne ha già altri).
+6. **Configurazione del backend**: il workflow di deploy passa `Scheduler__Audience` (URL del
+   servizio) e `Scheduler__ServiceAccount` (`scheduler-invoker@<PROJECT>.iam.gserviceaccount.com`).
+   Senza questi valori gli endpoint interni rispondono sempre 401.
+7. **Prova**: `gcloud scheduler jobs run promemoria --location=$REGION`, poi nei log di Cloud Run la
+   richiesta `POST /internal/promemoria/esegui` deve risultare 200.
+
 ## 13. Verifica finale
 
 - [ ] `firebase projects:list` mostra il progetto; `gcloud config get project` è lo stesso ID

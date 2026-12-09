@@ -1,5 +1,5 @@
 import type { Routes } from '@angular/router';
-import { authGuard, schedaIniziale, soloAmministratore, soloGestore, soloOspiteGuard } from './core/guards';
+import { authGuard, aziendaDaLink, schedaIniziale, soloAmministratore, soloGestore, soloOspiteGuard } from './core/guards';
 
 const intervento = () => import('./pagine/intervento/intervento.page').then((m) => m.InterventoPage);
 
@@ -11,6 +11,7 @@ export const routes: Routes = [
   {
     path: '',
     canActivate: [authGuard],
+    canActivateChild: [aziendaDaLink],
     loadComponent: () => import('./pagine/shell/shell.page').then((m) => m.ShellPage),
     children: [
       // Guard e non redirectTo: i redirect sono valutati prima dei guard, quando /me non è ancora caricato.

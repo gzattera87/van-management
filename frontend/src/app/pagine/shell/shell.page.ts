@@ -7,8 +7,8 @@ import {
 } from 'ionicons/icons';
 import {
   AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenu,
-  IonMenuButton, IonSelect, MenuController, IonSelectOption, IonTabBar, IonTabButton, IonTabs, IonTitle,
-  IonToolbar,
+  IonListHeader, IonMenuButton, IonNote, IonSelect, MenuController, IonSelectOption, IonTabBar, IonTabButton, IonTabs,
+  IonTitle, IonToggle, IonToolbar, ToastController,
 } from '@ionic/angular';
 import { AuthService } from '../../core/auth.service';
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
@@ -18,6 +18,7 @@ import { CodaService } from '../../core/coda.service';
 import { ConnessioneService } from '../../core/connessione.service';
 import { DbLocaleService } from '../../core/db-locale.service';
 import { giornoEOra } from '../../core/formati';
+import { NotificheService } from '../../core/notifiche.service';
 import { SessioneService } from '../../core/sessione.service';
 import { SincronizzazioneService } from '../../core/sincronizzazione.service';
 
@@ -42,10 +43,11 @@ interface Scheda { tab: string; etichetta: string; icona: string }
   `,
   imports: [
     RouterLink, IonMenu, IonHeader, IonToolbar, IonTitle, IonContent, IonList, IonItem, IonLabel, IonButton,
-    IonButtons, IonMenuButton, IonSelect, IonSelectOption, IonTabs, IonTabBar, IonTabButton, IonIcon,
+    IonButtons, IonMenuButton, IonSelect, IonSelectOption, IonTabs, IonTabBar, IonTabButton, IonIcon, IonListHeader,
+    IonToggle, IonNote,
   ],
   template: `
-    <ion-menu contentId="principale">
+    <ion-menu contentId="principale" (ionWillOpen)="caricaPreferenze()">
       <ion-header><ion-toolbar><ion-title>Menu</ion-title></ion-toolbar></ion-header>
       <ion-content>
         <ion-list>
@@ -54,6 +56,40 @@ interface Scheda { tab: string; etichetta: string; icona: string }
           }
           <ion-item button (click)="esci()" data-testid="menu-esci"><ion-label>Esci</ion-label></ion-item>
         </ion-list>
+        @if (azienda.registraOre() || notifiche.stato() !== 'non-supportate') {
+          <ion-list data-testid="menu-promemoria">
+            <ion-list-header>Promemoria</ion-list-header>
+            @if (azienda.registraOre() && promemoriaAttivi() !== null) {
+              <ion-item>
+                <ion-toggle [checked]="promemoriaAttivi()" (ionChange)="impostaPromemoria($event.detail.checked)"
+                  data-testid="interruttore-promemoria">Promemoria giornaliero</ion-toggle>
+              </ion-item>
+            }
+            @switch (notifiche.stato()) {
+              @case ('attive') {
+                <ion-item lines="none" data-testid="notifiche-attive">
+                  <ion-label color="success">Promemoria attivi su questo dispositivo</ion-label>
+                </ion-item>
+                <ion-item button (click)="notifiche.rimuoviDispositivo()" data-testid="notifiche-disattiva">
+                  <ion-label>Disattiva su questo dispositivo</ion-label>
+                </ion-item>
+              }
+              @case ('disattive') {
+                <ion-item button (click)="attivaNotifiche()" data-testid="notifiche-attiva-menu">
+                  <ion-label>Attiva le notifiche su questo dispositivo</ion-label>
+                </ion-item>
+              }
+              @case ('bloccate') {
+                <ion-item lines="none"><ion-note>Notifiche bloccate: riattivale dalle impostazioni del browser</ion-note></ion-item>
+              }
+              @case ('da-installare') {
+                <ion-item button (click)="notifiche.guidaIos()" data-testid="notifiche-guida-ios">
+                  <ion-label>Come ricevere i promemoria su iPhone</ion-label>
+                </ion-item>
+              }
+            }
+          </ion-list>
+        }
       </ion-content>
     </ion-menu>
 
@@ -101,7 +137,9 @@ export class ShellPage {
   readonly sessione = inject(SessioneService);
   readonly connessione = inject(ConnessioneService);
   readonly coda = inject(CodaService);
+  readonly notifiche = inject(NotificheService);
   private readonly auth = inject(AuthService);
+  private readonly toast = inject(ToastController);
   private readonly cataloghi = inject(CataloghiService);
   private readonly clienti = inject(ClientiService);
   private readonly sincronizzazione = inject(SincronizzazioneService);
@@ -111,6 +149,8 @@ export class ShellPage {
   private readonly menu = inject(MenuController);
 
   readonly invioInCorso = signal(false);
+  /** Preferenza del dipendente nell'azienda corrente; null finché non è letta (o se non si riesce a leggerla). */
+  readonly promemoriaAttivi = signal<boolean | null>(null);
 
   /** "Offline · dati del 09/12 alle 07:42". */
   readonly testoOffline = computed(() => {
@@ -142,6 +182,31 @@ export class ShellPage {
     });
     // Da qui cache e coda seguono rete e azienda corrente (anche senza rete: l'app si apre con i dati locali).
     this.sincronizzazione.avvia();
+    void this.notifiche.aggiornaAllAvvio();
+  }
+
+  /** All'apertura del menu: la preferenza dell'azienda corrente (cambia con l'azienda). */
+  async caricaPreferenze() {
+    if (!this.azienda.registraOre()) return;
+    try {
+      this.promemoriaAttivi.set((await this.notifiche.preferenze()).promemoriaAttivi);
+    } catch {
+      this.promemoriaAttivi.set(null);
+    }
+  }
+
+  async impostaPromemoria(attivi: boolean) {
+    try {
+      this.promemoriaAttivi.set((await this.notifiche.salvaPreferenze({ promemoriaAttivi: attivi })).promemoriaAttivi);
+    } catch {
+      this.promemoriaAttivi.set(!attivi);
+      await (await this.toast.create({ message: 'Preferenza non salvata: riprova', duration: 3000, color: 'danger', position: 'top' })).present();
+    }
+  }
+
+  async attivaNotifiche() {
+    if (!(await this.notifiche.attiva()) && this.notifiche.stato() !== 'bloccate')
+      await (await this.toast.create({ message: 'Notifiche non attivate: riprova', duration: 3000, color: 'danger', position: 'top' })).present();
   }
 
   async cambia(id: number) {
@@ -183,6 +248,8 @@ export class ShellPage {
     const aziende = this.azienda.aziende().map((x) => x.id);
     this.sincronizzazione.ferma();
     this.coda.svuota();
+    // Prima di uscire (serve ancora il token di accesso): il dispositivo non riceve più le notifiche di questo account.
+    await this.notifiche.rimuoviDispositivo();
     await this.auth.esci();
     this.sessione.svuota();
     this.cataloghi.svuota();

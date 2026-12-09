@@ -54,6 +54,13 @@ import { CampiIndirizzo } from '../anagrafiche/modali-clienti';
                 min="0.5" max="24" step="0.5" [(ngModel)]="f.oreGiornata" helperText="Quanto vale un'assenza a giornata intera nel prospetto ore"
                 data-testid="campo-ore-giornata" />
             </ion-item>
+
+            <ion-list-header>Promemoria</ion-list-header>
+            <ion-item>
+              <ion-input label="Orario del promemoria giornaliero" labelPlacement="floating" name="orarioPromemoria" type="time"
+                [(ngModel)]="f.orarioPromemoria" helperText="Nei giorni lavorativi, a chi non ha ancora registrato nulla"
+                data-testid="campo-orario-promemoria" />
+            </ion-item>
           </ion-list>
           @if (errore()) { <ion-text color="danger"><p data-testid="errore">{{ errore() }}</p></ion-text> }
           <ion-button expand="block" type="submit" [disabled]="inCorso() || !f.ragioneSociale.trim()" data-testid="salva">Salva</ion-button>
@@ -191,6 +198,8 @@ export class ImpostazioniPage implements ViewWillEnter {
         costoKmPredefinito: numero(f.costoKmPredefinito) ?? 0,
         aliquotaIva: numero(f.aliquotaIva) ?? 0,
         oreGiornata: numero(f.oreGiornata) ?? 8,
+        // Il campo time restituisce "HH:mm"; vuoto = orario invariato.
+        orarioPromemoria: f.orarioPromemoria ? f.orarioPromemoria.slice(0, 5) + ':00' : undefined,
       }));
       // Il nome dell'azienda compare nella barra: si rilegge /me se è cambiato.
       if (this.azienda.corrente()?.ragioneSociale !== this.form()!.ragioneSociale) await this.sessione.carica();

@@ -17,6 +17,14 @@ public class Azienda : IConAudit
     /// <summary>Ore convenzionali di una giornata di lavoro: quanto vale un'assenza a giornata intera nel prospetto ore.</summary>
     public decimal OreGiornata { get; set; } = 8m;
 
+    // Promemoria: ora locale (nel fuso dell'azienda) dopo cui si ricorda a chi non ha registrato nulla.
+    public TimeOnly OrarioPromemoria { get; set; } = OrarioPromemoriaPredefinito;
+    /// <summary>Fuso orario IANA dell'azienda (es. Europe/Rome).</summary>
+    public string FusoOrario { get; set; } = FusoOrarioPredefinito;
+
+    public static readonly TimeOnly OrarioPromemoriaPredefinito = new(18, 30);
+    public const string FusoOrarioPredefinito = "Europe/Rome";
+
     // Sede: origine delle distanze degli indirizzi dei clienti di questa azienda.
     public string? SedeVia { get; set; }
     public string? SedeCap { get; set; }

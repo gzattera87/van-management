@@ -181,8 +181,20 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                     b.Property<DateTimeOffset>("CreatoIl")
                         .HasColumnType("timestamptz");
 
+                    b.Property<string>("FusoOrario")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasDefaultValue("Europe/Rome");
+
                     b.Property<DateTimeOffset>("ModificatoIl")
                         .HasColumnType("timestamptz");
+
+                    b.Property<TimeOnly>("OrarioPromemoria")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("time")
+                        .HasDefaultValue(new TimeOnly(18, 30, 0));
 
                     b.Property<decimal>("OreGiornata")
                         .ValueGeneratedOnAdd()
@@ -453,6 +465,11 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 
+                    b.Property<bool>("PromemoriaAttivi")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<bool>("RegistraOre")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -460,6 +477,9 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
 
                     b.Property<short>("Ruolo")
                         .HasColumnType("smallint");
+
+                    b.Property<DateOnly?>("UltimoPromemoriaIl")
+                        .HasColumnType("date");
 
                     b.Property<int?>("UtenteId")
                         .HasColumnType("integer");
@@ -483,6 +503,45 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
 
                             t.HasCheckConstraint("CK_Dipendenti_CostoOrario", "\"CostoOrario\" >= 0");
                         });
+                });
+
+            modelBuilder.Entity("Rapportini.Domain.Entita.DispositivoNotifiche", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("TokenFcm")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<DateTimeOffset>("UltimoUsoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("UtenteId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenFcm")
+                        .IsUnique();
+
+                    b.HasIndex("UtenteId");
+
+                    b.ToTable("DispositiviNotifiche", (string)null);
                 });
 
             modelBuilder.Entity("Rapportini.Domain.Entita.IndirizzoCliente", b =>
@@ -1269,6 +1328,17 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Azienda");
+
+                    b.Navigation("Utente");
+                });
+
+            modelBuilder.Entity("Rapportini.Domain.Entita.DispositivoNotifiche", b =>
+                {
+                    b.HasOne("Rapportini.Domain.Entita.Utente", "Utente")
+                        .WithMany()
+                        .HasForeignKey("UtenteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("Utente");
                 });

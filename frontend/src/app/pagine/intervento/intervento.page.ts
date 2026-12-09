@@ -20,6 +20,7 @@ import { AdminInterventiService, InterventiService, ProposteService } from '../.
 import {
   AVVISO_ASSENZA, AVVISO_OLTRE_10_ORE, ClienteOperatore, Intervento, InterventoInput, IndirizzoOperatore, Proposta, Suggerimenti,
 } from '../../core/modelli';
+import { NotificheService } from '../../core/notifiche.service';
 import { IndirizzoVicino, PosizioneService } from '../../core/posizione.service';
 
 interface Riga { tipoAttivitaId: number | null; minuti: number; descrizione: string }
@@ -299,6 +300,7 @@ export class InterventoPage implements ViewWillEnter {
   private readonly api = inject(InterventiService);
   private readonly adminApi = inject(AdminInterventiService);
   private readonly proposteApi = inject(ProposteService);
+  private readonly notifiche = inject(NotificheService);
   private readonly cataloghiSrv = inject(CataloghiService);
   private readonly clientiSrv = inject(ClientiService);
   private readonly posizioneSrv = inject(PosizioneService);
@@ -802,18 +804,21 @@ export class InterventoPage implements ViewWillEnter {
       const salvato = p ? await this.proposteApi.conferma(p.id, this.righeRichiesta())
         : id && this.admin() ? await this.adminApi.modifica(id, this.richiesta())
           : id ? await this.api.modifica(id, this.richiesta()) : await this.creaOAccoda();
-      if (this.nuovo()) {
+      const nuovo = this.nuovo();
+      if (nuovo) {
         this.bozzaAttiva.set(false);
         await this.bozzaSrv.scarta();
       }
       if (!salvato) {
         await this.avvisa('Salvato sul telefono, verrà inviato appena c\'è rete', 'medium');
         await this.indietro(this.data());
-        return;
+      } else {
+        if (salvato.avvisi.includes(AVVISO_OLTRE_10_ORE)) await this.avvisa('Più di 10 ore oggi: controlla', 'warning');
+        if (salvato.avvisi.includes(AVVISO_ASSENZA)) await this.avvisa('Hai un\'assenza registrata per questo giorno', 'warning');
+        await this.indietro(salvato.data);
       }
-      if (salvato.avvisi.includes(AVVISO_OLTRE_10_ORE)) await this.avvisa('Più di 10 ore oggi: controlla', 'warning');
-      if (salvato.avvisi.includes(AVVISO_ASSENZA)) await this.avvisa('Hai un\'assenza registrata per questo giorno', 'warning');
-      await this.indietro(salvato.data);
+      // Dopo il primo intervento salvato si propongono (una volta) i promemoria sul telefono.
+      if (nuovo) void this.notifiche.proponiDopoIntervento();
     } catch (e) {
       await this.gestisciErrore(e);
     } finally {

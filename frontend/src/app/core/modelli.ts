@@ -81,6 +81,10 @@ export interface Impostazioni {
   contaAndataRitorno: boolean;
   /** Ore di una giornata: quanto vale un'assenza a giornata intera nel prospetto ore. */
   oreGiornata: number;
+  /** Ora locale del promemoria giornaliero, "HH:mm:ss". */
+  orarioPromemoria?: string;
+  /** Fuso orario IANA dell'azienda, es. "Europe/Rome". */
+  fusoOrario?: string;
 }
 
 // --- Clienti e distanze (area amministrativa) ---
