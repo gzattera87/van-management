@@ -339,6 +339,10 @@ export interface RiepilogoCliente {
   iva: number;
   totale: number;
   fatturazione: Fatturazione;
+  /** Solo per i clienti a canone: canone del mese, voci extra e valore a consuntivo di quanto compreso. */
+  canone?: number | null;
+  extra?: number | null;
+  valoreConsuntivoCompreso?: number | null;
 }
 
 export interface RiepilogoClienti {
@@ -352,16 +356,16 @@ export interface RiepilogoClienti {
   totale: number;
 }
 
-export interface VoceRiepilogo { voce: string; minuti: number; importo: number }
+export interface VoceRiepilogo { voce: string; minuti: number; importo: number; compresa?: boolean }
 
 export interface InterventoReport {
   id: number;
   data: string;
   dipendenteId: number;
   dipendente: string;
-  attivita: { attivita: string; descrizione: string | null; minuti: number; tariffa: number; importo: number }[];
-  attrezzature: { attrezzatura: string; quantita: number; unita: string; costo: number; importo: number }[];
-  trasferta: { mezzo: string; km: number | null; costoKm: number | null; importo: number } | null;
+  attivita: { attivita: string; descrizione: string | null; minuti: number; tariffa: number; importo: number; compresa?: boolean }[];
+  attrezzature: { attrezzatura: string; quantita: number; unita: string; costo: number; importo: number; compreso?: boolean }[];
+  trasferta: { mezzo: string; km: number | null; costoKm: number | null; importo: number; compresa?: boolean } | null;
   minuti: number;
   totale: number;
 }
@@ -385,6 +389,48 @@ export interface ReportCliente {
   iva: number;
   totale: number;
   fatturazione: Fatturazione;
+  canone?: CanoneReport | null;
 }
 
 export type FormatoPdf = 'dettagliato' | 'sintetico';
+
+// --- Canoni ---
+
+export interface AttivitaCompresa { id: number; nome: string }
+
+/** Contratto di canone mensile di un cliente; `dal` è il primo giorno e `al` l'ultimo giorno di un mese. */
+export interface ContrattoCanone {
+  id: number;
+  clienteId: number;
+  importoMensile: number;
+  dal: string;
+  al: string | null;
+  comprendeTrasferte: boolean;
+  comprendeAttrezzature: boolean;
+  note: string | null;
+  attivita: AttivitaCompresa[];
+}
+
+export interface ContrattoCanoneInput {
+  importoMensile: number;
+  dal: string;
+  al: string | null;
+  comprendeTrasferte: boolean;
+  comprendeAttrezzature: boolean;
+  note: string | null;
+  attivitaIds: number[];
+}
+
+/** Canone di un cliente nel mese: `extra` sono le voci non comprese; `valoreConsuntivoCompreso` non va mai al cliente. */
+export interface CanoneReport {
+  contrattoId: number;
+  dal: string;
+  al: string | null;
+  importo: number;
+  modificato: boolean;
+  extra: number;
+  valoreConsuntivoCompreso: number;
+  comprendeTrasferte: boolean;
+  comprendeAttrezzature: boolean;
+  attivitaComprese: string[];
+}

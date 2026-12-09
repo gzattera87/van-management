@@ -22,6 +22,16 @@ public record PeriodoDto(int Anno, int Mese, StatoPeriodo Stato, DateTimeOffset?
     KpiMeseDto Kpi, List<AnomaliaDto> Anomalie, int AnomalieIgnorate, int ClientiFatturati, int ClientiDaFatturare);
 public record StatoMeseDto(int Anno, int Mese, StatoPeriodo Stato, bool Modificabile);
 
+public record CanoneMeseRequest(decimal? Importo);
+
+public sealed class CanoneMeseValidator : AbstractValidator<CanoneMeseRequest>
+{
+    public CanoneMeseValidator()
+    {
+        RuleFor(x => x.Importo).Importo(12, 2);
+    }
+}
+
 public sealed class RiapriValidator : AbstractValidator<RiapriRequest>
 {
     public RiapriValidator()
@@ -131,7 +141,7 @@ public static class PeriodiEndpoints
             .Valida<RiapriRequest>();
 
         g.MapPost("/{anno:int}/{mese:int}/chiudi", async (int anno, int mese, ChiudiRequest? req, [AsParameters] Servizi s,
-            VerificaMeseService verifica, CancellationToken ct) =>
+            VerificaMeseService verifica, ReportClienteBuilder report, CancellationToken ct) =>
         {
             if (MeseNonValido(anno, mese) is { } errore) return errore;
             await using var tx = await s.Db.Database.BeginTransactionAsync(ct);
@@ -144,7 +154,7 @@ public static class PeriodiEndpoints
                 return ConflittoAnomalie(string.Join(" · ", bloccanti.Select(a => a.Descrizione)), bloccanti);
             if (anomalie.Count > 0 && req?.ConfermaAnomalie != true) return ConflittoAnomalie(AnomalieDaConfermare, anomalie);
 
-            await SalvaTotaliAsync(s.Db, p, ct);
+            await SalvaTotaliAsync(s.Db, report, p, ct);
             p.Stato = StatoPeriodo.Chiuso;
             p.ChiusoIl = s.Clock.GetUtcNow();
             p.ChiusoDaId = s.Ctx.DipendenteId;
@@ -218,6 +228,31 @@ public static class PeriodiEndpoints
             return Results.File(ReportExcel.Genera(anno, mese, await report.MeseAsync(anno, mese, ct)),
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", NomiFile.Excel(anno, mese));
         });
+
+        // Canone del mese modificabile finché il mese non è chiuso (ratei, sconti); importo null → torna a quello del contratto.
+        g.MapPut("/{anno:int}/{mese:int}/clienti/{clienteId:int}/canone", async (int anno, int mese, int clienteId,
+            CanoneMeseRequest req, [AsParameters] Servizi s, ReportClienteBuilder report, CancellationToken ct) =>
+        {
+            if (MeseNonValido(anno, mese) is { } errore) return errore;
+            if (!await s.Db.Clienti.AnyAsync(c => c.Id == clienteId, ct)) return Results.NotFound();
+            await using var tx = await s.Db.Database.BeginTransactionAsync(ct);
+            var p = await BloccaAsync(s, anno, mese, ct);
+            if (p.Stato == StatoPeriodo.Chiuso) return Esiti.Conflitto(RegolePeriodo.Chiuso);
+            var (dal, al) = PeriodoMensile.Intervallo(anno, mese);
+            var contratto = await s.Db.ContrattiCanone.AsNoTracking()
+                .Where(c => c.ClienteId == clienteId && c.Dal <= al && (c.Al == null || c.Al >= dal)).FirstOrDefaultAsync(ct);
+            if (contratto is null) return Esiti.Conflitto("Il cliente non ha un canone attivo in questo mese");
+
+            var r = await s.Db.ReportClientiMese.FirstOrDefaultAsync(x => x.PeriodoMensileId == p.Id && x.ClienteId == clienteId, ct);
+            if (r is null)
+                s.Db.ReportClientiMese.Add(r = new ReportClienteMese { PeriodoMensileId = p.Id, ClienteId = clienteId });
+            r.ContrattoCanoneId = contratto.Id;
+            r.CanoneModificato = req.Importo is not null;
+            r.ImportoCanone = req.Importo ?? contratto.ImportoMensile;
+            await s.Db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return Results.Ok(await report.ClienteAsync(anno, mese, clienteId, ct));
+        }).Valida<CanoneMeseRequest>();
 
         g.MapPut("/{anno:int}/{mese:int}/clienti/{clienteId:int}/fatturazione", async (int anno, int mese, int clienteId,
             FatturazioneRequest req, [AsParameters] Servizi s, ReportClienteBuilder report, CancellationToken ct) =>
@@ -309,20 +344,15 @@ public static class PeriodiEndpoints
     }
 
     /// <summary>
-    /// Totali per cliente alla chiusura (upsert). Stato e dati di fatturazione restano; un cliente senza più interventi
-    /// perde la riga, salvo se già Fatturato: allora resta a zero e l'avviso "totale cambiato" lo segnala.
+    /// Totali per cliente alla chiusura (upsert), con canone ed extra dei clienti a canone. Stato e dati di fatturazione
+    /// restano; un cliente senza più interventi né canone perde la riga, salvo se già Fatturato: allora resta a zero e
+    /// l'avviso "totale cambiato" lo segnala.
     /// </summary>
-    private static async Task SalvaTotaliAsync(RapportiniDbContext db, PeriodoMensile p, CancellationToken ct)
+    private static async Task SalvaTotaliAsync(RapportiniDbContext db, ReportClienteBuilder builder, PeriodoMensile p, CancellationToken ct)
     {
-        var (dal, al) = PeriodoMensile.Intervallo(p.Anno, p.Mese);
         var aliquota = await db.Aziende.Where(a => a.Id == p.AziendaId).Select(a => a.AliquotaIva).FirstAsync(ct);
-        var totali = await db.Interventi.Where(i => i.Data >= dal && i.Data <= al).GroupBy(i => i.ClienteId)
-            .Select(g => new
-            {
-                ClienteId = g.Key, Minuti = g.Sum(i => i.MinutiTotali), M = g.Sum(i => i.ImportoManodopera),
-                A = g.Sum(i => i.ImportoAttrezzature), T = g.Sum(i => i.ImportoTrasferta), Imp = g.Sum(i => i.ImportoTotale),
-            })
-            .ToDictionaryAsync(x => x.ClienteId, ct);
+        var totali = (await builder.MeseAsync(p.Anno, p.Mese, ct)).Where(r => r.Indirizzi.Count > 0 || r.Canone is not null)
+            .ToDictionary(r => r.Cliente.Id);
         var esistenti = await db.ReportClientiMese.Where(r => r.PeriodoMensileId == p.Id).ToDictionaryAsync(r => r.ClienteId, ct);
 
         foreach (var r in esistenti.Values.Where(r => !totali.ContainsKey(r.ClienteId)))
@@ -330,19 +360,28 @@ public static class PeriodiEndpoints
             if (r.StatoFatturazione != StatoFatturazione.Fatturato) { db.ReportClientiMese.Remove(r); continue; }
             r.Minuti = 0;
             r.ImportoManodopera = r.ImportoAttrezzature = r.ImportoTrasferta = r.Imponibile = r.Iva = r.Totale = 0;
+            r.ContrattoCanoneId = null;
+            r.ImportoCanone = r.ImportoExtra = 0;
+            r.ValoreConsuntivoCompreso = null;
+            r.CanoneModificato = false;
             r.AliquotaIva = aliquota;
         }
-        foreach (var t in totali.Values)
+        foreach (var (clienteId, t) in totali)
         {
-            if (!esistenti.TryGetValue(t.ClienteId, out var r))
-                db.ReportClientiMese.Add(r = new ReportClienteMese { PeriodoMensileId = p.Id, ClienteId = t.ClienteId });
+            if (!esistenti.TryGetValue(clienteId, out var r))
+                db.ReportClientiMese.Add(r = new ReportClienteMese { PeriodoMensileId = p.Id, ClienteId = clienteId });
             r.Minuti = t.Minuti;
-            r.ImportoManodopera = t.M;
-            r.ImportoAttrezzature = t.A;
-            r.ImportoTrasferta = t.T;
-            r.Imponibile = t.Imp;
+            r.ImportoManodopera = t.Manodopera;
+            r.ImportoAttrezzature = t.Attrezzature;
+            r.ImportoTrasferta = t.Trasferte;
+            r.ContrattoCanoneId = t.Canone?.ContrattoId;
+            r.ImportoCanone = t.Canone?.Importo ?? 0;
+            r.ImportoExtra = t.Canone?.Extra ?? 0;
+            r.ValoreConsuntivoCompreso = t.Canone?.ValoreConsuntivoCompreso;
+            r.CanoneModificato = t.Canone?.Modificato ?? false;
+            r.Imponibile = t.Imponibile;
             r.AliquotaIva = aliquota;
-            r.Iva = ReportClienteMese.CalcolaIva(t.Imp, aliquota);
+            r.Iva = ReportClienteMese.CalcolaIva(t.Imponibile, aliquota);
             r.Totale = r.Imponibile + r.Iva;
         }
     }

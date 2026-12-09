@@ -73,6 +73,17 @@ public class ReportClienteMese : IDiAzienda, IConAudit
     public decimal ImportoAttrezzature { get; set; }
     public decimal ImportoTrasferta { get; set; }
     public decimal Imponibile { get; set; }
+    /// <summary>Contratto di canone applicato nel mese (null = cliente non a canone).</summary>
+    public int? ContrattoCanoneId { get; set; }
+    public ContrattoCanone? ContrattoCanone { get; set; }
+    /// <summary>Canone del mese; con un canone, <see cref="Imponibile"/> = canone + <see cref="ImportoExtra"/>.</summary>
+    public decimal ImportoCanone { get; set; }
+    /// <summary>Voci non comprese nel canone, valorizzate a consuntivo (solo clienti a canone).</summary>
+    public decimal ImportoExtra { get; set; }
+    /// <summary>Valore a consuntivo di quanto compreso nel canone: solo per l'amministratore, mai nel PDF.</summary>
+    public decimal? ValoreConsuntivoCompreso { get; set; }
+    /// <summary>L'amministratore ha cambiato l'importo del canone del mese (rateo, sconto): la chiusura non lo ricalcola.</summary>
+    public bool CanoneModificato { get; set; }
     public decimal AliquotaIva { get; set; }
     public decimal Iva { get; set; }
     public decimal Totale { get; set; }

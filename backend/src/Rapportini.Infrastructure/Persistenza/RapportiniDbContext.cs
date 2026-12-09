@@ -26,6 +26,8 @@ public class RapportiniDbContext(
     public DbSet<PeriodoMensile> PeriodiMensili => Set<PeriodoMensile>();
     public DbSet<RegistroPeriodo> RegistriPeriodi => Set<RegistroPeriodo>();
     public DbSet<ReportClienteMese> ReportClientiMese => Set<ReportClienteMese>();
+    public DbSet<ContrattoCanone> ContrattiCanone => Set<ContrattoCanone>();
+    public DbSet<ContrattoCanoneAttivita> ContrattiCanoneAttivita => Set<ContrattoCanoneAttivita>();
 
     /// <summary>
     /// <c>immutable_unaccent(testo)</c>: unaccent dichiarata IMMUTABLE (creata nella migration Clienti) per poterla
@@ -307,12 +309,45 @@ public class RapportiniDbContext(
             e.HasIndex(x => x.PeriodoMensileId);
         });
 
+        // Canoni: contratto mensile per cliente. Il vincolo di non sovrapposizione dei periodi (EXCLUDE con btree_gist) è
+        // SQL nella migration Canoni.
+        b.HasPostgresExtension("btree_gist");
+        b.Entity<ContrattoCanone>(e =>
+        {
+            e.ToTable("ContrattiCanone", t =>
+            {
+                t.HasCheckConstraint("CK_ContrattiCanone_Importo", "\"ImportoMensile\" > 0");
+                t.HasCheckConstraint("CK_ContrattiCanone_Periodo", "\"Al\" IS NULL OR \"Al\" >= \"Dal\"");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.ImportoMensile).HasPrecision(12, 2);
+            e.Property(x => x.ComprendeTrasferte).HasDefaultValue(true);
+            e.Property(x => x.ComprendeAttrezzature).HasDefaultValue(false);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Cliente).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.ClienteId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AziendaId, x.ClienteId, x.Dal });
+            e.HasMany(x => x.Attivita).WithOne().HasForeignKey(a => a.ContrattoCanoneId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // TipoAttivitaId ha una FK semplice: l'appartenenza all'azienda la garantisce il validatore.
+        b.Entity<ContrattoCanoneAttivita>(e =>
+        {
+            e.ToTable("ContrattiCanoneAttivita");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.HasOne(x => x.TipoAttivita).WithMany().HasForeignKey(x => x.TipoAttivitaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.ContrattoCanoneId, x.TipoAttivitaId }).IsUnique();
+        });
+
         b.Entity<ReportClienteMese>(e =>
         {
             e.ToTable("ReportClientiMese", t =>
             {
                 t.HasCheckConstraint("CK_ReportClientiMese_Importi",
-                    "\"ImportoManodopera\" >= 0 AND \"ImportoAttrezzature\" >= 0 AND \"ImportoTrasferta\" >= 0 AND \"Imponibile\" >= 0 AND \"Iva\" >= 0 AND \"Totale\" >= 0");
+                    "\"ImportoManodopera\" >= 0 AND \"ImportoAttrezzature\" >= 0 AND \"ImportoTrasferta\" >= 0 AND \"Imponibile\" >= 0 AND \"Iva\" >= 0 AND \"Totale\" >= 0 AND \"ImportoCanone\" >= 0 AND \"ImportoExtra\" >= 0");
                 t.HasCheckConstraint("CK_ReportClientiMese_Fatturato",
                     "\"StatoFatturazione\" <> 2 OR (\"NumeroFattura\" IS NOT NULL AND \"DataFattura\" IS NOT NULL)");
             });
@@ -321,6 +356,10 @@ public class RapportiniDbContext(
             e.Property(x => x.ImportoAttrezzature).HasPrecision(12, 2);
             e.Property(x => x.ImportoTrasferta).HasPrecision(12, 2);
             e.Property(x => x.Imponibile).HasPrecision(12, 2);
+            e.Property(x => x.ImportoCanone).HasPrecision(12, 2).HasDefaultValue(0m);
+            e.Property(x => x.ImportoExtra).HasPrecision(12, 2).HasDefaultValue(0m);
+            e.Property(x => x.ValoreConsuntivoCompreso).HasPrecision(12, 2);
+            e.Property(x => x.CanoneModificato).HasDefaultValue(false);
             e.Property(x => x.AliquotaIva).HasPrecision(4, 2);
             e.Property(x => x.Iva).HasPrecision(12, 2);
             e.Property(x => x.Totale).HasPrecision(12, 2);
@@ -336,6 +375,9 @@ public class RapportiniDbContext(
                 .HasForeignKey(x => new { x.AziendaId, x.ClienteId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
                 .OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.PeriodoMensileId, x.ClienteId }).IsUnique();
+            e.HasOne(x => x.ContrattoCanone).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.ContrattoCanoneId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         // Audit: timestamptz su ogni tabella; filtro per azienda su ogni IDiAzienda.

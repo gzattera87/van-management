@@ -9,9 +9,11 @@ import {
 } from '@ionic/angular';
 import { messaggioErroreApi } from '../../core/errori';
 import { condividiFile, scaricaFile } from '../../core/file';
+import { descrizioneCanone, eccessoConsuntivo, testoConsuntivoOltreCanone } from '../../core/canoni';
 import { dataIt, durata, etichettaMese, euro, numeroIt } from '../../core/formati';
-import { FormatoPdf, ReportCliente, StatoFatturazione } from '../../core/modelli';
+import { CanoneReport, FormatoPdf, ReportCliente, StatoFatturazione } from '../../core/modelli';
 import { PeriodiService } from '../../core/periodi.service';
+import { numero } from '../anagrafiche/modali';
 import { avvisoTotaleCambiato, badgeFatturazione, dettaglioFattura } from './fatturazione';
 
 /**
@@ -33,6 +35,7 @@ import { avvisoTotaleCambiato, badgeFatturazione, dettaglioFattura } from './fat
     .voce { display: flex; justify-content: space-between; gap: 8px; }
     .subtotale { text-align: right; font-weight: 600; padding-top: 4px; }
     .totali .voce { padding: 2px 0; }
+    .compresa { opacity: 0.6; }
     .totali .forte { font-weight: 700; font-size: 1.05rem; }
   `,
   template: `
@@ -61,13 +64,13 @@ import { avvisoTotaleCambiato, badgeFatturazione, dettaglioFattura } from './fat
                     <div class="intervento" data-testid="intervento-report">
                       <p><strong>{{ dataIt(i.data) }}</strong> · {{ i.dipendente }} · {{ durata(i.minuti) }}</p>
                       @for (a of i.attivita; track $index) {
-                        <div class="voce"><span>{{ a.attivita }}{{ a.descrizione ? ' (' + a.descrizione + ')' : '' }} {{ durata(a.minuti) }} × {{ euro(a.tariffa) }}/h</span><span>{{ euro(a.importo) }}</span></div>
+                        <div class="voce" [class.compresa]="a.compresa"><span>{{ a.attivita }}{{ a.descrizione ? ' (' + a.descrizione + ')' : '' }} {{ durata(a.minuti) }} × {{ euro(a.tariffa) }}/h</span><span>{{ a.compresa ? 'compresa' : euro(a.importo) }}</span></div>
                       }
                       @for (u of i.attrezzature; track $index) {
-                        <div class="voce"><span>{{ u.attrezzatura }} {{ numeroIt(u.quantita) }} {{ u.unita }} × {{ euro(u.costo) }}</span><span>{{ euro(u.importo) }}</span></div>
+                        <div class="voce" [class.compresa]="u.compreso"><span>{{ u.attrezzatura }} {{ numeroIt(u.quantita) }} {{ u.unita }} × {{ euro(u.costo) }}</span><span>{{ u.compreso ? 'compresa' : euro(u.importo) }}</span></div>
                       }
                       @if (i.trasferta; as t) {
-                        <div class="voce"><span>Trasferta {{ t.mezzo }} {{ t.km === null ? '(km mancanti)' : numeroIt(t.km) + ' km' }}</span><span>{{ euro(t.importo) }}</span></div>
+                        <div class="voce" [class.compresa]="t.compresa"><span>Trasferta {{ t.mezzo }} {{ t.km === null ? '(km mancanti)' : numeroIt(t.km) + ' km' }}</span><span>{{ t.compresa ? 'compresa' : euro(t.importo) }}</span></div>
                       }
                     </div>
                   }
@@ -81,19 +84,52 @@ import { avvisoTotaleCambiato, badgeFatturazione, dettaglioFattura } from './fat
             <ion-card class="totali" data-testid="totali-report">
               <ion-card-content>
                 <div class="voce"><span>Ore</span><span>{{ durata(r.minuti) }}</span></div>
-                <div class="voce"><span>Manodopera</span><span>{{ euro(r.manodopera) }}</span></div>
-                <div class="voce"><span>Attrezzature e materiali</span><span>{{ euro(r.attrezzature) }}</span></div>
-                <div class="voce"><span>Trasferte</span><span>{{ euro(r.trasferte) }}</span></div>
+                @if (r.canone; as k) {
+                  <div class="voce"><span>Canone mensile{{ k.modificato ? ' (modificato)' : '' }}</span><span data-testid="importo-canone">{{ euro(k.importo) }}</span></div>
+                  <div class="voce"><span>Extra canone</span><span data-testid="extra-canone">{{ euro(k.extra) }}</span></div>
+                } @else {
+                  <div class="voce"><span>Manodopera</span><span>{{ euro(r.manodopera) }}</span></div>
+                  <div class="voce"><span>Attrezzature e materiali</span><span>{{ euro(r.attrezzature) }}</span></div>
+                  <div class="voce"><span>Trasferte</span><span>{{ euro(r.trasferte) }}</span></div>
+                }
                 <div class="voce forte"><span>Imponibile</span><span data-testid="imponibile">{{ euro(r.imponibile) }}</span></div>
                 <div class="voce"><span>IVA {{ numeroIt(r.aliquotaIva) }}%</span><span data-testid="iva">{{ euro(r.iva) }}</span></div>
                 <div class="voce forte"><span>Totale</span><span data-testid="totale">{{ euro(r.totale) }}</span></div>
               </ion-card-content>
             </ion-card>
 
+            @if (r.canone; as k) {
+              <ion-card data-testid="card-canone">
+                <ion-card-header><ion-card-subtitle>Canone</ion-card-subtitle></ion-card-header>
+                <ion-card-content>
+                  <p>{{ descrizioneCanone({ importoMensile: k.importo, dal: k.dal, al: k.al }) }}</p>
+                  <p>Comprende: {{ comprende(k) }}</p>
+                  <div class="voce"><span>Valore a consuntivo di quanto compreso</span><span data-testid="valore-compreso">{{ euro(k.valoreConsuntivoCompreso) }}</span></div>
+                  <ion-note>Solo per te: non compare nel PDF del cliente.</ion-note>
+                  @if (eccessoCanone(); as e) {
+                    <ion-text color="warning"><p data-testid="consuntivo-oltre-canone"><ion-icon name="alert-circle-outline" /> {{ testoConsuntivo(e) }}</p></ion-text>
+                  }
+                  @if (r.statoPeriodo !== 'Chiuso') {
+                    <ion-item lines="none">
+                      <ion-input label="Importo del canone del mese (€)" labelPlacement="stacked" type="number" inputmode="decimal" min="0" step="0.01"
+                        [value]="canoneInput()" (ionInput)="canoneInput.set($event.detail.value ?? '')" data-testid="campo-canone-mese"
+                        helperText="Per un rateo o uno sconto; vale solo per questo mese" />
+                    </ion-item>
+                    <ion-button (click)="salvaCanone()" [disabled]="inCorso() || !canoneValido()" data-testid="salva-canone-mese">Salva canone</ion-button>
+                    @if (k.modificato) {
+                      <ion-button fill="clear" (click)="ripristinaCanone()" [disabled]="inCorso()" data-testid="ripristina-canone">Ripristina importo del contratto</ion-button>
+                    }
+                  } @else {
+                    <ion-note>Mese chiuso: l'importo del canone non si modifica.</ion-note>
+                  }
+                </ion-card-content>
+              </ion-card>
+            }
+
             <ion-card>
               <ion-card-header><ion-card-subtitle>Ore per attività e per dipendente</ion-card-subtitle></ion-card-header>
               <ion-card-content>
-                @for (v of r.perAttivita; track v.voce) { <div class="voce"><span>{{ v.voce }}</span><span>{{ durata(v.minuti) }} · {{ euro(v.importo) }}</span></div> }
+                @for (v of r.perAttivita; track v.voce) { <div class="voce"><span>{{ v.voce }}</span><span>{{ durata(v.minuti) }} · {{ v.compresa ? 'compresa' : euro(v.importo) }}</span></div> }
                 <br />
                 @for (v of r.perDipendente; track $index) { <div class="voce"><span>{{ v.voce }}</span><span>{{ durata(v.minuti) }}</span></div> }
               </ion-card-content>
@@ -166,6 +202,8 @@ export class ReportClientePage implements ViewWillEnter {
   readonly dataIt = dataIt;
   readonly avvisoTotaleCambiato = avvisoTotaleCambiato;
   readonly dettaglioFattura = dettaglioFattura;
+  readonly descrizioneCanone = descrizioneCanone;
+  readonly testoConsuntivo = testoConsuntivoOltreCanone;
 
   readonly anno = signal(0);
   readonly mese = signal(0);
@@ -179,12 +217,19 @@ export class ReportClientePage implements ViewWillEnter {
   readonly numero = signal('');
   readonly dataFattura = signal('');
   readonly note = signal('');
+  readonly canoneInput = signal<string | number>('');
 
   readonly titoloMese = computed(() => (this.anno() ? etichettaMese(this.anno(), this.mese()) : ''));
   readonly badge = computed(() => {
     const r = this.report();
     return r ? badgeFatturazione(r.fatturazione, r.statoPeriodo) : null;
   });
+  /** Di quanto il consuntivo di quanto compreso supera il canone (null se non lo supera). */
+  readonly eccessoCanone = computed(() => {
+    const k = this.report()?.canone;
+    return k ? eccessoConsuntivo({ canone: k.importo, valoreConsuntivoCompreso: k.valoreConsuntivoCompreso }) : null;
+  });
+  readonly canoneValido = computed(() => (numero(this.canoneInput()) ?? -1) >= 0);
   readonly fatturazioneValida = computed(() => this.stato() !== 'Fatturato' || (!!this.numero().trim() && !!this.dataFattura()));
 
   constructor() {
@@ -207,6 +252,7 @@ export class ReportClientePage implements ViewWillEnter {
       this.numero.set(r.fatturazione.numeroFattura ?? '');
       this.dataFattura.set(r.fatturazione.dataFattura ?? '');
       this.note.set(r.fatturazione.note ?? '');
+      this.canoneInput.set(r.canone?.importo ?? '');
     } catch (e) {
       this.report.set(null);
       this.errore.set(messaggioErroreApi(e));
@@ -226,6 +272,25 @@ export class ReportClientePage implements ViewWillEnter {
     await this.conAttesa(async () => {
       const esito = await condividiFile(await this.pdf(), `Rapportino ${this.titoloMese()} · ${this.report()?.cliente.nome ?? ''}`);
       if (esito === 'scaricato') await this.avvisa('Condivisione non disponibile: PDF scaricato', 'medium');
+    });
+  }
+
+  /** "Tosatura prato, Pulizia aiuole · trasferte". */
+  comprende(k: CanoneReport) {
+    const voci = [k.attivitaComprese.join(', '), k.comprendeTrasferte ? 'trasferte' : '', k.comprendeAttrezzature ? 'attrezzature e materiali' : '']
+      .filter(Boolean);
+    return voci.length ? voci.join(' · ') : 'nulla';
+  }
+
+  salvaCanone() { return this.impostaCanone(numero(this.canoneInput())); }
+
+  ripristinaCanone() { return this.impostaCanone(null); }
+
+  private async impostaCanone(importo: number | null) {
+    await this.conAttesa(async () => {
+      await this.api.canone(this.anno(), this.mese(), this.clienteId(), importo);
+      await this.avvisa(importo === null ? 'Importo del contratto ripristinato' : 'Canone del mese salvato', 'success');
+      await this.carica();
     });
   }
 

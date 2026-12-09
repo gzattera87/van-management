@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import {
-  Attrezzatura, AttrezzaturaInput, Cliente, ClienteInput, Dipendente, DipendenteInput, EsitoRicalcolo, Impostazioni,
+  Attrezzatura, AttrezzaturaInput, Cliente, ClienteInput, ContrattoCanone, ContrattoCanoneInput, Dipendente, DipendenteInput, EsitoRicalcolo, Impostazioni,
   IndirizzoCliente, IndirizzoInput, Mezzo, MezzoInput, Sede, SedeInput, TipoAttivita, TipoAttivitaInput,
 } from './modelli';
 
@@ -88,6 +88,16 @@ export class AnagraficheService {
     return firstValueFrom(this.http.put<IndirizzoCliente>(this.url(`indirizzi/${id}/distanza`), { distanzaKm }));
   }
   ricalcolaIndirizzo(id: number) { return firstValueFrom(this.http.post<IndirizzoCliente>(this.url(`indirizzi/${id}/ricalcola`), null)); }
+
+  // --- Canoni ---
+
+  canoniCliente(clienteId: number) { return firstValueFrom(this.http.get<ContrattoCanone[]>(this.url(`clienti/${clienteId}/canoni`))); }
+  salvaCanone(x: ContrattoCanoneInput, ids: { clienteId: number } | { id: number }) {
+    return firstValueFrom('id' in ids
+      ? this.http.put<ContrattoCanone>(this.url(`canoni/${ids.id}`), x)
+      : this.http.post<ContrattoCanone>(this.url(`clienti/${ids.clienteId}/canoni`), x));
+  }
+  eliminaCanone(id: number) { return firstValueFrom(this.http.delete<void>(this.url(`canoni/${id}`))); }
 
   sede() { return firstValueFrom(this.http.get<Sede>(this.url('impostazioni/sede'))); }
   salvaSede(x: SedeInput) { return firstValueFrom(this.http.put<Sede>(this.url('impostazioni/sede'), x)); }

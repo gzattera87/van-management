@@ -9,7 +9,10 @@ import {
 } from '@ionic/angular';
 import { AnagraficheService } from '../../core/anagrafiche.service';
 import { messaggioErroreApi } from '../../core/errori';
-import { Cliente, IndirizzoCliente, IndirizzoInput, TipoCliente, urlMaps } from '../../core/modelli';
+import { descrizioneCanone, fineMese, inizioMese, meseDaData, meseValido } from '../../core/canoni';
+import {
+  Cliente, ContrattoCanone, ContrattoCanoneInput, IndirizzoCliente, IndirizzoInput, TipoAttivita, TipoCliente, urlMaps,
+} from '../../core/modelli';
 import { EsitoModale, numero } from './modali';
 
 const km = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -142,6 +145,116 @@ export class ModaleIndirizzo {
   }
 }
 
+// --- Canone ---
+
+@Component({
+  selector: 'app-modale-canone',
+  imports: [...IMPORT_INDIRIZZO, IonSelect, IonSelectOption],
+  template: `
+    <ion-header>
+      <ion-toolbar>
+        <ion-buttons slot="start"><ion-button (click)="annulla()">Annulla</ion-button></ion-buttons>
+        <ion-title>{{ dato ? 'Canone' : 'Nuovo canone' }}</ion-title>
+        <ion-buttons slot="end">
+          <ion-button strong (click)="salva()" [disabled]="inCorso() || !valido()" data-testid="salva-canone">Salva</ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content>
+      <ion-list lines="full">
+        <ion-item>
+          <ion-input label="Importo mensile (€, IVA esclusa)" labelPlacement="floating" type="number" inputmode="decimal" min="0" step="0.01"
+            [(ngModel)]="importo" data-testid="campo-importo-canone" />
+        </ion-item>
+        <ion-item>
+          <ion-input label="Da (mese)" labelPlacement="floating" type="month" placeholder="aaaa-mm" [(ngModel)]="dal" data-testid="campo-canone-dal" />
+        </ion-item>
+        <ion-item>
+          <ion-input label="Fino a (mese, facoltativo)" labelPlacement="floating" type="month" placeholder="aaaa-mm" [(ngModel)]="al"
+            data-testid="campo-canone-al" helperText="Vuoto = a tempo indeterminato" />
+        </ion-item>
+        <ion-item>
+          <ion-select label="Attività comprese" interface="popover" [multiple]="true" [(ngModel)]="attivitaIds" data-testid="campo-attivita-comprese">
+            @for (t of attivita(); track t.id) { <ion-select-option [value]="t.id">{{ t.nome }}</ion-select-option> }
+          </ion-select>
+        </ion-item>
+        <ion-item><ion-toggle [(ngModel)]="comprendeTrasferte" data-testid="campo-trasferte-comprese">Trasferte comprese</ion-toggle></ion-item>
+        <ion-item><ion-toggle [(ngModel)]="comprendeAttrezzature" data-testid="campo-attrezzature-comprese">Attrezzature e materiali compresi</ion-toggle></ion-item>
+        <ion-item><ion-textarea label="Note" labelPlacement="floating" maxlength="500" autoGrow [(ngModel)]="note" /></ion-item>
+      </ion-list>
+      <ion-note class="ion-padding-horizontal">
+        Il canone del primo mese è intero: per un rateo cambia l'importo nel report del mese. Le attività non comprese, e
+        trasferte e attrezzature se non comprese, si addebitano a parte come extra canone.
+      </ion-note>
+      @if (errore()) { <ion-text color="danger"><p class="ion-padding-horizontal" data-testid="errore">{{ errore() }}</p></ion-text> }
+      @if (dato) {
+        <div class="ion-padding">
+          <ion-button expand="block" fill="outline" color="danger" (click)="elimina()" [disabled]="inCorso()" data-testid="elimina-canone">Elimina</ion-button>
+        </div>
+      }
+    </ion-content>`,
+})
+export class ModaleCanone {
+  private readonly modali = inject(ModalController);
+  private readonly api = inject(AnagraficheService);
+  /** componentProps: contratto da modificare, oppure cliente a cui aggiungerlo. */
+  dato?: ContrattoCanone;
+  clienteId!: number;
+  readonly attivita = signal<TipoAttivita[]>([]);
+  readonly errore = signal('');
+  readonly inCorso = signal(false);
+
+  importo: number | string | null = null; dal = ''; al = ''; note = '';
+  attivitaIds: number[] = []; comprendeTrasferte = true; comprendeAttrezzature = false;
+
+  async ngOnInit() {
+    const d = this.dato;
+    if (d) {
+      Object.assign(this, {
+        importo: d.importoMensile, dal: meseDaData(d.dal), al: d.al ? meseDaData(d.al) : '', note: d.note ?? '',
+        attivitaIds: d.attivita.map((a) => a.id), comprendeTrasferte: d.comprendeTrasferte, comprendeAttrezzature: d.comprendeAttrezzature,
+      });
+    }
+    try {
+      const tutte = await this.api.tipiAttivita();
+      this.attivita.set(tutte.filter((t) => t.attivo || this.attivitaIds.includes(t.id)));
+    } catch (e) {
+      this.errore.set(messaggioErroreApi(e));
+    }
+  }
+
+  valido() {
+    const importo = numero(this.importo);
+    return importo !== null && importo > 0 && meseValido(this.dal)
+      && (!this.al.trim() || (meseValido(this.al) && this.al.trim() >= this.dal.trim()));
+  }
+
+  annulla() { return this.modali.dismiss(undefined, 'annulla'); }
+
+  salva() {
+    const x: ContrattoCanoneInput = {
+      importoMensile: numero(this.importo)!, dal: inizioMese(this.dal), al: this.al.trim() ? fineMese(this.al) : null,
+      comprendeTrasferte: this.comprendeTrasferte, comprendeAttrezzature: this.comprendeAttrezzature,
+      note: vuoto(this.note), attivitaIds: this.attivitaIds,
+    };
+    return this.esegui(() => this.api.salvaCanone(x, this.dato ? { id: this.dato.id } : { clienteId: this.clienteId }), 'salvato');
+  }
+
+  elimina() { return this.esegui(() => this.api.eliminaCanone(this.dato!.id), 'eliminato'); }
+
+  private async esegui(azione: () => Promise<unknown>, esito: EsitoModale) {
+    this.errore.set('');
+    this.inCorso.set(true);
+    try {
+      await this.modali.dismiss(await azione(), esito);
+    } catch (e) {
+      this.errore.set(messaggioErroreApi(e));
+    } finally {
+      this.inCorso.set(false);
+    }
+  }
+}
+
 // --- Cliente ---
 
 @Component({
@@ -234,6 +347,22 @@ export class ModaleIndirizzo {
             </div>
           }
         </ion-list>
+        <ion-list lines="full" data-testid="sezione-canone">
+          <ion-list-header>
+            <ion-label>Canone mensile</ion-label>
+            <ion-button (click)="apriCanone()" data-testid="nuovo-canone"><ion-icon slot="start" name="add" />Aggiungi</ion-button>
+          </ion-list-header>
+          @for (k of canoni(); track k.id) {
+            <ion-item button (click)="apriCanone(k)" [detail]="false" data-testid="canone">
+              <ion-label class="ion-text-wrap">
+                <h3>{{ descrizione(k) }}</h3>
+                <p>{{ comprende(k) }}</p>
+              </ion-label>
+            </ion-item>
+          } @empty {
+            <ion-item lines="none"><ion-label color="medium">Nessun canone: il cliente si fattura a consuntivo.</ion-label></ion-item>
+          }
+        </ion-list>
         <div class="ion-padding">
           <ion-button expand="block" fill="outline" color="danger" (click)="elimina()" [disabled]="inCorso()" data-testid="elimina">Elimina</ion-button>
         </div>
@@ -249,6 +378,7 @@ export class ModaleCliente {
   dato?: Cliente;
   /** Stato corrente del cliente aperto, aggiornato dopo ogni azione sugli indirizzi. */
   readonly cliente = signal<Cliente | null>(null);
+  readonly canoni = signal<ContrattoCanone[]>([]);
   readonly tipi: TipoCliente[] = ['Privato', 'Azienda', 'Condominio', 'Ente'];
   readonly errore = signal('');
   readonly inCorso = signal(false);
@@ -264,10 +394,32 @@ export class ModaleCliente {
   }
 
   ngOnInit() {
-    if (this.dato) this.imposta(this.dato);
+    if (!this.dato) return;
+    this.imposta(this.dato);
+    void this.caricaCanoni();
   }
 
   stato = statoDistanza;
+  descrizione = descrizioneCanone;
+
+  /** "Comprende: Tosatura prato, Pulizia aiuole · trasferte". */
+  comprende(k: ContrattoCanone) {
+    const voci = [k.attivita.map((a) => a.nome).join(', '), k.comprendeTrasferte ? 'trasferte' : '', k.comprendeAttrezzature ? 'attrezzature e materiali' : '']
+      .filter(Boolean);
+    return voci.length ? `Comprende: ${voci.join(' · ')}` : 'Non comprende nulla: tutto è extra canone';
+  }
+
+  async apriCanone(k?: ContrattoCanone) {
+    const m = await this.modali.create({ component: ModaleCanone, componentProps: { dato: k, clienteId: this.dato!.id } });
+    await m.present();
+    const { role } = await m.onWillDismiss();
+    if (role === 'salvato' || role === 'eliminato') await this.caricaCanoni();
+  }
+
+  private async caricaCanoni() {
+    const k = await this.azione(() => this.api.canoniCliente(this.dato!.id));
+    if (k) this.canoni.set(k);
+  }
   maps(i: IndirizzoCliente) { return urlMaps(i.latitudine!, i.longitudine!); }
 
   valido() { return !!this.nome.trim() && (!!this.dato || this.campi.valido()); }

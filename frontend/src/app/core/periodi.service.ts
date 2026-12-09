@@ -61,6 +61,11 @@ export class PeriodiService {
     return firstValueFrom(this.http.put<RiepilogoCliente>(this.url(anno, mese, `/clienti/${clienteId}/fatturazione`), x));
   }
 
+  /** Importo del canone del mese (rateo, sconto) finché il mese non è chiuso; `null` torna all'importo del contratto. */
+  canone(anno: number, mese: number, clienteId: number, importo: number | null) {
+    return firstValueFrom(this.http.put<ReportCliente>(this.url(anno, mese, `/clienti/${clienteId}/canone`), { importo }));
+  }
+
   pdf(anno: number, mese: number, clienteId: number, formato: FormatoPdf, nascondiTariffe: boolean) {
     return this.scarica(this.url(anno, mese, `/clienti/${clienteId}/pdf`), { formato, nascondiTariffe },
       `Rapportino_${anno}-${String(mese).padStart(2, '0')}.pdf`);

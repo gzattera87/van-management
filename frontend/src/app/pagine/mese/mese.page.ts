@@ -12,6 +12,7 @@ import {
   ModalController, ToastController, ViewWillEnter,
 } from '@ionic/angular';
 import { AnagraficheService } from '../../core/anagrafiche.service';
+import { eccessoConsuntivo, testoConsuntivoOltreCanone } from '../../core/canoni';
 import { messaggioErroreApi } from '../../core/errori';
 import { scaricaFile } from '../../core/file';
 import { durata, etichettaGiorno, etichettaMese, euro, meseDiLavoro } from '../../core/formati';
@@ -54,6 +55,7 @@ const formatoMeseBreve = new Intl.DateTimeFormat('it-IT', { month: 'short' });
     .gruppo { font-weight: 600; margin: 8px 0 2px; }
     .link-anomalia { display: flex; flex-wrap: wrap; gap: 2px; }
     .totale { font-weight: 600; }
+    .badge-canone { margin-left: 8px; vertical-align: middle; }
   `,
   template: `
     <ion-header>
@@ -181,8 +183,14 @@ const formatoMeseBreve = new Intl.DateTimeFormat('it-IT', { month: 'short' });
               @for (c of clienti()?.clienti ?? []; track c.clienteId) {
                 <ion-item button (click)="apriReport(c)" data-testid="riga-cliente">
                   <ion-label>
-                    <h3>{{ c.nome }}</h3>
-                    <p>{{ durata(c.minuti) }} · imponibile {{ euro(c.imponibile) }}</p>
+                    <h3>{{ c.nome }}@if (aCanone(c)) { <ion-badge color="tertiary" class="badge-canone" data-testid="badge-canone">Canone</ion-badge> }</h3>
+                    <p>
+                      @if (aCanone(c)) { canone {{ euro(c.canone ?? 0) }} + extra {{ euro(c.extra ?? 0) }} · }
+                      {{ durata(c.minuti) }} · imponibile {{ euro(c.imponibile) }}
+                    </p>
+                    @if (eccesso(c); as e) {
+                      <ion-text color="warning"><p data-testid="consuntivo-oltre-canone"><ion-icon name="alert-circle-outline" /> {{ testoConsuntivo(e) }}</p></ion-text>
+                    }
                     @if (c.fatturazione.totaleCambiato) {
                       <ion-text color="danger"><p data-testid="totale-cambiato"><ion-icon name="alert-circle-outline" /> {{ avvisoTotaleCambiato(c.fatturazione, c.totale) }}</p></ion-text>
                     }
@@ -254,6 +262,8 @@ export class MesePage implements ViewWillEnter {
   readonly etichettaStato = ETICHETTE_STATO;
   readonly etichettaAnomalia = ETICHETTE_ANOMALIE;
   readonly avvisoTotaleCambiato = avvisoTotaleCambiato;
+  readonly eccesso = eccessoConsuntivo;
+  readonly testoConsuntivo = testoConsuntivoOltreCanone;
   readonly stati = STATI;
 
   readonly anno = signal(meseDiLavoro().anno);
@@ -291,6 +301,7 @@ export class MesePage implements ViewWillEnter {
   meseBreve(m: number) { return formatoMeseBreve.format(new Date(this.anno(), m - 1, 1)); }
   dataOra(s: string) { return new Date(s).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }); }
   badge(c: RiepilogoCliente) { return badgeFatturazione(c.fatturazione, this.clienti()?.stato ?? 'Aperto'); }
+  aCanone(c: RiepilogoCliente) { return typeof c.canone === 'number'; }
 
   async sposta(mesi: number) {
     const d = new Date(this.anno(), this.mese() - 1 + mesi, 1);

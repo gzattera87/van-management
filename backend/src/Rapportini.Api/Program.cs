@@ -91,6 +91,8 @@ admin.MapGroup("/mezzi").MapMezzi();
 admin.MapGroup("/impostazioni").MapImpostazioni();
 azienda.MapGroup("/clienti").MapClientiOperatore();
 admin.MapGroup("/clienti").MapClienti();
+admin.MapGroup("/clienti/{id:int}/canoni").MapCanoniCliente();
+admin.MapGroup("/canoni").MapCanoni();
 admin.MapGroup("/indirizzi").MapIndirizzi();
 admin.MapGroup("/distanze").MapDistanze();
 azienda.MapGroup("/interventi").MapInterventiOperatore();

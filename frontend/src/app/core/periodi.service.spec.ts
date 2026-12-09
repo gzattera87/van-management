@@ -59,6 +59,23 @@ describe('PeriodiService', () => {
     expect((await p).nome).toBe('Rapportino_2026-11_Giulia-Verdi.pdf');
   });
 
+  it('modifica il canone del mese di un cliente, o lo ripristina con importo null', async () => {
+    const s = TestBed.inject(PeriodiService);
+
+    const modifica = s.canone(2026, 11, 12, 175);
+    const r = http.expectOne(`${base}/admin/periodi/2026/11/clienti/12/canone`);
+    expect(r.request.method).toBe('PUT');
+    expect(r.request.body).toEqual({ importo: 175 });
+    r.flush({ imponibile: 239, canone: { importo: 175, modificato: true } });
+    expect((await modifica).canone?.importo).toBe(175);
+
+    const ripristina = s.canone(2026, 11, 12, null);
+    const r2 = http.expectOne(`${base}/admin/periodi/2026/11/clienti/12/canone`);
+    expect(r2.request.body).toEqual({ importo: null });
+    r2.flush({ imponibile: 414 });
+    await ripristina;
+  });
+
   it('legge lo stato del mese per le schede Oggi e Storico', async () => {
     const p = TestBed.inject(StatoMeseService).leggi(2026, 11);
     http.expectOne(`${base}/periodi/2026/11`).flush({ anno: 2026, mese: 11, stato: 'InVerifica', modificabile: false });
