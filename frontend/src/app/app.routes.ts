@@ -1,7 +1,7 @@
 import type { Routes } from '@angular/router';
 import { authGuard, schedaIniziale, soloAmministratore, soloGestore, soloOspiteGuard } from './core/guards';
 
-const vuota = () => import('./pagine/vuota/vuota.page').then((m) => m.VuotaPage);
+const intervento = () => import('./pagine/intervento/intervento.page').then((m) => m.InterventoPage);
 
 export const routes: Routes = [
   { path: 'login', canActivate: [soloOspiteGuard], loadComponent: () => import('./pagine/login/login.page').then((m) => m.LoginPage) },
@@ -15,9 +15,11 @@ export const routes: Routes = [
     children: [
       // Guard e non redirectTo: i redirect sono valutati prima dei guard, quando /me non è ancora caricato.
       { path: '', pathMatch: 'full', canActivate: [schedaIniziale], children: [] },
-      { path: 'oggi', loadComponent: vuota, data: { titolo: 'Oggi' } },
-      { path: 'storico', loadComponent: vuota, data: { titolo: 'Storico' } },
-      { path: 'mese', canActivate: [soloAmministratore], loadComponent: vuota, data: { titolo: 'Mese' } },
+      { path: 'oggi', loadComponent: () => import('./pagine/oggi/oggi.page').then((m) => m.OggiPage) },
+      { path: 'oggi/nuovo', loadComponent: intervento },
+      { path: 'oggi/:id', loadComponent: intervento },
+      { path: 'storico', loadComponent: () => import('./pagine/storico/storico.page').then((m) => m.StoricoPage) },
+      { path: 'mese', canActivate: [soloAmministratore], loadComponent: () => import('./pagine/mese/mese.page').then((m) => m.MesePage) },
       { path: 'anagrafiche', canActivate: [soloAmministratore], loadComponent: () => import('./pagine/anagrafiche/anagrafiche.page').then((m) => m.AnagrafichePage) },
       { path: 'impostazioni', canActivate: [soloAmministratore], loadComponent: () => import('./pagine/impostazioni/impostazioni.page').then((m) => m.ImpostazioniPage) },
       { path: 'piattaforma', canActivate: [soloGestore], loadComponent: () => import('./pagine/piattaforma/piattaforma.page').then((m) => m.PiattaformaPage) },

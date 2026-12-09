@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Rapportini.Api.Auth;
 using Rapportini.Api.Funzionalita;
+using Rapportini.Domain.Calcolo;
 using Rapportini.Domain.Contesto;
+using Rapportini.Infrastructure.Calcolo;
 using Rapportini.Infrastructure.Contesto;
 using Rapportini.Infrastructure.Persistenza;
 
@@ -21,7 +23,11 @@ builder.Services.AddDbContext<RapportiniDbContext>(o =>
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<CacheAccessi>();
 builder.Services.AddScoped<IDatiInizialiAzienda, DatiInizialiAzienda>();
-builder.Services.AddScoped<IVerificaUtilizzo, NessunUtilizzo>();
+builder.Services.AddScoped<IVerificaUtilizzo, VerificaUtilizzoInterventi>();
+builder.Services.AddScoped<IStatoPeriodo, PeriodoSempreAperto>();
+builder.Services.AddScoped<ListinoProvider>();
+builder.Services.AddSingleton<CalcolatoreImporti>();
+builder.Services.AddScoped<ValidatoreIntervento>();
 builder.Services.AddServizioGeografico(cfg);
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
@@ -83,6 +89,8 @@ azienda.MapGroup("/clienti").MapClientiOperatore();
 admin.MapGroup("/clienti").MapClienti();
 admin.MapGroup("/indirizzi").MapIndirizzi();
 admin.MapGroup("/distanze").MapDistanze();
+azienda.MapGroup("/interventi").MapInterventiOperatore();
+admin.MapGroup("/interventi").MapInterventiAdmin();
 
 app.Run();
 

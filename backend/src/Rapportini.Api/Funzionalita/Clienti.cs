@@ -281,19 +281,26 @@ public static class ClientiEndpoints
             return Results.Ok(Dto(c));
         });
 
-        // Il cliente {id} (di solito un suggerimento) confluisce in {destinazioneId} e viene eliminato.
-        // add-interventi: spostare qui anche gli interventi dei mesi aperti, 409 se ce ne sono in mesi chiusi.
+        // Il cliente {id} (di solito un suggerimento) confluisce in {destinazioneId} e viene eliminato, insieme ai suoi
+        // interventi: 409 se qualcuno cade in un mese chiuso, che non si può toccare.
         g.MapPost("/{id:int}/unisci-a/{destinazioneId:int}", async (int id, int destinazioneId, RapportiniDbContext db,
-            ContestoRichiesta ctx, TimeProvider clock, CancellationToken ct) =>
+            ContestoRichiesta ctx, IStatoPeriodo periodo, TimeProvider clock, CancellationToken ct) =>
         {
             if (id == destinazioneId) return Esiti.Campo("destinazioneId", "Scegli un cliente diverso");
             var origine = await db.Clienti.FirstOrDefaultAsync(x => x.Id == id, ct);
             var dest = await db.Clienti.FirstOrDefaultAsync(x => x.Id == destinazioneId, ct);
             if (origine is null || dest is null) return Results.NotFound();
 
+            var mesi = await db.Interventi.Where(i => i.ClienteId == id)
+                .Select(i => new { i.Data.Year, i.Data.Month }).Distinct().ToListAsync(ct);
+            foreach (var m in mesi)
+                if (!await periodo.PuoModificareAsync(new DateOnly(m.Year, m.Month, 1), ctx.Ruolo, ct))
+                    return Esiti.Conflitto("Il cliente ha interventi in un mese chiuso: riapri il mese per unirlo");
+
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             // ClienteId fa parte della chiave alternativa (AziendaId, ClienteId, Id): EF non lo lascia modificare
             // sull'entità tracciata, quindi lo spostamento è un UPDATE diretto (gli Id degli indirizzi restano).
+            // Gli interventi seguono i loro indirizzi: la FK Interventi → IndirizziClienti è ON UPDATE CASCADE.
             await db.IndirizziClienti.Where(i => i.ClienteId == id).ExecuteUpdateAsync(s => s
                 .SetProperty(i => i.ClienteId, destinazioneId)
                 .SetProperty(i => i.Predefinito, false)

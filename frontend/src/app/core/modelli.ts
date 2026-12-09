@@ -176,3 +176,88 @@ export interface Cataloghi {
   mezzi: { id: number; nome: string; targa: string | null }[];
   passoMinuti: number;
 }
+
+// --- Interventi ---
+
+export interface RigaAttivitaIntervento { tipoAttivitaId: number; nome: string; minuti: number; descrizione: string | null }
+export interface UtilizzoIntervento { attrezzaturaId: number; nome: string; unitaMisura: string; quantita: number }
+
+/** Intervento come lo vede chi lo registra: niente tariffe, costi né importi. */
+export interface Intervento {
+  id: number;
+  /** yyyy-MM-dd */
+  data: string;
+  clienteId: number;
+  clienteNome: string;
+  indirizzoClienteId: number;
+  indirizzo: string;
+  indirizzoEtichetta: string | null;
+  /** null = nessun mezzo (passeggero di un collega). */
+  mezzoId: number | null;
+  mezzoNome: string | null;
+  kmManuali: number | null;
+  note: string | null;
+  minutiTotali: number;
+  attivita: RigaAttivitaIntervento[];
+  attrezzature: UtilizzoIntervento[];
+  /** Es. `oltre-10-ore`. */
+  avvisi: string[];
+}
+
+export interface InterventoInput {
+  /** Solo nell'area amministrativa: per gli operatori l'intervento è sempre di chi lo registra. */
+  dipendenteId?: number | null;
+  data: string;
+  clienteId: number;
+  indirizzoClienteId: number;
+  mezzoId: number | null;
+  kmManuali: number | null;
+  note: string | null;
+  attivita: { tipoAttivitaId: number; minuti: number; descrizione: string | null }[];
+  attrezzature: { attrezzaturaId: number; quantita: number }[];
+}
+
+export const AVVISO_OLTRE_10_ORE = 'oltre-10-ore';
+
+export interface GiornoRiepilogo { data: string; minuti: number; clienti: string[] }
+export interface RiepilogoMese { giorni: GiornoRiepilogo[]; minutiTotali: number }
+
+/** Intervento nell'area amministrativa, con prezzi applicati e importi. */
+export interface InterventoAdmin extends Omit<Intervento, 'attivita' | 'attrezzature'> {
+  dipendenteId: number;
+  dipendenteNome: string;
+  kmTrasferta: number | null;
+  costoKmApplicato: number | null;
+  distanzaMancante: boolean;
+  importoManodopera: number;
+  importoAttrezzature: number;
+  importoTrasferta: number;
+  importoTotale: number;
+  creatoDaId: number;
+  modificatoDaId: number;
+  modificatoIl: string;
+  attivita: (RigaAttivitaIntervento & { tariffaApplicata: number; importo: number })[];
+  attrezzature: (UtilizzoIntervento & { tipoCostoApplicato: TipoCosto; costoApplicato: number; importo: number })[];
+}
+
+export interface TotaliInterventi {
+  interventi: number;
+  minuti: number;
+  manodopera: number;
+  attrezzature: number;
+  trasferta: number;
+  totale: number;
+  anomalie: number;
+}
+
+export interface PaginaInterventi { elementi: InterventoAdmin[]; pagina: number; perPagina: number; totali: TotaliInterventi }
+
+export interface FiltroInterventi {
+  anno: number;
+  mese: number;
+  dipendenteId?: number | null;
+  clienteId?: number | null;
+  anomalie?: boolean;
+  pagina?: number;
+  perPagina?: number;
+}

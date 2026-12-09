@@ -1,0 +1,48 @@
+/** Formattazioni comuni (it-IT). */
+
+/** Durata in minuti come "2 h 30", "2 h", "45 min". */
+export function durata(minuti: number): string {
+  const h = Math.floor(minuti / 60);
+  const m = minuti % 60;
+  if (h === 0) return `${m} min`;
+  return m === 0 ? `${h} h` : `${h} h ${String(m).padStart(2, '0')}`;
+}
+
+const formatoEuro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+export const euro = (v: number) => formatoEuro.format(v);
+
+const formatoNumero = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 });
+export const numeroIt = (v: number) => formatoNumero.format(v);
+
+/** Data locale come yyyy-MM-dd (non UTC: a mezzanotte italiana toISOString darebbe il giorno prima). */
+export function isoData(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export const oggiIso = () => isoData(new Date());
+
+/** yyyy-MM-dd → Date locale a mezzogiorno (al riparo dai cambi d'ora). */
+export function daIso(s: string): Date {
+  const [a, m, g] = s.split('-').map(Number);
+  return new Date(a, m - 1, g, 12);
+}
+
+export function spostaGiorni(s: string, giorni: number): string {
+  const d = daIso(s);
+  d.setDate(d.getDate() + giorni);
+  return isoData(d);
+}
+
+const formatoGiorno = new Intl.DateTimeFormat('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });
+const formatoMese = new Intl.DateTimeFormat('it-IT', { month: 'long', year: 'numeric' });
+
+/** "Oggi", "Ieri" o "lun 7 dic". */
+export function etichettaGiorno(s: string): string {
+  const oggi = oggiIso();
+  if (s === oggi) return 'Oggi';
+  if (s === spostaGiorni(oggi, -1)) return 'Ieri';
+  return formatoGiorno.format(daIso(s));
+}
+
+/** "dicembre 2026". */
+export const etichettaMese = (anno: number, mese: number) => formatoMese.format(new Date(anno, mese - 1, 1));

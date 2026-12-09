@@ -64,12 +64,6 @@ public sealed class OrdineValidator : AbstractValidator<OrdineRequest>
     }
 }
 
-/// <summary>Finché non esistono gli interventi nessuna anagrafica è in uso: la DELETE cancella sempre.</summary>
-public sealed class NessunUtilizzo : IVerificaUtilizzo
-{
-    public Task<bool> InUsoAsync(TipoAnagrafica tipo, int id, CancellationToken ct) => Task.FromResult(false);
-}
-
 // --- Endpoint ---
 
 public static class AnagraficheEndpoints

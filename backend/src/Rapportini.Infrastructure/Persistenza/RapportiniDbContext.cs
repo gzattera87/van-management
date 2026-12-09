@@ -20,6 +20,9 @@ public class RapportiniDbContext(
     public DbSet<Mezzo> Mezzi => Set<Mezzo>();
     public DbSet<Cliente> Clienti => Set<Cliente>();
     public DbSet<IndirizzoCliente> IndirizziClienti => Set<IndirizzoCliente>();
+    public DbSet<Intervento> Interventi => Set<Intervento>();
+    public DbSet<RigaAttivita> RigheAttivita => Set<RigaAttivita>();
+    public DbSet<UtilizzoAttrezzatura> UtilizziAttrezzature => Set<UtilizzoAttrezzatura>();
 
     /// <summary>
     /// <c>immutable_unaccent(testo)</c>: unaccent dichiarata IMMUTABLE (creata nella migration Clienti) per poterla
@@ -195,6 +198,77 @@ public class RapportiniDbContext(
                 .HasFilter("\"Predefinito\" AND \"Attivo\"");
             // Bersaglio della FK composita degli interventi: indirizzo dello stesso cliente e della stessa azienda.
             e.HasAlternateKey(x => new { x.AziendaId, x.ClienteId, x.Id });
+        });
+
+        // Riferimenti con FK composite (AziendaId, XId): un intervento punta solo ad anagrafiche della propria azienda.
+        // La FK verso l'indirizzo è ON UPDATE CASCADE (SQL nella migration Interventi): l'unione di clienti sposta gli
+        // indirizzi e con loro gli interventi.
+        b.Entity<Intervento>(e =>
+        {
+            e.ToTable("Interventi", t =>
+            {
+                t.HasCheckConstraint("CK_Interventi_KmManuali", "\"KmManuali\" >= 0");
+                t.HasCheckConstraint("CK_Interventi_Importi",
+                    "\"ImportoManodopera\" >= 0 AND \"ImportoAttrezzature\" >= 0 AND \"ImportoTrasferta\" >= 0 AND \"ImportoTotale\" >= 0");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.KmManuali).HasPrecision(8, 1);
+            e.Property(x => x.Note).HasMaxLength(1000);
+            e.Property(x => x.KmTrasferta).HasPrecision(8, 1);
+            e.Property(x => x.CostoKmApplicato).HasPrecision(6, 3);
+            e.Property(x => x.DistanzaMancante).HasDefaultValue(false);
+            e.Property(x => x.ImportoManodopera).HasPrecision(12, 2);
+            e.Property(x => x.ImportoAttrezzature).HasPrecision(12, 2);
+            e.Property(x => x.ImportoTrasferta).HasPrecision(12, 2);
+            e.Property(x => x.ImportoTotale).HasPrecision(12, 2);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Dipendente).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.DipendenteId }).HasPrincipalKey(d => new { d.AziendaId, d.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Cliente).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.ClienteId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.IndirizzoCliente).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.ClienteId, x.IndirizzoClienteId })
+                .HasPrincipalKey(i => new { i.AziendaId, i.ClienteId, i.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            // MATCH SIMPLE: con MezzoId NULL il vincolo non si applica.
+            e.HasOne(x => x.Mezzo).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.MezzoId }).HasPrincipalKey(m => new { m.AziendaId, m.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Attivita).WithOne().HasForeignKey(r => r.InterventoId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Attrezzature).WithOne().HasForeignKey(u => u.InterventoId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.AziendaId, x.DipendenteId, x.Data });
+            e.HasIndex(x => new { x.AziendaId, x.Data, x.ClienteId });
+            e.HasIndex(x => x.ClienteId);
+        });
+
+        // Righe figlie: niente AziendaId, si leggono sempre tramite l'intervento (già filtrato). TipoAttivitaId e
+        // AttrezzaturaId hanno FK semplici: l'appartenenza all'azienda la garantisce il validatore.
+        b.Entity<RigaAttivita>(e =>
+        {
+            e.ToTable("RigheAttivita", t => t.HasCheckConstraint("CK_RigheAttivita_Minuti", "\"Minuti\" > 0"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Descrizione).HasMaxLength(200);
+            e.Property(x => x.TariffaApplicata).HasPrecision(10, 2);
+            e.Property(x => x.Importo).HasPrecision(12, 2);
+            e.HasOne(x => x.TipoAttivita).WithMany().HasForeignKey(x => x.TipoAttivitaId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<UtilizzoAttrezzatura>(e =>
+        {
+            e.ToTable("UtilizziAttrezzature", t => t.HasCheckConstraint("CK_UtilizziAttrezzature_Quantita", "\"Quantita\" > 0"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Quantita).HasPrecision(10, 2);
+            e.Property(x => x.TipoCostoApplicato).HasConversion<short>();
+            e.Property(x => x.CostoApplicato).HasPrecision(10, 2);
+            e.Property(x => x.Importo).HasPrecision(12, 2);
+            e.HasOne(x => x.Attrezzatura).WithMany().HasForeignKey(x => x.AttrezzaturaId).OnDelete(DeleteBehavior.Restrict);
+            // La stessa attrezzatura una volta per intervento: le quantità si sommano.
+            e.HasIndex(x => new { x.InterventoId, x.AttrezzaturaId }).IsUnique();
         });
 
         // Audit: timestamptz su ogni tabella; filtro per azienda su ogni IDiAzienda.
