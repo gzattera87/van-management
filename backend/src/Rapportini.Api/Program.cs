@@ -1,0 +1,75 @@
+using FluentValidation;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+using Rapportini.Api.Auth;
+using Rapportini.Api.Funzionalita;
+using Rapportini.Domain.Contesto;
+using Rapportini.Infrastructure.Contesto;
+using Rapportini.Infrastructure.Persistenza;
+
+var builder = WebApplication.CreateBuilder(args);
+var cfg = builder.Configuration;
+
+// --- Persistenza e contesto di richiesta ---
+builder.Services.AddScoped<ContestoRichiesta>();
+builder.Services.AddScoped<IAziendaCorrente>(sp => sp.GetRequiredService<ContestoRichiesta>());
+builder.Services.AddScoped<IDipendenteCorrente>(sp => sp.GetRequiredService<ContestoRichiesta>());
+builder.Services.AddScoped<IUtenteCorrente>(sp => sp.GetRequiredService<ContestoRichiesta>());
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddDbContext<RapportiniDbContext>(o =>
+    o.UseNpgsql(cfg.GetConnectionString("Rapportini")));
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<CacheAccessi>();
+builder.Services.AddScoped<IDatiInizialiAzienda, DatiInizialiAzienda>();
+builder.Services.AddValidatorsFromAssemblyContaining<NuovaAziendaValidator>();
+
+// --- Autenticazione: JWT Firebase ---
+var projectId = cfg["Firebase:ProjectId"] ?? "";
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o =>
+    {
+        o.Authority = $"https://securetoken.google.com/{projectId}";
+        o.MapInboundClaims = false;
+        o.TokenValidationParameters.ValidIssuer = $"https://securetoken.google.com/{projectId}";
+        o.TokenValidationParameters.ValidAudience = projectId;
+    });
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(Policy.Amministratore, p => p.RequireClaim(MembroAziendaMiddleware.ClaimRuolo, "Amministratore"))
+    .AddPolicy(Policy.GestorePiattaforma, p => p.RequireClaim(UtenteMiddleware.ClaimGestore, "true"));
+
+// --- Errori e CORS ---
+builder.Services.AddProblemDetails();
+builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
+{
+    var origini = (cfg.GetSection("Cors:Origins").Get<string[]>() ?? [])
+        .Concat(["http://localhost:8100", "http://localhost:4200"])
+        .Concat(projectId == "" ? [] : [$"https://{projectId}.web.app", $"https://{projectId}.firebaseapp.com"])
+        .ToArray();
+    p.WithOrigins(origini).AllowAnyHeader().AllowAnyMethod();
+}));
+
+var app = builder.Build();
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.UseCors();
+app.UseAuthentication();
+app.UseMiddleware<UtenteMiddleware>();
+app.UseMiddleware<MembroAziendaMiddleware>();
+app.UseAuthorization();
+
+app.MapGet("/health", () => Results.Ok(new { stato = "ok" })).AllowAnonymous();
+
+var api = app.MapGroup("/api/v1").RequireAuthorization();
+api.MapGroup("/me").MapMe();
+api.MapGroup("/piattaforma").RequireAuthorization(Policy.GestorePiattaforma).MapPiattaforma();
+
+// Rotte di azienda: le change successive aggiungono qui le loro feature.
+var azienda = api.MapGroup("/aziende/{aziendaId:int}");
+var admin = azienda.MapGroup("/admin").RequireAuthorization(Policy.Amministratore);
+azienda.MapContesto();
+admin.MapContesto();
+
+app.Run();
+
+public partial class Program;

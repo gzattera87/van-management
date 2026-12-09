@@ -1,0 +1,73 @@
+name: Backend
+
+on:
+  push:
+    branches: [main]
+    paths: ['backend/**', '.github/workflows/backend.yml']
+  pull_request:
+    paths: ['backend/**']
+
+permissions:
+  contents: read
+  id-token: write   # Workload Identity Federation
+
+env:
+  REGION: europe-west1
+  SERVICE: rapportini-api
+  REPOSITORY: rapportini
+  # Variabili del repository (Settings → Variables): GCP_PROJECT_ID, GCP_WORKLOAD_IDENTITY_PROVIDER,
+  # GCP_SERVICE_ACCOUNT, FIREBASE_PROJECT_ID, CORS_ORIGINS. Segreti: NEON_DIRECT_CONNECTION (migrations),
+  # in Secret Manager: rapportini-db-pooled (connection string pooled), rapportini-bootstrap-email.
+
+jobs:
+  test:
+    runs-on: ubuntu-latest   # Docker disponibile: i test usano Testcontainers
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet test backend/Rapportini.sln -c Release
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+
+      # Migrations: bundle eseguito con la connection string DIRETTA (non pooled) di Neon.
+      - name: Applica le migrations
+        env:
+          ConnectionStrings__Rapportini: ${{ secrets.NEON_DIRECT_CONNECTION }}
+        run: |
+          dotnet tool install --global dotnet-ef
+          dotnet ef migrations bundle \
+            --project backend/src/Rapportini.Infrastructure \
+            --self-contained -r linux-x64 --force -o efbundle
+          ./efbundle --connection "$ConnectionStrings__Rapportini"
+
+      - name: Build e push dell'immagine
+        run: |
+          IMAGE="$REGION-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/$REPOSITORY/$SERVICE:${{ github.sha }}"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" backend
+          docker push "$IMAGE"
+
+      - name: Deploy su Cloud Run
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --image "$IMAGE" --region "$REGION" --platform managed \
+            --allow-unauthenticated \
+            --min-instances 0 --max-instances 2 \
+            --cpu-boost \
+            --set-env-vars "Firebase__ProjectId=${{ vars.FIREBASE_PROJECT_ID }},Cors__Origins__0=${{ vars.CORS_ORIGINS }}" \
+            --set-secrets "ConnectionStrings__Rapportini=rapportini-db-pooled:latest,Bootstrap__AdminEmail=rapportini-bootstrap-email:latest"

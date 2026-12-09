@@ -1,0 +1,50 @@
+import { TestBed } from '@angular/core/testing';
+import { Router, UrlTree, provideRouter } from '@angular/router';
+import { AuthService } from './auth.service';
+import { authGuard, soloAmministratore } from './guards';
+import { Me } from './modelli';
+import { SessioneService } from './sessione.service';
+import { AziendaCorrenteService } from './azienda-corrente.service';
+
+const esegui = (g: Function) => TestBed.runInInjectionContext(() => g({}, {}));
+
+function config(autenticato: boolean, profilo: Me | null) {
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: AuthService, useValue: { pronto: Promise.resolve(), autenticato, esci: async () => undefined } },
+      { provide: SessioneService, useValue: { me: Object.assign(() => profilo, { set: () => undefined }), carica: async () => profilo!, gestore: () => profilo?.gestorePiattaforma } },
+    ],
+  });
+}
+const profilo = (aziende: Me['aziende'], gestore = false): Me =>
+  ({ id: 1, email: 'x@test.it', nomeVisualizzato: null, gestorePiattaforma: gestore, aziende });
+
+describe('guard', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('senza sessione porta al login', async () => {
+    config(false, null);
+    const r = (await esegui(authGuard)) as UrlTree;
+    expect(TestBed.inject(Router).serializeUrl(r)).toBe('/login');
+  });
+
+  it('account senza aziende porta a "non abilitato"', async () => {
+    config(true, profilo([]));
+    const r = (await esegui(authGuard)) as UrlTree;
+    expect(TestBed.inject(Router).serializeUrl(r)).toBe('/non-abilitato');
+  });
+
+  it('account con un\'azienda entra', async () => {
+    config(true, profilo([{ id: 1, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Operatore', registraOre: true }]));
+    expect(await esegui(authGuard)).toBe(true);
+  });
+
+  it('operatore su pagina amministrativa torna a Oggi', async () => {
+    config(true, profilo([{ id: 1, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Operatore', registraOre: true }]));
+    const az = TestBed.inject(AziendaCorrenteService);
+    await az.imposta(1);
+    const r = esegui(soloAmministratore) as UrlTree;
+    expect(TestBed.inject(Router).serializeUrl(r)).toBe('/oggi');
+  });
+});

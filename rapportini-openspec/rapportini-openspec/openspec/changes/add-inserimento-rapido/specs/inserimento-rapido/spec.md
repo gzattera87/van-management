@@ -1,0 +1,87 @@
+## ADDED Requirements
+
+### Requirement: Proposta del cliente più vicino
+All'apertura del modulo di un nuovo intervento per la data odierna, l'app SHOULD
+leggere la posizione del dispositivo e, se esiste un indirizzo attivo dell'azienda corrente entro 300 m,
+SHALL preselezionarlo. La posizione MUST NOT essere inviata al server né salvata.
+
+#### Scenario: Dipendente presso un cliente
+- **WHEN** Luca apre "+" mentre si trova a 80 m dalla villa di Giulia Verdi
+- **THEN** il modulo mostra già "Giulia Verdi · Villa" con la nota "Trovato vicino a te"
+
+#### Scenario: Nessun cliente vicino
+- **WHEN** nessun indirizzo è entro 300 m
+- **THEN** il modulo mostra i clienti recenti senza preselezione
+
+#### Scenario: Permesso negato
+- **WHEN** l'utente nega il permesso di geolocalizzazione
+- **THEN** il modulo funziona normalmente e l'app non richiede più il permesso in quella sessione
+
+#### Scenario: Data passata
+- **WHEN** il modulo è aperto per una data diversa da oggi
+- **THEN** l'app non legge la posizione
+
+### Requirement: Clienti recenti
+La ricerca del cliente SHALL mostrare, prima di qualsiasi testo digitato, gli
+ultimi 6 indirizzi distinti usati dal dipendente, dal più recente.
+
+#### Scenario: Apertura del selettore cliente
+- **WHEN** Luca apre il selettore cliente senza digitare
+- **THEN** vede i suoi 6 indirizzi più recenti, poi l'elenco alfabetico
+
+### Requirement: Ripeti l'ultima visita
+Scelto un indirizzo, l'app SHALL offrire "Come l'ultima volta" se il dipendente
+ha già un intervento in quell'indirizzo; il tocco SHALL precompilare attività,
+durate, attrezzature con quantità e mezzo, senza salvare.
+
+#### Scenario: Cliente settimanale
+- **WHEN** Luca sceglie "Condominio Le Rose" e tocca "Come l'ultima volta (02/12)"
+- **THEN** il modulo si riempie con Tosatura prato 3 h, Soffiatore 1 h, mezzo Furgone Ducato
+- **AND** Luca può modificare tutto prima di salvare
+
+#### Scenario: Anagrafica nel frattempo disattivata
+- **WHEN** l'ultima visita conteneva un'attrezzatura ora disattivata
+- **THEN** l'app la omette e mostra "1 voce non più disponibile è stata tolta"
+
+### Requirement: Copia di una giornata
+Il dipendente MUST poter copiare tutti i propri interventi di una data passata su
+un'altra data, che SHALL essere creati in un'unica operazione.
+
+#### Scenario: Copia di ieri su oggi
+- **WHEN** Luca sceglie nel giorno di ieri "Copia su oggi"
+- **THEN** il sistema crea per oggi interventi identici (clienti, attività, durate, attrezzature, mezzo, note escluse)
+- **AND** la scheda Oggi li mostra con il totale ore
+
+#### Scenario: Copia non valida
+- **WHEN** uno degli interventi da copiare usa un'anagrafica disattivata o la data di destinazione è in un mese non modificabile
+- **THEN** il sistema non crea nulla e risponde 400 o 409 indicando il problema
+
+#### Scenario: Suggerimenti per azienda
+- **WHEN** un utente dipendente di due aziende apre il modulo nell'azienda B
+- **THEN** recenti, frequenti e ultimo mezzo riguardano solo i suoi interventi nell'azienda B
+
+#### Scenario: Copia di interventi altrui
+- **WHEN** un Operatore chiede di copiare una data indicando un altro dipendente
+- **THEN** il sistema copia solo i suoi interventi
+
+### Requirement: Scelte rapide
+Il modulo SHALL offrire chip per le durate 30', 1 h, 2 h, 4 h, 8 h, per le 6
+attività e le 6 attrezzature più usate dal dipendente negli ultimi 60 giorni
+(o, in mancanza, le prime per ordine di catalogo), e SHALL proporre come mezzo
+l'ultimo usato dal dipendente.
+
+#### Scenario: Nuovo dipendente senza storico
+- **WHEN** un dipendente senza interventi apre il modulo
+- **THEN** i chip mostrano le prime attività e attrezzature secondo l'ordine del catalogo e nessun mezzo è preselezionato
+
+#### Scenario: Chip durata
+- **WHEN** Luca tocca il chip "2 h" su una riga di attività
+- **THEN** la durata della riga diventa 120 minuti
+
+### Requirement: Bozza automatica
+L'app SHALL salvare sul dispositivo il modulo in compilazione a ogni modifica e
+SHALL riproporlo alla riapertura finché non viene salvato o scartato.
+
+#### Scenario: App chiusa a metà
+- **WHEN** Luca chiude l'app durante la compilazione e la riapre
+- **THEN** l'app chiede "Riprendere l'intervento non salvato?" con le scelte Riprendi e Scarta
