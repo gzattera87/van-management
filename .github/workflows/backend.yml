@@ -49,6 +49,7 @@ jobs:
           ConnectionStrings__Rapportini: ${{ secrets.NEON_DIRECT_CONNECTION }}
         run: |
           dotnet tool install --global dotnet-ef
+          dotnet restore backend/src/Rapportini.Infrastructure
           dotnet ef migrations bundle \
             --project backend/src/Rapportini.Infrastructure \
             --self-contained -r linux-x64 --force -o efbundle
