@@ -23,6 +23,9 @@ public class RapportiniDbContext(
     public DbSet<Intervento> Interventi => Set<Intervento>();
     public DbSet<RigaAttivita> RigheAttivita => Set<RigaAttivita>();
     public DbSet<UtilizzoAttrezzatura> UtilizziAttrezzature => Set<UtilizzoAttrezzatura>();
+    public DbSet<PeriodoMensile> PeriodiMensili => Set<PeriodoMensile>();
+    public DbSet<RegistroPeriodo> RegistriPeriodi => Set<RegistroPeriodo>();
+    public DbSet<ReportClienteMese> ReportClientiMese => Set<ReportClienteMese>();
 
     /// <summary>
     /// <c>immutable_unaccent(testo)</c>: unaccent dichiarata IMMUTABLE (creata nella migration Clienti) per poterla
@@ -269,6 +272,70 @@ public class RapportiniDbContext(
             e.HasOne(x => x.Attrezzatura).WithMany().HasForeignKey(x => x.AttrezzaturaId).OnDelete(DeleteBehavior.Restrict);
             // La stessa attrezzatura una volta per intervento: le quantità si sommano.
             e.HasIndex(x => new { x.InterventoId, x.AttrezzaturaId }).IsUnique();
+        });
+
+        // Periodi: un record per azienda e mese, creato alla prima transizione.
+        b.Entity<PeriodoMensile>(e =>
+        {
+            e.ToTable("PeriodiMensili", t => t.HasCheckConstraint("CK_PeriodiMensili_Mese", "\"Mese\" BETWEEN 1 AND 12"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Stato).HasConversion<short>();
+            e.Property(x => x.ChiusoIl).HasColumnType("timestamptz");
+            e.Property(x => x.AnomalieIgnorate).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb")
+                .HasConversion(
+                    v => System.Text.Json.JsonSerializer.Serialize(v, (System.Text.Json.JsonSerializerOptions?)null),
+                    v => System.Text.Json.JsonSerializer.Deserialize<List<string>>(v, (System.Text.Json.JsonSerializerOptions?)null) ?? new List<string>(),
+                    new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<string>>(
+                        (a, c) => a!.SequenceEqual(c!), v => v.Aggregate(0, (h, s) => HashCode.Combine(h, s.GetHashCode())),
+                        v => v.ToList()));
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ChiusoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasIndex(x => new { x.AziendaId, x.Anno, x.Mese }).IsUnique();
+            e.HasMany(x => x.Registro).WithOne().HasForeignKey(r => r.PeriodoMensileId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<RegistroPeriodo>(e =>
+        {
+            e.ToTable("RegistriPeriodi");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.DaStato).HasConversion<short>();
+            e.Property(x => x.AStato).HasConversion<short>();
+            e.Property(x => x.Motivo).HasMaxLength(500);
+            e.Property(x => x.CreatoIl).HasColumnType("timestamptz");
+            e.HasOne(x => x.Dipendente).WithMany().HasForeignKey(x => x.DipendenteId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.PeriodoMensileId);
+        });
+
+        b.Entity<ReportClienteMese>(e =>
+        {
+            e.ToTable("ReportClientiMese", t =>
+            {
+                t.HasCheckConstraint("CK_ReportClientiMese_Importi",
+                    "\"ImportoManodopera\" >= 0 AND \"ImportoAttrezzature\" >= 0 AND \"ImportoTrasferta\" >= 0 AND \"Imponibile\" >= 0 AND \"Iva\" >= 0 AND \"Totale\" >= 0");
+                t.HasCheckConstraint("CK_ReportClientiMese_Fatturato",
+                    "\"StatoFatturazione\" <> 2 OR (\"NumeroFattura\" IS NOT NULL AND \"DataFattura\" IS NOT NULL)");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.ImportoManodopera).HasPrecision(12, 2);
+            e.Property(x => x.ImportoAttrezzature).HasPrecision(12, 2);
+            e.Property(x => x.ImportoTrasferta).HasPrecision(12, 2);
+            e.Property(x => x.Imponibile).HasPrecision(12, 2);
+            e.Property(x => x.AliquotaIva).HasPrecision(4, 2);
+            e.Property(x => x.Iva).HasPrecision(12, 2);
+            e.Property(x => x.Totale).HasPrecision(12, 2);
+            e.Property(x => x.StatoFatturazione).HasConversion<short>();
+            e.Property(x => x.NumeroFattura).HasMaxLength(30);
+            e.Property(x => x.TotaleFatturato).HasPrecision(12, 2);
+            e.Property(x => x.NoteFatturazione).HasMaxLength(500);
+            e.Ignore(x => x.TotaleCambiato);
+            e.HasOne(x => x.PeriodoMensile).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.PeriodoMensileId }).HasPrincipalKey(p => new { p.AziendaId, p.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Cliente).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.ClienteId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.PeriodoMensileId, x.ClienteId }).IsUnique();
         });
 
         // Audit: timestamptz su ogni tabella; filtro per azienda su ogni IDiAzienda.

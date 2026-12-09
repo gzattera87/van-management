@@ -261,3 +261,130 @@ export interface FiltroInterventi {
   pagina?: number;
   perPagina?: number;
 }
+
+// --- Chiusura mensile ---
+
+export type StatoPeriodo = 'Aperto' | 'InVerifica' | 'Chiuso';
+export type StatoFatturazione = 'DaFatturare' | 'Fatturato' | 'NonDaFatturare';
+export type TipoAnomalia =
+  | 'GiornoSenzaOre' | 'DistanzaMancante' | 'TrasfertaDoppia' | 'GiornataLunga' | 'ClienteDaVerificare' | 'PrezziNonAggiornati';
+
+/** Stato del mese per la UI di tutti: `modificabile` vale per il ruolo di chi chiede. */
+export interface StatoMese { anno: number; mese: number; stato: StatoPeriodo; modificabile: boolean }
+
+export interface MeseAnno {
+  mese: number;
+  stato: StatoPeriodo;
+  interventi: number;
+  minuti: number;
+  imponibile: number;
+  clientiDaFatturare: number;
+  clientiTotaleCambiato: number;
+}
+
+export interface Anomalia {
+  /** Stabile: serve per "Ignora". */
+  chiave: string;
+  tipo: TipoAnomalia;
+  descrizione: string;
+  /** Impedisce la chiusura e non si può ignorare. */
+  bloccante: boolean;
+  data: string | null;
+  dipendenteId: number | null;
+  clienteId: number | null;
+  interventiIds: number[];
+}
+
+export interface RegistroPeriodo { daStato: StatoPeriodo; aStato: StatoPeriodo; motivo: string | null; dipendente: string; il: string }
+
+export interface Periodo {
+  anno: number;
+  mese: number;
+  stato: StatoPeriodo;
+  chiusoIl: string | null;
+  registro: RegistroPeriodo[];
+  kpi: { interventi: number; minuti: number; clienti: number; dipendenti: number; imponibile: number };
+  anomalie: Anomalia[];
+  anomalieIgnorate: number;
+  clientiFatturati: number;
+  clientiDaFatturare: number;
+}
+
+export interface Ricalcolo {
+  totaleAttuale: number;
+  totaleNuovo: number;
+  variazioni: { interventoId: number; data: string; dipendente: string; cliente: string; prima: number; dopo: number }[];
+}
+
+export interface Fatturazione {
+  stato: StatoFatturazione;
+  numeroFattura: string | null;
+  dataFattura: string | null;
+  totaleFatturato: number | null;
+  note: string | null;
+  /** Fatturato, ma il totale è cambiato dopo la fattura. */
+  totaleCambiato: boolean;
+}
+
+export interface FatturazioneInput { stato: StatoFatturazione; numeroFattura: string | null; dataFattura: string | null; note: string | null }
+
+export interface RiepilogoCliente {
+  clienteId: number;
+  nome: string;
+  minuti: number;
+  manodopera: number;
+  attrezzature: number;
+  trasferte: number;
+  imponibile: number;
+  iva: number;
+  totale: number;
+  fatturazione: Fatturazione;
+}
+
+export interface RiepilogoClienti {
+  anno: number;
+  mese: number;
+  stato: StatoPeriodo;
+  clienti: RiepilogoCliente[];
+  minuti: number;
+  imponibile: number;
+  iva: number;
+  totale: number;
+}
+
+export interface VoceRiepilogo { voce: string; minuti: number; importo: number }
+
+export interface InterventoReport {
+  id: number;
+  data: string;
+  dipendenteId: number;
+  dipendente: string;
+  attivita: { attivita: string; descrizione: string | null; minuti: number; tariffa: number; importo: number }[];
+  attrezzature: { attrezzatura: string; quantita: number; unita: string; costo: number; importo: number }[];
+  trasferta: { mezzo: string; km: number | null; costoKm: number | null; importo: number } | null;
+  minuti: number;
+  totale: number;
+}
+
+export interface ReportCliente {
+  azienda: { ragioneSociale: string; partitaIva: string | null; sede: string | null };
+  cliente: { id: number; nome: string; tipo: TipoCliente; partitaIva: string | null; codiceFiscale: string | null; codiceSdi: string | null; pec: string | null; email: string | null };
+  anno: number;
+  mese: number;
+  statoPeriodo: StatoPeriodo;
+  provvisorio: boolean;
+  indirizzi: { indirizzoId: number; etichetta: string | null; indirizzo: string; interventi: InterventoReport[]; minuti: number; subtotale: number }[];
+  perAttivita: VoceRiepilogo[];
+  perDipendente: VoceRiepilogo[];
+  minuti: number;
+  manodopera: number;
+  attrezzature: number;
+  trasferte: number;
+  imponibile: number;
+  aliquotaIva: number;
+  iva: number;
+  totale: number;
+  fatturazione: Fatturazione;
+}
+
+export type FormatoPdf = 'dettagliato' | 'sintetico';

@@ -24,10 +24,14 @@ builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<CacheAccessi>();
 builder.Services.AddScoped<IDatiInizialiAzienda, DatiInizialiAzienda>();
 builder.Services.AddScoped<IVerificaUtilizzo, VerificaUtilizzoInterventi>();
-builder.Services.AddScoped<IStatoPeriodo, PeriodoSempreAperto>();
+builder.Services.AddScoped<IStatoPeriodo, StatoPeriodoDb>();
 builder.Services.AddScoped<ListinoProvider>();
 builder.Services.AddSingleton<CalcolatoreImporti>();
 builder.Services.AddScoped<ValidatoreIntervento>();
+builder.Services.AddScoped<VerificaMeseService>();
+builder.Services.AddScoped<ReportClienteBuilder>();
+// Licenza Community: gratuita per imprese con fatturato annuo sotto 1 milione di dollari.
+QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 builder.Services.AddServizioGeografico(cfg);
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
@@ -55,7 +59,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
         .Concat(["http://localhost:8100", "http://localhost:4200"])
         .Concat(projectId == "" ? [] : [$"https://{projectId}.web.app", $"https://{projectId}.firebaseapp.com"])
         .ToArray();
-    p.WithOrigins(origini).AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("ETag");
+    p.WithOrigins(origini).AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("ETag", "Content-Disposition");
 }));
 
 var app = builder.Build();
@@ -91,6 +95,8 @@ admin.MapGroup("/indirizzi").MapIndirizzi();
 admin.MapGroup("/distanze").MapDistanze();
 azienda.MapGroup("/interventi").MapInterventiOperatore();
 admin.MapGroup("/interventi").MapInterventiAdmin();
+azienda.MapGroup("/periodi").MapPeriodiOperatore();
+admin.MapGroup("/periodi").MapPeriodi();
 
 app.Run();
 

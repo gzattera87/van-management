@@ -30,7 +30,7 @@ InVerifica → Aperto, InVerifica → Chiuso, Chiuso → InVerifica (riapertura)
 - **THEN** il sistema risponde 403
 
 ### Requirement: Modifiche consentite per stato
-Gli interventi e le proposte di squadra SHALL essere modificabili da tutti in un mese
+Gli interventi SHALL essere modificabili da tutti in un mese
 Aperto, solo dall'Amministratore in un mese InVerifica, da nessuno in un mese Chiuso.
 
 #### Scenario: Operatore in un mese in verifica

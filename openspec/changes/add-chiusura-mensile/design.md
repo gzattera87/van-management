@@ -65,7 +65,7 @@ mantenuta con totali a zero (e avviso) se Fatturato.
 bool PuoModificare(DateOnly data, RuoloDipendente ruolo) => StatoDi(data) switch {
     Aperto => true, InVerifica => ruolo == Amministratore, Chiuso => false };
 ```
-Cache per richiesta, sempre per l'azienda corrente. Usato da interventi, copia giornata, proposte.
+Cache per richiesta, sempre per l'azienda corrente. Usato da interventi; copia giornata e proposte (add-inserimento-rapido) lo useranno allo stesso modo.
 
 ### Anomalie
 Servizio `VerificaMeseService` con una query per tipo; ogni anomalia ha una

@@ -46,3 +46,13 @@ export function etichettaGiorno(s: string): string {
 
 /** "dicembre 2026". */
 export const etichettaMese = (anno: number, mese: number) => formatoMese.format(new Date(anno, mese - 1, 1));
+
+/** Mese da chiudere proposto all'apertura: il precedente fino al 15, poi il corrente. */
+export function meseDiLavoro(oggi = new Date()): { anno: number; mese: number } {
+  const d = new Date(oggi.getFullYear(), oggi.getMonth() - (oggi.getDate() <= 15 ? 1 : 0), 1);
+  return { anno: d.getFullYear(), mese: d.getMonth() + 1 };
+}
+
+const formatoData = new Intl.DateTimeFormat('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
+/** yyyy-MM-dd → "05/12/2026". */
+export const dataIt = (s: string) => formatoData.format(daIso(s));

@@ -5,7 +5,7 @@ Il sistema SHALL calcolare per un mese l'elenco delle anomalie, ciascuna con tip
 descrizione e riferimento all'intervento, al dipendente o al cliente interessato.
 Tipi: GiornoSenzaOre (giorno da lunedì a venerdì senza interventi per un
 dipendente attivo con RegistraOre), DistanzaMancante, TrasfertaDoppia (più
-interventi con lo stesso mezzo, stessa data e stesso indirizzo), PropostaInAttesa,
+interventi con lo stesso mezzo, stessa data e stesso indirizzo),
 GiornataLunga (oltre 10 ore), ClienteDaVerificare, PrezziNonAggiornati
 (prezzo applicato diverso dal listino attuale).
 

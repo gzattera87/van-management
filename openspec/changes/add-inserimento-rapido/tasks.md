@@ -2,11 +2,13 @@
 
 - [ ] 1.1 Endpoint `suggerimenti` (recenti, frequenti, ultimo mezzo)
 - [ ] 1.2 Endpoint `ultima-visita`
-- [ ] 1.3 Endpoint `copia-giornata` transazionale con validazione e ricalcolo
+- [ ] 1.3 Endpoint `copia-giornata` transazionale con validazione e ricalcolo; stato del mese di destinazione con `IStatoPeriodo`
 - [ ] 1.4 Entità `PropostaIntervento` e migration `ProposteSquadra`
 - [ ] 1.5 `colleghiIds` in creazione/modifica intervento: creazione, aggiunta e rimozione proposte
 - [ ] 1.6 Endpoint proposte: elenco, conferma (con righe modificate), ignora
 - [ ] 1.7 `colleghi` in `/cataloghi`
+- [ ] 1.8 Proposte e stato del mese con `IStatoPeriodo`: non confermabili in un mese non modificabile
+- [ ] 1.9 Anomalia `PropostaInAttesa` in `VerificaMeseService` (chiave stabile, "ignora")
 
 ## 2. Frontend
 

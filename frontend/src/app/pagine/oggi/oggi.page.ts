@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { addIcons } from 'ionicons';
-import { add, alertCircleOutline, chevronBack, chevronForward } from 'ionicons/icons';
+import { add, alertCircleOutline, chevronBack, chevronForward, lockClosedOutline } from 'ionicons/icons';
 import {
   IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonContent, IonFab,
   IonFabButton, IonHeader, IonIcon, IonNote, IonText, IonTitle, IonToolbar, ToastController, ViewWillEnter,
@@ -10,6 +10,7 @@ import { messaggioErroreApi } from '../../core/errori';
 import { durata, etichettaGiorno, numeroIt, oggiIso, spostaGiorni } from '../../core/formati';
 import { InterventiService } from '../../core/interventi.service';
 import { AVVISO_OLTRE_10_ORE, Intervento } from '../../core/modelli';
+import { StatoMeseService } from '../../core/periodi.service';
 
 /** Scheda "Oggi": interventi della giornata scelta con il totale ore e il pulsante per aggiungerne uno. */
 @Component({
@@ -66,9 +67,13 @@ import { AVVISO_OLTRE_10_ORE, Intervento } from '../../core/modelli';
         @if (caricato()) { <p class="ion-padding ion-text-center"><ion-note>Nessun intervento in questa giornata</ion-note></p> }
       }
 
-      <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-        <ion-fab-button (click)="nuovo()" aria-label="Nuovo intervento" data-testid="nuovo-intervento"><ion-icon name="add" /></ion-fab-button>
-      </ion-fab>
+      @if (!modificabile()) {
+        <p class="ion-text-center" data-testid="mese-chiuso"><ion-note><ion-icon name="lock-closed-outline" /> Mese chiuso alle modifiche</ion-note></p>
+      } @else {
+        <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+          <ion-fab-button (click)="nuovo()" aria-label="Nuovo intervento" data-testid="nuovo-intervento"><ion-icon name="add" /></ion-fab-button>
+        </ion-fab>
+      }
     </ion-content>`,
 })
 export class OggiPage implements ViewWillEnter {
@@ -76,10 +81,13 @@ export class OggiPage implements ViewWillEnter {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastController);
+  private readonly statoMese = inject(StatoMeseService);
 
   readonly data = signal(oggiIso());
   readonly interventi = signal<Intervento[]>([]);
   readonly caricato = signal(false);
+  /** Il mese della giornata accetta nuovi interventi e modifiche (per il ruolo corrente). */
+  readonly modificabile = signal(true);
   readonly etichetta = computed(() => etichettaGiorno(this.data()));
   readonly eOggi = computed(() => this.data() >= oggiIso());
   readonly minuti = computed(() => this.interventi().reduce((s, i) => s + i.minutiTotali, 0));
@@ -88,7 +96,7 @@ export class OggiPage implements ViewWillEnter {
   readonly durata = durata;
 
   constructor() {
-    addIcons({ add, chevronBack, chevronForward, alertCircleOutline });
+    addIcons({ add, chevronBack, chevronForward, alertCircleOutline, lockClosedOutline });
   }
 
   /** `?data=` arriva dallo Storico o dal modulo dopo il salvataggio. */
@@ -107,6 +115,7 @@ export class OggiPage implements ViewWillEnter {
   async carica() {
     const data = this.data();
     try {
+      void this.verificaMese(data);
       const elenco = await this.api.elenco(data);
       if (data === this.data()) this.interventi.set(elenco);
     } catch (e) {
@@ -115,6 +124,17 @@ export class OggiPage implements ViewWillEnter {
       await t.present();
     } finally {
       this.caricato.set(true);
+    }
+  }
+
+  /** Mese in verifica o chiuso: niente "+" e l'indicazione per l'utente. In caso di errore si lascia fare (decide il server). */
+  private async verificaMese(data: string) {
+    const [anno, mese] = data.split('-').map(Number);
+    try {
+      const s = await this.statoMese.leggi(anno, mese);
+      if (data === this.data()) this.modificabile.set(s.modificabile);
+    } catch {
+      if (data === this.data()) this.modificabile.set(true);
     }
   }
 

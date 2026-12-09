@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { addIcons } from 'ionicons';
-import { chevronBack, chevronForward } from 'ionicons/icons';
+import { chevronBack, chevronForward, lockClosedOutline } from 'ionicons/icons';
 import {
   IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonNote, IonTitle, IonToolbar,
   ToastController, ViewWillEnter,
@@ -11,6 +11,7 @@ import { messaggioErroreApi } from '../../core/errori';
 import { durata, etichettaGiorno, etichettaMese, isoData, oggiIso } from '../../core/formati';
 import { InterventiService } from '../../core/interventi.service';
 import { GiornoRiepilogo, RiepilogoMese } from '../../core/modelli';
+import { StatoMeseService } from '../../core/periodi.service';
 
 interface Cella { data: string; giorno: number; minuti: number; futuro: boolean }
 
@@ -47,6 +48,9 @@ interface Cella { data: string; giorno: number; minuti: number; futuro: boolean 
 
     <ion-content>
       <div class="totale"><strong data-testid="totale-mese">{{ durata(riepilogo()?.minutiTotali ?? 0) }}</strong> <ion-note>nel mese</ion-note></div>
+      @if (!modificabile()) {
+        <p class="ion-text-center" data-testid="mese-chiuso"><ion-note><ion-icon name="lock-closed-outline" /> Mese chiuso alle modifiche</ion-note></p>
+      }
 
       <div class="griglia">
         @for (g of intestazioni; track $index) { <div class="intestazione">{{ g }}</div> }
@@ -82,6 +86,7 @@ export class StoricoPage implements ViewWillEnter {
   private readonly api = inject(InterventiService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastController);
+  private readonly statoMese = inject(StatoMeseService);
   readonly registraOre = inject(AziendaCorrenteService).registraOre;
 
   readonly oggi = oggiIso();
@@ -91,6 +96,7 @@ export class StoricoPage implements ViewWillEnter {
   readonly anno = signal(new Date().getFullYear());
   readonly mese = signal(new Date().getMonth() + 1);
   readonly riepilogo = signal<RiepilogoMese | null>(null);
+  readonly modificabile = signal(true);
 
   readonly titolo = computed(() => etichettaMese(this.anno(), this.mese()));
   readonly meseCorrente = computed(() => {
@@ -116,7 +122,7 @@ export class StoricoPage implements ViewWillEnter {
   });
 
   constructor() {
-    addIcons({ chevronBack, chevronForward });
+    addIcons({ chevronBack, chevronForward, lockClosedOutline });
   }
 
   ionViewWillEnter() { void this.carica(); }
@@ -131,6 +137,9 @@ export class StoricoPage implements ViewWillEnter {
   async carica() {
     const [anno, mese] = [this.anno(), this.mese()];
     try {
+      void this.statoMese.leggi(anno, mese)
+        .then((s) => { if (anno === this.anno() && mese === this.mese()) this.modificabile.set(s.modificabile); })
+        .catch(() => this.modificabile.set(true));
       const r = await this.api.riepilogoMese(anno, mese);
       if (anno === this.anno() && mese === this.mese()) this.riepilogo.set(r);
     } catch (e) {

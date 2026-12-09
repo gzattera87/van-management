@@ -13,7 +13,7 @@ import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { durata, etichettaGiorno, oggiIso } from '../../core/formati';
-import { InterventiService } from '../../core/interventi.service';
+import { AdminInterventiService, InterventiService } from '../../core/interventi.service';
 import { AVVISO_OLTRE_10_ORE, ClienteOperatore, Intervento, InterventoInput } from '../../core/modelli';
 
 interface Riga { tipoAttivitaId: number | null; minuti: number; descrizione: string }
@@ -29,6 +29,7 @@ const normalizza = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, 
 /**
  * Modulo dell'intervento (pagina intera per lo spazio su smartphone): cliente e indirizzo, attività con stepper
  * della durata, attrezzature, mezzo e una sezione "Altro" con note e km manuali. Salva sempre visibile in fondo.
+ * Con la rotta `/mese/intervento/:id` (data `admin`) l'Amministratore corregge l'intervento di un dipendente.
  */
 @Component({
   selector: 'app-intervento',
@@ -47,8 +48,8 @@ const normalizza = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, 
   template: `
     <ion-header>
       <ion-toolbar>
-        <ion-buttons slot="start"><ion-back-button defaultHref="/oggi" text="" /></ion-buttons>
-        <ion-title>{{ id() ? 'Intervento' : 'Nuovo intervento' }}</ion-title>
+        <ion-buttons slot="start"><ion-back-button [defaultHref]="admin() ? '/mese' : '/oggi'" text="" /></ion-buttons>
+        <ion-title>{{ id() ? (admin() ? 'Correggi intervento' : 'Intervento') : 'Nuovo intervento' }}</ion-title>
         @if (id()) {
           <ion-buttons slot="end">
             <ion-button color="danger" (click)="elimina()" aria-label="Elimina" data-testid="elimina"><ion-icon slot="icon-only" name="trash-outline" /></ion-button>
@@ -190,6 +191,7 @@ const normalizza = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, 
 })
 export class InterventoPage implements ViewWillEnter {
   private readonly api = inject(InterventiService);
+  private readonly adminApi = inject(AdminInterventiService);
   private readonly cataloghiSrv = inject(CataloghiService);
   private readonly clientiSrv = inject(ClientiService);
   private readonly route = inject(ActivatedRoute);
@@ -200,6 +202,8 @@ export class InterventoPage implements ViewWillEnter {
   readonly oggi = oggiIso();
   readonly durata = durata;
   readonly id = signal<number | null>(null);
+  /** Modifica dall'area amministrativa: API con gli interventi di tutti, ritorno all'elenco del mese. */
+  readonly admin = signal(false);
   readonly data = signal(oggiIso());
   readonly clienteId = signal<number | null>(null);
   readonly indirizzoId = signal<number | null>(null);
@@ -278,6 +282,7 @@ export class InterventoPage implements ViewWillEnter {
 
   async ionViewWillEnter() {
     this.reimposta();
+    this.admin.set(this.route.snapshot.data['admin'] === true);
     const param = this.route.snapshot.paramMap.get('id');
     const id = param && param !== 'nuovo' ? Number(param) : null;
     this.id.set(id);
@@ -286,7 +291,7 @@ export class InterventoPage implements ViewWillEnter {
 
     try {
       await Promise.all([this.cataloghiSrv.carica(), this.clientiSrv.carica()]);
-      if (id) this.applica(await this.api.leggi(id));
+      if (id) this.applica(this.admin() ? await this.adminApi.leggi(id) : await this.api.leggi(id));
       else this.proponi();
     } catch (e) {
       this.errore.set(messaggioErroreApi(e));
@@ -427,9 +432,10 @@ export class InterventoPage implements ViewWillEnter {
     this.inCorso.set(true);
     try {
       const id = this.id();
-      const salvato = id ? await this.api.modifica(id, this.richiesta()) : await this.api.crea(this.richiesta());
+      const salvato = id && this.admin() ? await this.adminApi.modifica(id, this.richiesta())
+        : id ? await this.api.modifica(id, this.richiesta()) : await this.api.crea(this.richiesta());
       if (salvato.avvisi.includes(AVVISO_OLTRE_10_ORE)) await this.avvisa('Più di 10 ore oggi: controlla', 'warning');
-      await this.nav.navigateBack(['/oggi'], { queryParams: { data: salvato.data } });
+      await this.indietro(salvato.data);
     } catch (e) {
       await this.gestisciErrore(e);
     } finally {
@@ -448,12 +454,20 @@ export class InterventoPage implements ViewWillEnter {
     await conferma.present();
     if ((await conferma.onDidDismiss()).role !== 'destructive') return;
     try {
-      await this.api.elimina(id);
+      await (this.admin() ? this.adminApi.elimina(id) : this.api.elimina(id));
       await this.avvisa('Intervento eliminato', 'medium');
-      await this.nav.navigateBack(['/oggi'], { queryParams: { data: this.data() } });
+      await this.indietro(this.data());
     } catch (e) {
       await this.gestisciErrore(e);
     }
+  }
+
+  /** Dopo salvataggio o eliminazione: la giornata in Oggi, o l'elenco del mese per l'amministratore. */
+  private indietro(data: string) {
+    const [anno, mese] = data.split('-').map(Number);
+    return this.admin()
+      ? this.nav.navigateBack(['/mese', 'interventi'], { queryParams: { anno, mese, intervento: this.id() } })
+      : this.nav.navigateBack(['/oggi'], { queryParams: { data } });
   }
 
   /** 409 = mese chiuso: lo si dice chiaramente, il modulo non si può salvare. */

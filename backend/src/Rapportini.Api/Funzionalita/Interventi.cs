@@ -81,7 +81,11 @@ public sealed class ValidatoreIntervento(RapportiniDbContext db, IAziendaCorrent
 {
     private static readonly TimeZoneInfo FusoItalia = TimeZoneInfo.FindSystemTimeZoneById("Europe/Rome");
 
-    public DateOnly Oggi => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), FusoItalia).DateTime);
+    public DateOnly Oggi => OggiIn(clock);
+
+    /// <summary>La data di oggi in Italia.</summary>
+    public static DateOnly OggiIn(TimeProvider clock)
+        => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), FusoItalia).DateTime);
 
     public async Task<IResult?> VerificaAsync(InterventoRequest req, int dipendenteId, Intervento? esistente, CancellationToken ct)
     {
@@ -162,7 +166,6 @@ public sealed class ValidatoreIntervento(RapportiniDbContext db, IAziendaCorrent
 
 public static class InterventiEndpoints
 {
-    public const string MeseChiuso = "Il mese è chiuso alle modifiche";
     public const string AvvisoOltre10Ore = "oltre-10-ore";
     public const int MinutiMassimiGiorno = 16 * 60;
     public const int MinutiAvviso = 10 * 60;
@@ -298,10 +301,11 @@ public static class InterventiEndpoints
     private static async Task<(IResult? Esito, Intervento? Salvato)> SalvaAsync(Intervento? esistente, InterventoRequest req,
         int dipendenteId, Servizi s, CancellationToken ct)
     {
-        if (esistente is not null && !await s.Periodo.PuoModificareAsync(esistente.Data, s.Ctx.Ruolo, ct))
-            return (Esiti.Conflitto(MeseChiuso), null);
+        // Vale lo stato del mese d'origine e, se la data cambia, anche quello del mese di destinazione.
+        if (esistente is not null && await s.Periodo.MotivoBloccoAsync(esistente.Data, s.Ctx.Ruolo, ct) is { } bloccoOrigine)
+            return (Esiti.Conflitto(bloccoOrigine), null);
         if (await s.Validatore.VerificaAsync(req, dipendenteId, esistente, ct) is { } errore) return (errore, null);
-        if (!await s.Periodo.PuoModificareAsync(req.Data, s.Ctx.Ruolo, ct)) return (Esiti.Conflitto(MeseChiuso), null);
+        if (await s.Periodo.MotivoBloccoAsync(req.Data, s.Ctx.Ruolo, ct) is { } blocco) return (Esiti.Conflitto(blocco), null);
 
         var righe = req.Attivita!;
         // La stessa attrezzatura indicata più volte diventa un solo utilizzo con le quantità sommate.
@@ -365,7 +369,7 @@ public static class InterventiEndpoints
     {
         var i = await s.Db.Interventi.FirstOrDefaultAsync(x => x.Id == id && (soloDipendenteId == null || x.DipendenteId == soloDipendenteId), ct);
         if (i is null) return Results.NotFound();
-        if (!await s.Periodo.PuoModificareAsync(i.Data, s.Ctx.Ruolo, ct)) return Esiti.Conflitto(MeseChiuso);
+        if (await s.Periodo.MotivoBloccoAsync(i.Data, s.Ctx.Ruolo, ct) is { } blocco) return Esiti.Conflitto(blocco);
         s.Db.Interventi.Remove(i);
         await s.Db.SaveChangesAsync(ct);
         return Results.NoContent();

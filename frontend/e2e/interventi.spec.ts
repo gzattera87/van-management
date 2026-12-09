@@ -69,6 +69,9 @@ async function simulaApi(page: Page, opzioni: { iniziali?: ReturnType<typeof daR
     richieste.push({ metodo: req.method(), percorso, corpo });
 
     if (percorso === 'cataloghi') return r.fulfill({ json: cataloghi });
+    // Stato del mese per Oggi e Storico: sempre modificabile in questi scenari.
+    const periodo = /^periodi\/(\d+)\/(\d+)$/.exec(percorso);
+    if (periodo) return r.fulfill({ json: { anno: Number(periodo[1]), mese: Number(periodo[2]), stato: 'Aperto', modificabile: true } });
     if (percorso === 'clienti') return r.fulfill({ json: clienti });
     if (percorso === 'interventi' && req.method() === 'GET') {
       const dal = url.searchParams.get('dal')!;
@@ -263,7 +266,7 @@ test('Amministratore: interventi del mese con importi, anomalie e filtri', async
     return r.fulfill({ status: 404, json: {} });
   });
 
-  await page.goto('/mese');
+  await page.goto('/mese/interventi');
   await expect(page.getByTestId('riga-intervento')).toHaveCount(2);
   await expect(page.getByTestId('totale-importo')).toHaveText(/139,16\s*€/);
   await expect(page.getByTestId('badge-distanza-mancante')).toHaveCount(1);

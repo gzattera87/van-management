@@ -55,6 +55,15 @@ public sealed class AppFactory : WebApplicationFactory<Program>
         return f;
     }
 
+    /// <summary>Chiude le connessioni inattive del pool di questo database: con molti test resterebbero aperte fino a
+    /// esaurire max_connections del container.</summary>
+    public override async ValueTask DisposeAsync()
+    {
+        await base.DisposeAsync();
+        await using var c = new NpgsqlConnection(_connectionString);
+        NpgsqlConnection.ClearPool(c);
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
