@@ -1,8 +1,8 @@
 ## 1. Infrastruttura
 
-- [ ] 1.1 Abilitare Geocoding API e Routes API sul progetto GCP; chiave API ristretta alle due API
-- [ ] 1.2 Quote giornaliere per API in console; segreto `Google__MapsApiKey` in Secret Manager e su Cloud Run
-- [ ] 1.3 (Facoltativo) chiave openrouteservice per il provider alternativo
+- [x] 1.1 Abilitare Geocoding API e Routes API sul progetto GCP; chiave API ristretta alle due API
+- [x] 1.2 Quote giornaliere per API in console; segreto `Google__MapsApiKey` in Secret Manager e su Cloud Run
+- [x] 1.3 (Facoltativo) chiave openrouteservice per il provider alternativo
 
 ## 2. Backend — modello
 
