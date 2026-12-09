@@ -83,6 +83,15 @@ async function apriOggi(page: Page) {
   await page.goto('/oggi');
   await sincronizzato;
   await expect(page.getByTestId('totale-ore')).toHaveText('0 h');
+
+  // Con ng serve non c'è il service worker che in produzione precarica tutti i chunk: offline il chunk del modulo
+  // (caricato in modo lazy) non arriverebbe e la navigazione fallirebbe. Lo si apre una volta finché c'è rete.
+  await page.getByTestId('nuovo').click();
+  await page.getByTestId('nuovo-intervento').click();
+  await expect(page.getByTestId('salva')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/oggi(\?.*)?$/);
+  await expect(page.getByTestId('totale-ore')).toBeVisible();
 }
 
 /** Nuovo intervento di 1 h da Giulia Verdi col furgone. */
