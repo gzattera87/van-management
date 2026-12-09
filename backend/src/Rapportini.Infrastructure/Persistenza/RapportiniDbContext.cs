@@ -15,6 +15,9 @@ public class RapportiniDbContext(
     public DbSet<Utente> Utenti => Set<Utente>();
     public DbSet<Azienda> Aziende => Set<Azienda>();
     public DbSet<Dipendente> Dipendenti => Set<Dipendente>();
+    public DbSet<TipoAttivita> TipiAttivita => Set<TipoAttivita>();
+    public DbSet<Attrezzatura> Attrezzature => Set<Attrezzatura>();
+    public DbSet<Mezzo> Mezzi => Set<Mezzo>();
 
     /// <summary>Letta dal global query filter (parametrizzata da EF a ogni query).</summary>
     public int AziendaCorrenteId => aziendaCorrente.Id;
@@ -36,6 +39,16 @@ public class RapportiniDbContext(
             e.Property(x => x.RagioneSociale).HasMaxLength(120).IsRequired();
             e.Property(x => x.PartitaIva).HasMaxLength(11);
             e.Property(x => x.Attiva).HasDefaultValue(true);
+            e.Property(x => x.CostoKmPredefinito).HasPrecision(6, 3).HasDefaultValue(0.400m);
+            e.Property(x => x.AliquotaIva).HasPrecision(4, 2).HasDefaultValue(22.00m);
+            e.Property(x => x.ArrotondamentoMinuti).HasDefaultValue((short)15);
+            e.Property(x => x.ContaAndataRitorno).HasDefaultValue(true);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Aziende_ArrotondamentoMinuti", "\"ArrotondamentoMinuti\" IN (5, 10, 15, 30)");
+                t.HasCheckConstraint("CK_Aziende_CostoKmPredefinito", "\"CostoKmPredefinito\" >= 0");
+                t.HasCheckConstraint("CK_Aziende_AliquotaIva", "\"AliquotaIva\" >= 0");
+            });
         });
 
         b.Entity<Dipendente>(e =>
@@ -54,6 +67,57 @@ public class RapportiniDbContext(
             e.HasIndex(x => new { x.AziendaId, x.Email }).IsUnique();
             e.HasIndex(x => new { x.AziendaId, x.UtenteId }).IsUnique().HasFilter("\"UtenteId\" IS NOT NULL");
             e.HasIndex(x => x.UtenteId);
+            e.Property(x => x.CostoOrario).HasPrecision(10, 2);
+            e.Property(x => x.CostoInternoOrario).HasPrecision(10, 2);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Dipendenti_CostoOrario", "\"CostoOrario\" >= 0");
+                t.HasCheckConstraint("CK_Dipendenti_CostoInternoOrario", "\"CostoInternoOrario\" >= 0");
+            });
+        });
+
+        // Unicità del nome tra gli attivi: indice su lower("Nome") creato via SQL nella migration Anagrafiche.
+        b.Entity<TipoAttivita>(e =>
+        {
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Nome).HasMaxLength(60).IsRequired();
+            e.Property(x => x.Ordine).HasDefaultValue((short)0);
+            e.Property(x => x.TariffaOraria).HasPrecision(10, 2);
+            e.Property(x => x.Attivo).HasDefaultValue(true);
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.ToTable(t => t.HasCheckConstraint("CK_TipiAttivita_TariffaOraria", "\"TariffaOraria\" >= 0"));
+        });
+
+        b.Entity<Attrezzatura>(e =>
+        {
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Nome).HasMaxLength(80).IsRequired();
+            e.Property(x => x.TipoCosto).HasConversion<short>();
+            e.Property(x => x.Costo).HasPrecision(10, 2);
+            e.Property(x => x.UnitaMisura).HasMaxLength(15).IsRequired();
+            e.Property(x => x.Ordine).HasDefaultValue((short)0);
+            e.Property(x => x.Attivo).HasDefaultValue(true);
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Attrezzature_Costo", "\"Costo\" >= 0");
+                t.HasCheckConstraint("CK_Attrezzature_UnitaOraria", "\"TipoCosto\" <> 1 OR \"UnitaMisura\" = 'h'");
+            });
+        });
+
+        b.Entity<Mezzo>(e =>
+        {
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Nome).HasMaxLength(60).IsRequired();
+            e.Property(x => x.Targa).HasMaxLength(10);
+            e.Property(x => x.CostoKm).HasPrecision(6, 3);
+            e.Property(x => x.Attivo).HasDefaultValue(true);
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.ToTable(t => t.HasCheckConstraint("CK_Mezzi_CostoKm", "\"CostoKm\" >= 0"));
         });
 
         // Audit: timestamptz su ogni tabella; filtro per azienda su ogni IDiAzienda.

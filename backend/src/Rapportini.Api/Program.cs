@@ -21,6 +21,9 @@ builder.Services.AddDbContext<RapportiniDbContext>(o =>
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<CacheAccessi>();
 builder.Services.AddScoped<IDatiInizialiAzienda, DatiInizialiAzienda>();
+builder.Services.AddScoped<IVerificaUtilizzo, NessunUtilizzo>();
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 builder.Services.AddValidatorsFromAssemblyContaining<NuovaAziendaValidator>();
 
 // --- Autenticazione: JWT Firebase ---
@@ -45,7 +48,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
         .Concat(["http://localhost:8100", "http://localhost:4200"])
         .Concat(projectId == "" ? [] : [$"https://{projectId}.web.app", $"https://{projectId}.firebaseapp.com"])
         .ToArray();
-    p.WithOrigins(origini).AllowAnyHeader().AllowAnyMethod();
+    p.WithOrigins(origini).AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("ETag");
 }));
 
 var app = builder.Build();
@@ -69,6 +72,12 @@ var azienda = api.MapGroup("/aziende/{aziendaId:int}");
 var admin = azienda.MapGroup("/admin").RequireAuthorization(Policy.Amministratore);
 azienda.MapContesto();
 admin.MapContesto();
+azienda.MapCataloghi();
+admin.MapGroup("/dipendenti").MapDipendenti();
+admin.MapGroup("/tipi-attivita").MapTipiAttivita();
+admin.MapGroup("/attrezzature").MapAttrezzature();
+admin.MapGroup("/mezzi").MapMezzi();
+admin.MapGroup("/impostazioni").MapImpostazioni();
 
 app.Run();
 

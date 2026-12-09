@@ -12,6 +12,7 @@ import {
 } from '@ionic/angular';
 import { AuthService } from '../../core/auth.service';
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
+import { CataloghiService } from '../../core/cataloghi.service';
 import { SessioneService } from '../../core/sessione.service';
 
 interface Scheda { tab: string; etichetta: string; icona: string }
@@ -19,6 +20,8 @@ interface Scheda { tab: string; etichetta: string; icona: string }
 /** Shell a schede: le schede dipendono dal ruolo nell'azienda corrente. */
 @Component({
   selector: 'app-shell',
+  // ion-tabs è assoluto sull'intera pagina: lo si mette nel flusso, sotto l'intestazione, così le schede non finiscono coperte.
+  styles: `ion-tabs { position: relative; flex: 1 1 auto; }`,
   imports: [
     RouterLink, IonMenu, IonHeader, IonToolbar, IonTitle, IonContent, IonList, IonItem, IonLabel,
     IonButtons, IonMenuButton, IonSelect, IonSelectOption, IonTabs, IonTabBar, IonTabButton, IonIcon,
@@ -67,6 +70,7 @@ export class ShellPage {
   readonly azienda = inject(AziendaCorrenteService);
   readonly sessione = inject(SessioneService);
   private readonly auth = inject(AuthService);
+  private readonly cataloghi = inject(CataloghiService);
   private readonly router = inject(Router);
 
   readonly schede = computed<Scheda[]>(() => {
@@ -99,6 +103,7 @@ export class ShellPage {
   async esci() {
     await this.auth.esci();
     this.sessione.svuota();
+    this.cataloghi.svuota();
     await this.azienda.imposta(null);
     await this.router.navigateByUrl('/login', { replaceUrl: true });
   }

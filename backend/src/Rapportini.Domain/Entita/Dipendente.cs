@@ -15,6 +15,11 @@ public class Dipendente : IDiAzienda, IConAudit
     public RuoloDipendente Ruolo { get; set; }
     public bool RegistraOre { get; set; } = true;
     public bool Attivo { get; set; } = true;
+    /// <summary>Tariffa addebitata al cliente per un'ora di lavoro; obbligatoria se RegistraOre.</summary>
+    public decimal? CostoOrario { get; set; }
+    /// <summary>Costo aziendale orario: serve solo per la marginalità.</summary>
+    public decimal? CostoInternoOrario { get; set; }
+    public int? ModificatoDaId { get; set; }
     public DateTimeOffset CreatoIl { get; set; }
     public DateTimeOffset ModificatoIl { get; set; }
 }
