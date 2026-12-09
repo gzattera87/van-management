@@ -77,6 +77,8 @@ async function simulaApi(page: Page, opzioni: { iniziali?: ReturnType<typeof daR
     if (percorso === 'interventi/suggerimenti') return r.fulfill({ json: { indirizziRecenti: [], attivitaFrequenti: [], attrezzatureFrequenti: [], ultimoMezzoId: null } });
     if (percorso === 'interventi/ultima-visita') return r.fulfill({ status: 204 });
     if (percorso === 'proposte') return r.fulfill({ json: [] });
+    // Nessuna assenza in questi scenari (le assenze hanno il loro spec).
+    if (percorso === 'assenze') return r.fulfill({ json: [] });
     if (percorso === 'interventi' && req.method() === 'GET') {
       const dal = url.searchParams.get('dal')!;
       const al = url.searchParams.get('al')!;
@@ -130,6 +132,7 @@ test('Operatore registra da smartphone un intervento completo', async ({ page })
   await expect(page.getByTestId('giorno')).toHaveText('Oggi');
   await expect(page.getByTestId('totale-ore')).toHaveText('0 h');
   await expect(page.getByTestId('giorno-successivo')).toHaveAttribute('disabled');
+  await page.getByTestId('nuovo').click();
   await page.getByTestId('nuovo-intervento').click();
 
   // 1. Cliente: ricerca senza accenti/maiuscole; si preseleziona l'indirizzo predefinito.
@@ -186,6 +189,7 @@ test('Operatore registra da smartphone un intervento completo', async ({ page })
   });
 
   // Il prossimo intervento propone l'ultimo mezzo usato.
+  await page.getByTestId('nuovo').click();
   await page.getByTestId('nuovo-intervento').click();
   await expect(page.getByTestId('mezzo-2')).toHaveClass(/segment-button-checked/);
 });

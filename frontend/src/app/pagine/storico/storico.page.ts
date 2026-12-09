@@ -6,16 +6,18 @@ import {
   IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonNote, IonTitle, IonToolbar,
   ToastController, ViewWillEnter,
 } from '@ionic/angular';
+import { AssenzeService, COLORI_ASSENZA } from '../../core/assenze.service';
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { durata, etichettaGiorno, etichettaMese, isoData, oggiIso } from '../../core/formati';
 import { InterventiService } from '../../core/interventi.service';
-import { GiornoRiepilogo, RiepilogoMese } from '../../core/modelli';
+import { Assenza, GiornoRiepilogo, RiepilogoMese, TIPI_ASSENZA, TipoAssenza } from '../../core/modelli';
 import { StatoMeseService } from '../../core/periodi.service';
 
-interface Cella { data: string; giorno: number; minuti: number; futuro: boolean }
+/** `assenza`: la giornata intera se c'è, altrimenti la prima a ore. */
+interface Cella { data: string; giorno: number; minuti: number; futuro: boolean; assenza: Assenza | null }
 
-/** Scheda "Storico": calendario del mese con le ore di ogni giorno; un tocco apre la giornata. */
+/** Scheda "Storico": calendario del mese con le ore di ogni giorno e le assenze colorate per tipo; un tocco apre la giornata. */
 @Component({
   selector: 'app-storico',
   imports: [IonHeader, IonToolbar, IonButtons, IonButton, IonIcon, IonTitle, IonContent, IonList, IonItem, IonLabel, IonNote],
@@ -32,6 +34,13 @@ interface Cella { data: string; giorno: number; minuti: number; futuro: boolean 
     .cella.oggi { outline: 2px solid var(--ion-color-secondary); }
     .cella.futuro { opacity: 0.4; }
     .cella .ore { display: block; font-weight: 600; margin-top: 2px; font-size: 0.75rem; }
+    .cella.assente { color: #fff; }
+    .cella .tipo { display: block; font-size: 0.65rem; margin-top: 2px; }
+    .legenda { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 8px 12px 0; font-size: 0.75rem; }
+    .legenda span::before {
+      content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px;
+      background: var(--colore); vertical-align: middle;
+    }
   `,
   template: `
     <ion-header>
@@ -57,15 +66,25 @@ interface Cella { data: string; giorno: number; minuti: number; futuro: boolean 
         @for (c of celle(); track $index) {
           @if (c) {
             <button class="cella" [class.lavorato]="c.minuti > 0" [class.oggi]="c.data === oggi" [class.futuro]="c.futuro"
-              [disabled]="c.futuro" (click)="apri(c.data)" [attr.data-testid]="'giorno-' + c.giorno">
+              [class.assente]="c.assenza?.giornataIntera"
+              [style.background]="c.assenza?.giornataIntera ? colori[c.assenza!.tipo] : null"
+              [style.box-shadow]="c.assenza && !c.assenza.giornataIntera ? 'inset 0 -4px 0 ' + colori[c.assenza.tipo] : null"
+              [disabled]="c.futuro" (click)="apri(c.data)" [attr.data-testid]="'giorno-' + c.giorno"
+              [attr.data-assenza]="c.assenza?.tipo ?? null">
               {{ c.giorno }}
               @if (c.minuti) { <span class="ore">{{ durata(c.minuti) }}</span> }
+              @else if (c.assenza?.giornataIntera) { <span class="tipo">{{ c.assenza!.tipo }}</span> }
             </button>
           } @else {
             <div></div>
           }
         }
       </div>
+      @if (tipiPresenti().length) {
+        <div class="legenda" data-testid="legenda-assenze">
+          @for (t of tipiPresenti(); track t) { <span [style.--colore]="colori[t]">{{ t }}</span> }
+        </div>
+      }
 
       <ion-list>
         @for (g of giorniLavorati(); track g.data) {
@@ -88,6 +107,11 @@ export class StoricoPage implements ViewWillEnter {
   private readonly toast = inject(ToastController);
   private readonly statoMese = inject(StatoMeseService);
   readonly registraOre = inject(AziendaCorrenteService).registraOre;
+  private readonly assenzeApi = inject(AssenzeService);
+  readonly colori = COLORI_ASSENZA;
+  readonly assenze = signal<Assenza[]>([]);
+  /** Tipi di assenza del mese, per la legenda. */
+  readonly tipiPresenti = computed<TipoAssenza[]>(() => TIPI_ASSENZA.filter((t) => this.assenze().some((a) => a.tipo === t)));
 
   readonly oggi = oggiIso();
   readonly durata = durata;
@@ -110,13 +134,15 @@ export class StoricoPage implements ViewWillEnter {
     const anno = this.anno();
     const mese = this.mese();
     const minuti = new Map(this.giorniLavorati().map((g) => [g.data, g.minuti]));
+    const assenze = new Map<string, Assenza>();
+    for (const a of this.assenze()) if (!assenze.get(a.data)?.giornataIntera) assenze.set(a.data, a);
     const primo = new Date(anno, mese - 1, 1);
     const vuote = (primo.getDay() + 6) % 7;
     const giorni = new Date(anno, mese, 0).getDate();
     const celle: (Cella | null)[] = Array.from({ length: vuote }, () => null);
     for (let g = 1; g <= giorni; g++) {
       const data = isoData(new Date(anno, mese - 1, g));
-      celle.push({ data, giorno: g, minuti: minuti.get(data) ?? 0, futuro: data > this.oggi });
+      celle.push({ data, giorno: g, minuti: minuti.get(data) ?? 0, futuro: data > this.oggi, assenza: assenze.get(data) ?? null });
     }
     return celle;
   });
@@ -140,6 +166,12 @@ export class StoricoPage implements ViewWillEnter {
       void this.statoMese.leggi(anno, mese)
         .then((s) => { if (anno === this.anno() && mese === this.mese()) this.modificabile.set(s.modificabile); })
         .catch(() => this.modificabile.set(true));
+      // Le assenze non devono impedire di vedere il mese: in caso di errore non si colorano.
+      const ultimo = new Date(anno, mese, 0).getDate();
+      const mm = String(mese).padStart(2, '0');
+      void this.assenzeApi.elenco(`${anno}-${mm}-01`, `${anno}-${mm}-${String(ultimo).padStart(2, '0')}`)
+        .then((x) => { if (anno === this.anno() && mese === this.mese()) this.assenze.set(x); })
+        .catch(() => { if (anno === this.anno() && mese === this.mese()) this.assenze.set([]); });
       const r = await this.api.riepilogoMese(anno, mese);
       if (anno === this.anno() && mese === this.mese()) this.riepilogo.set(r);
     } catch (e) {

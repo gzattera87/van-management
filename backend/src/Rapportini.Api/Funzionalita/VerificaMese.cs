@@ -55,7 +55,8 @@ public sealed class VerificaMeseService(RapportiniDbContext db, ListinoProvider 
 
         var anomalie = new List<AnomaliaDto>();
 
-        // GiornoSenzaOre: giorni lavorativi fino a ieri senza interventi, per chi registra le ore.
+        // GiornoSenzaOre: giorni lavorativi fino a ieri senza interventi, per chi registra le ore. Un'assenza a giornata
+        // intera copre il giorno; una a ore no (il resto della giornata andava lavorato).
         var ieri = ValidatoreIntervento.OggiIn(clock).AddDays(-1);
         var giorniLavorativi = new List<DateOnly>();
         for (var d = dal; d <= al && d <= ieri; d = d.AddDays(1))
@@ -65,6 +66,9 @@ public sealed class VerificaMeseService(RapportiniDbContext db, ListinoProvider 
             var dipendenti = await db.Dipendenti.AsNoTracking().Where(x => x.Attivo && x.RegistraOre)
                 .OrderBy(x => x.Cognome).ThenBy(x => x.Nome).Select(x => new { x.Id, x.Nome, x.Cognome }).ToListAsync(ct);
             var lavorati = interventi.Select(i => (i.DipendenteId, i.Data)).ToHashSet();
+            var assenti = await db.Assenze.AsNoTracking().Where(x => x.GiornataIntera && x.Data >= dal && x.Data <= al)
+                .Select(x => new { x.DipendenteId, x.Data }).ToListAsync(ct);
+            lavorati.UnionWith(assenti.Select(x => (x.DipendenteId, x.Data)));
             foreach (var d in giorniLavorativi)
                 foreach (var p in dipendenti.Where(p => !lavorati.Contains((p.Id, d))))
                     anomalie.Add(new($"GiornoSenzaOre:{p.Id}:{d:yyyy-MM-dd}", TipoAnomalia.GiornoSenzaOre,

@@ -206,6 +206,8 @@ public sealed class ValidatoreIntervento(RapportiniDbContext db, IAziendaCorrent
 public static class InterventiEndpoints
 {
     public const string AvvisoOltre10Ore = "oltre-10-ore";
+    /// <summary>Il dipendente ha un'assenza a giornata intera nella data dell'intervento: si salva, ma lo si avvisa.</summary>
+    public const string AvvisoAssenza = "assenza-giornata-intera";
     public const int MinutiMassimiGiorno = 16 * 60;
     public const int MinutiAvviso = 10 * 60;
     public const int GiorniMassimiElenco = 62;
@@ -230,7 +232,8 @@ public static class InterventiEndpoints
                 .OrderBy(i => i.Data).ThenBy(i => i.Id).ToListAsync(ct);
             // L'elenco contiene giornate intere: il totale del giorno si calcola qui.
             var perGiorno = elenco.GroupBy(i => i.Data).ToDictionary(x => x.Key, x => x.Sum(i => i.MinutiTotali));
-            return Results.Ok(elenco.Select(i => Dto(i, Avvisi(perGiorno[i.Data]))).ToList());
+            var assente = (await GiornateAssenzaAsync(db, da, a, ctx.DipendenteId, ct)).Select(x => x.Data).ToHashSet();
+            return Results.Ok(elenco.Select(i => Dto(i, Avvisi(perGiorno[i.Data], assente.Contains(i.Data)))).ToList());
         });
 
         g.MapGet("/riepilogo-mese", async (int anno, int mese, RapportiniDbContext db, ContestoRichiesta ctx, CancellationToken ct) =>
@@ -342,9 +345,11 @@ public static class InterventiEndpoints
                 .GroupBy(i => new { i.DipendenteId, i.Data })
                 .Select(x => new { x.Key.DipendenteId, x.Key.Data, Minuti = x.Sum(i => i.MinutiTotali) })
                 .ToDictionaryAsync(x => (x.DipendenteId, x.Data), x => x.Minuti, ct);
+            var assenze = await GiornateAssenzaAsync(db, da, a, null, ct);
 
             return Results.Ok(new PaginaInterventiDto(
-                elenco.Select(i => DtoAdmin(i, Avvisi(giornate.GetValueOrDefault((i.DipendenteId, i.Data))))).ToList(),
+                elenco.Select(i => DtoAdmin(i, Avvisi(giornate.GetValueOrDefault((i.DipendenteId, i.Data)),
+                    assenze.Contains((i.DipendenteId, i.Data))))).ToList(),
                 p, n, totali));
         });
 
@@ -514,10 +519,26 @@ public static class InterventiEndpoints
         .Include(i => i.Attrezzature.OrderBy(u => u.Id)).ThenInclude(u => u.Attrezzatura)
         .AsSplitQuery();
 
-    private static List<string> Avvisi(int minutiGiorno) => minutiGiorno > MinutiAvviso ? [AvvisoOltre10Ore] : [];
+    private static List<string> Avvisi(int minutiGiorno, bool assente)
+    {
+        var avvisi = new List<string>();
+        if (minutiGiorno > MinutiAvviso) avvisi.Add(AvvisoOltre10Ore);
+        if (assente) avvisi.Add(AvvisoAssenza);
+        return avvisi;
+    }
 
     internal static async Task<List<string>> AvvisiAsync(RapportiniDbContext db, Intervento i, CancellationToken ct)
-        => Avvisi(await db.Interventi.Where(x => x.DipendenteId == i.DipendenteId && x.Data == i.Data).SumAsync(x => x.MinutiTotali, ct));
+        => Avvisi(await db.Interventi.Where(x => x.DipendenteId == i.DipendenteId && x.Data == i.Data).SumAsync(x => x.MinutiTotali, ct),
+            await db.Assenze.AnyAsync(x => x.DipendenteId == i.DipendenteId && x.Data == i.Data && x.GiornataIntera, ct));
+
+    /// <summary>Giornate (dipendente, data) coperte da un'assenza a giornata intera nell'intervallo.</summary>
+    private static async Task<HashSet<(int DipendenteId, DateOnly Data)>> GiornateAssenzaAsync(RapportiniDbContext db, DateOnly da,
+        DateOnly a, int? dipendenteId, CancellationToken ct)
+    {
+        var q = db.Assenze.AsNoTracking().Where(x => x.GiornataIntera && x.Data >= da && x.Data <= a);
+        if (dipendenteId is { } dip) q = q.Where(x => x.DipendenteId == dip);
+        return (await q.Select(x => new { x.DipendenteId, x.Data }).ToListAsync(ct)).Select(x => (x.DipendenteId, x.Data)).ToHashSet();
+    }
 
     internal static InterventoDto Dto(Intervento i, List<string> avvisi) => new(i.Id, i.Data, i.ClienteId, i.Cliente!.Nome,
         i.IndirizzoClienteId, i.IndirizzoCliente!.IndirizzoCompleto, i.IndirizzoCliente.Etichetta, i.MezzoId, i.Mezzo?.Nome,

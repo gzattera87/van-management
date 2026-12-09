@@ -8,8 +8,8 @@ import {
 } from 'ionicons/icons';
 import {
   AlertController, IonBadge, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent,
-  IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonModal, IonNote, IonText, IonTitle, IonToolbar,
-  ModalController, ToastController, ViewWillEnter,
+  IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonModal, IonNote, IonSegment, IonSegmentButton, IonText,
+  IonTitle, IonToolbar, ModalController, ToastController, ViewWillEnter,
 } from '@ionic/angular';
 import { AnagraficheService } from '../../core/anagrafiche.service';
 import { eccessoConsuntivo, testoConsuntivoOltreCanone } from '../../core/canoni';
@@ -20,6 +20,10 @@ import { Anomalia, MeseAnno, Periodo, Ricalcolo, RiepilogoCliente, RiepilogoClie
 import { PeriodiService } from '../../core/periodi.service';
 import { ModaleCliente } from '../anagrafiche/modali-clienti';
 import { avvisoTotaleCambiato, badgeFatturazione, ETICHETTE_ANOMALIE, ETICHETTE_STATO } from './fatturazione';
+import { ProspettoOreComponent } from './prospetto-ore';
+
+/** Tab della scheda: chiusura e fatturazione, oppure prospetto ore per le paghe. */
+type Vista = 'chiusura' | 'ore';
 
 const ANOMALIE_DA_CONFERMARE = 'Ci sono anomalie da confermare';
 const STATI: StatoPeriodo[] = ['Aperto', 'InVerifica', 'Chiuso'];
@@ -28,12 +32,14 @@ const formatoMeseBreve = new Intl.DateTimeFormat('it-IT', { month: 'short' });
 /**
  * Scheda "Mese" dell'Amministratore: guida la chiusura (verifica → ricalcolo → chiusura), mostra le anomalie e i clienti
  * del mese con lo stato di fatturazione; da qui si aprono report, PDF ed Excel. Due colonne sugli schermi larghi.
+ * Il tab "Ore" mostra il prospetto ore del mese per le paghe.
  */
 @Component({
   selector: 'app-mese',
   imports: [
     IonHeader, IonToolbar, IonButtons, IonButton, IonIcon, IonTitle, IonContent, IonCard, IonCardHeader, IonCardTitle,
-    IonCardContent, IonList, IonListHeader, IonItem, IonLabel, IonNote, IonBadge, IonText, IonModal,
+    IonCardContent, IonList, IonListHeader, IonItem, IonLabel, IonNote, IonBadge, IonText, IonModal, IonSegment,
+    IonSegmentButton, ProspettoOreComponent,
   ],
   styles: `
     .anno { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px 0; }
@@ -68,6 +74,12 @@ const formatoMeseBreve = new Intl.DateTimeFormat('it-IT', { month: 'short' });
           <ion-button (click)="sposta(1)" aria-label="Mese successivo" data-testid="mese-successivo"><ion-icon slot="icon-only" name="chevron-forward" /></ion-button>
         </ion-buttons>
       </ion-toolbar>
+      <ion-toolbar>
+        <ion-segment [value]="vista()" (ionChange)="cambiaVista($event.detail.value)" data-testid="vista">
+          <ion-segment-button value="chiusura" data-testid="vista-chiusura"><ion-label>Chiusura</ion-label></ion-segment-button>
+          <ion-segment-button value="ore" data-testid="vista-ore"><ion-label>Ore</ion-label></ion-segment-button>
+        </ion-segment>
+      </ion-toolbar>
     </ion-header>
 
     <ion-content>
@@ -82,6 +94,9 @@ const formatoMeseBreve = new Intl.DateTimeFormat('it-IT', { month: 'short' });
         }
       </div>
 
+      @if (vista() === 'ore') {
+        <app-prospetto-ore [anno]="anno()" [mese]="mese()" />
+      } @else {
       <div class="colonne">
         <div>
           @if (periodo(); as p) {
@@ -215,6 +230,7 @@ const formatoMeseBreve = new Intl.DateTimeFormat('it-IT', { month: 'short' });
           </ion-card>
         </div>
       </div>
+      }
 
       <ion-modal [isOpen]="ricalcolo() !== null" (didDismiss)="ricalcolo.set(null)" data-testid="modale-ricalcolo">
         <ng-template>
@@ -273,6 +289,7 @@ export class MesePage implements ViewWillEnter {
   readonly mesiAnno = signal<MeseAnno[]>([]);
   readonly ricalcolo = signal<Ricalcolo | null>(null);
   readonly inCorso = signal(false);
+  readonly vista = signal<Vista>('chiusura');
 
   readonly titolo = computed(() => etichettaMese(this.anno(), this.mese()));
   /** Anomalie raggruppate per tipo, nell'ordine dato dal server (bloccanti per prime). */
@@ -295,7 +312,18 @@ export class MesePage implements ViewWillEnter {
     const anno = Number(q.get('anno'));
     const mese = Number(q.get('mese'));
     if (anno && mese >= 1 && mese <= 12) { this.anno.set(anno); this.mese.set(mese); }
+    this.vista.set(q.get('vista') === 'ore' ? 'ore' : 'chiusura');
     void this.carica();
+  }
+
+  /** Il tab scelto resta nell'URL, come anno e mese. */
+  async cambiaVista(v: unknown) {
+    this.vista.set(v === 'ore' ? 'ore' : 'chiusura');
+    await this.router.navigate([], { queryParams: this.parametri(), replaceUrl: true });
+  }
+
+  private parametri() {
+    return { anno: this.anno(), mese: this.mese(), ...(this.vista() === 'ore' ? { vista: 'ore' } : {}) };
   }
 
   meseBreve(m: number) { return formatoMeseBreve.format(new Date(this.anno(), m - 1, 1)); }
@@ -311,7 +339,7 @@ export class MesePage implements ViewWillEnter {
   async vai(anno: number, mese: number) {
     this.anno.set(anno);
     this.mese.set(mese);
-    await this.router.navigate([], { queryParams: { anno, mese }, replaceUrl: true });
+    await this.router.navigate([], { queryParams: this.parametri(), replaceUrl: true });
     await this.carica();
   }
 

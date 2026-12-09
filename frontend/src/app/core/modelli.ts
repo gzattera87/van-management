@@ -79,6 +79,8 @@ export interface Impostazioni {
   aliquotaIva: number;
   arrotondamentoMinuti: number;
   contaAndataRitorno: boolean;
+  /** Ore di una giornata: quanto vale un'assenza a giornata intera nel prospetto ore. */
+  oreGiornata: number;
 }
 
 // --- Clienti e distanze (area amministrativa) ---
@@ -226,6 +228,53 @@ export interface InterventoInput {
 }
 
 export const AVVISO_OLTRE_10_ORE = 'oltre-10-ore';
+/** Intervento in un giorno coperto da un'assenza a giornata intera. */
+export const AVVISO_ASSENZA = 'assenza-giornata-intera';
+
+// --- Assenze e prospetto ore ---
+
+export type TipoAssenza = 'Ferie' | 'Permesso' | 'Malattia' | 'Maltempo' | 'Infortunio' | 'Altro';
+export const TIPI_ASSENZA: TipoAssenza[] = ['Ferie', 'Permesso', 'Malattia', 'Maltempo', 'Infortunio', 'Altro'];
+
+export interface Assenza {
+  id: number;
+  dipendenteId: number;
+  dipendenteNome: string;
+  /** yyyy-MM-dd */
+  data: string;
+  tipo: TipoAssenza;
+  giornataIntera: boolean;
+  /** Solo per le assenze a ore. */
+  minuti: number | null;
+  note: string | null;
+}
+
+/** In creazione `al` apre un intervallo (un'assenza per ogni giorno lavorativo); in modifica vale un giorno solo. */
+export interface AssenzaInput {
+  dipendenteId?: number | null;
+  dal: string;
+  al?: string | null;
+  tipo: TipoAssenza;
+  giornataIntera: boolean;
+  minuti: number | null;
+  note: string | null;
+}
+
+export interface AssenzaOre { tipo: TipoAssenza; minuti: number }
+export interface CellaOre { data: string; minutiLavorati: number; assenze: AssenzaOre[] }
+/** `assenze` ha sempre tutti i tipi, nell'ordine di {@link TIPI_ASSENZA}. */
+export interface TotaliOre { minutiLavorati: number; assenze: AssenzaOre[]; minutiTotali: number }
+
+/** Prospetto ore del mese per le paghe: solo ore, nessun importo. */
+export interface ProspettoOre {
+  anno: number;
+  mese: number;
+  oreGiornata: number;
+  giorni: { data: string; lavorativo: boolean }[];
+  dipendenti: { id: number; nome: string; celle: CellaOre[]; totali: TotaliOre }[];
+  totaliGiorni: TotaliOre[];
+  totali: TotaliOre;
+}
 
 // --- Inserimento rapido e lavoro di squadra ---
 

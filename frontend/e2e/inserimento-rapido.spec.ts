@@ -91,6 +91,7 @@ async function simulaApi(page: Page, o: Opzioni = {}) {
       return r.fulfill({ status: 201, json: nuovo });
     }
     if (percorso === 'proposte') return r.fulfill({ json: proposte.filter((p) => p.data === (url.searchParams.get('data') ?? p.data)) });
+    if (percorso === 'assenze') return r.fulfill({ json: [] });
     const azione = /^proposte\/(\d+)\/(conferma|ignora)$/.exec(percorso);
     if (azione) {
       proposte.splice(proposte.findIndex((p) => p.id === Number(azione[1])), 1);
@@ -118,6 +119,8 @@ test.describe('con la posizione del telefono', () => {
     let interazioni = 0;
     const tocca = async (testId: string) => { interazioni++; await page.getByTestId(testId).click(); };
 
+    // Menu "+": Intervento o Assenza.
+    await tocca('nuovo');
     await tocca('nuovo-intervento');
     // Cliente proposto dalla posizione (80 m dalla villa).
     await expect(page.getByTestId('vicino-a-te')).toContainText('Trovato vicino a te');

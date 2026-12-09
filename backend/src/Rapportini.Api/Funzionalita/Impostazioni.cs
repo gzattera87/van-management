@@ -12,7 +12,7 @@ using Rapportini.Infrastructure.Persistenza;
 namespace Rapportini.Api.Funzionalita;
 
 public record ImpostazioniDto(string RagioneSociale, string? PartitaIva, decimal CostoKmPredefinito, decimal AliquotaIva,
-    short ArrotondamentoMinuti, bool ContaAndataRitorno);
+    short ArrotondamentoMinuti, bool ContaAndataRitorno, decimal OreGiornata = 8m);
 
 public sealed class ImpostazioniValidator : AbstractValidator<ImpostazioniDto>
 {
@@ -25,6 +25,8 @@ public sealed class ImpostazioniValidator : AbstractValidator<ImpostazioniDto>
         RuleFor(x => (decimal?)x.AliquotaIva).Importo(4, 2).OverridePropertyName(nameof(ImpostazioniDto.AliquotaIva));
         RuleFor(x => x.ArrotondamentoMinuti).Must(m => Azienda.ArrotondamentiAmmessi.Contains(m))
             .WithMessage($"Valori ammessi: {string.Join(", ", Azienda.ArrotondamentiAmmessi)} minuti");
+        RuleFor(x => x.OreGiornata).GreaterThan(0m).LessThanOrEqualTo(24m).WithMessage("Tra 0 e 24 ore")
+            .PrecisionScale(4, 2, true).WithMessage("Al massimo 2 decimali");
     }
 }
 
@@ -60,6 +62,7 @@ public static class ImpostazioniEndpoints
             a.AliquotaIva = req.AliquotaIva;
             a.ArrotondamentoMinuti = req.ArrotondamentoMinuti;
             a.ContaAndataRitorno = req.ContaAndataRitorno;
+            a.OreGiornata = req.OreGiornata;
             await db.SaveChangesAsync(ct);
             return Dto(a);
         }).Valida<ImpostazioniDto>();
@@ -108,7 +111,7 @@ public static class ImpostazioniEndpoints
     }
 
     private static ImpostazioniDto Dto(Azienda a) => new(a.RagioneSociale, a.PartitaIva, a.CostoKmPredefinito,
-        a.AliquotaIva, a.ArrotondamentoMinuti, a.ContaAndataRitorno);
+        a.AliquotaIva, a.ArrotondamentoMinuti, a.ContaAndataRitorno, a.OreGiornata);
 }
 
 // --- Cataloghi per l'inserimento: solo elementi attivi e nessun prezzo ---

@@ -196,6 +196,7 @@ test('Operatore: mese chiuso alle modifiche in Oggi e Storico', async ({ page })
     if (/^periodi\/\d+\/\d+$/.test(percorso)) return r.fulfill({ json: { anno: 2026, mese: 11, stato: 'InVerifica', modificabile: false } });
     if (percorso === 'interventi') return r.fulfill({ json: [] });
     if (percorso === 'interventi/riepilogo-mese') return r.fulfill({ json: { giorni: [], minutiTotali: 0 } });
+    if (percorso === 'assenze') return r.fulfill({ json: [] });
     if (percorso === 'cataloghi') return r.fulfill({ json: { attivita: [], attrezzature: [], mezzi: [], passoMinuti: 15 } });
     if (percorso === 'clienti') return r.fulfill({ json: [] });
     return r.fulfill({ status: 404, json: {} });

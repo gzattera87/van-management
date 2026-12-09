@@ -2,27 +2,33 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { addIcons } from 'ionicons';
-import { add, alertCircleOutline, chevronBack, chevronForward, ellipsisVertical, lockClosedOutline, peopleOutline } from 'ionicons/icons';
+import {
+  add, alertCircleOutline, airplaneOutline, chevronBack, chevronForward, constructOutline, ellipsisVertical, lockClosedOutline,
+  peopleOutline,
+} from 'ionicons/icons';
 import {
   ActionSheetController, AlertController, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle,
-  IonCardTitle, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonNote, IonText, IonTitle, IonToolbar,
-  ToastController, ViewWillEnter,
+  IonCardTitle, IonContent, IonFab, IonFabButton, IonFabList, IonHeader, IonIcon, IonLabel, IonNote, IonText, IonTitle,
+  IonToolbar, ModalController, ToastController, ViewWillEnter,
 } from '@ionic/angular';
+import { AssenzeService, COLORI_ASSENZA, descriviAssenza } from '../../core/assenze.service';
+import { CataloghiService } from '../../core/cataloghi.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { durata, etichettaGiorno, numeroIt, oggiIso, spostaGiorni } from '../../core/formati';
 import { InterventiService, ProposteService } from '../../core/interventi.service';
-import { AVVISO_OLTRE_10_ORE, Intervento, Proposta } from '../../core/modelli';
+import { Assenza, AVVISO_OLTRE_10_ORE, Intervento, Proposta } from '../../core/modelli';
 import { StatoMeseService } from '../../core/periodi.service';
+import { ModaleAssenza } from './modale-assenza';
 
 /**
- * Scheda "Oggi": proposte dei colleghi da confermare, interventi della giornata scelta con il totale ore, il pulsante
- * per aggiungerne uno e il menu per copiare un'altra giornata.
+ * Scheda "Oggi": assenze e proposte dei colleghi in testa, interventi della giornata scelta con il totale ore, il menu
+ * "+" per aggiungere un intervento o un'assenza e il menu per copiare un'altra giornata.
  */
 @Component({
   selector: 'app-oggi',
   imports: [
     IonHeader, IonToolbar, IonButtons, IonButton, IonIcon, IonTitle, IonContent, IonCard, IonCardHeader, IonCardTitle,
-    IonCardSubtitle, IonCardContent, IonNote, IonText, IonFab, IonFabButton,
+    IonCardSubtitle, IonCardContent, IonNote, IonText, IonFab, IonFabButton, IonFabList, IonLabel,
   ],
   styles: `
     .totale { text-align: center; padding: 8px 16px 0; }
@@ -31,6 +37,13 @@ import { StatoMeseService } from '../../core/periodi.service';
     ul { margin: 4px 0 0; padding-left: 18px; }
     .proposta { border-left: 4px solid var(--ion-color-tertiary); }
     .azioni { display: flex; gap: 4px; margin-top: 8px; }
+    .assenza { border-left: 6px solid; }
+    .assenza ion-card-title { font-size: 1.1rem; }
+    ion-fab-list ion-fab-button { --background: var(--ion-color-light); }
+    ion-fab-list ion-label {
+      position: absolute; right: 56px; white-space: nowrap; background: var(--ion-color-light); padding: 4px 8px;
+      border-radius: 6px; font-size: 0.85rem; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    }
   `,
   template: `
     <ion-header>
@@ -47,6 +60,15 @@ import { StatoMeseService } from '../../core/periodi.service';
     </ion-header>
 
     <ion-content>
+      @for (a of assenze(); track a.id) {
+        <ion-card class="assenza" [style.border-left-color]="colori[a.tipo]" [button]="modificabile()" (click)="apriAssenza(a)" data-testid="card-assenza">
+          <ion-card-header>
+            <ion-card-title [style.color]="colori[a.tipo]">{{ a.tipo }}</ion-card-title>
+            <ion-card-subtitle>{{ a.giornataIntera ? 'Giornata intera' : durata(a.minuti ?? 0) }}{{ a.note ? ' · ' + a.note : '' }}</ion-card-subtitle>
+          </ion-card-header>
+        </ion-card>
+      }
+
       @for (p of proposte(); track p.id) {
         <ion-card class="proposta" data-testid="card-proposta">
           <ion-card-header>
@@ -96,14 +118,24 @@ import { StatoMeseService } from '../../core/periodi.service';
           </ion-card-content>
         </ion-card>
       } @empty {
-        @if (caricato()) { <p class="ion-padding ion-text-center"><ion-note>Nessun intervento in questa giornata</ion-note></p> }
+        @if (caricato() && !assenteTuttoIlGiorno()) {
+          <p class="ion-padding ion-text-center" data-testid="giornata-vuota"><ion-note>Nessun intervento in questa giornata</ion-note></p>
+        }
       }
 
       @if (!modificabile()) {
         <p class="ion-text-center" data-testid="mese-chiuso"><ion-note><ion-icon name="lock-closed-outline" /> Mese chiuso alle modifiche</ion-note></p>
       } @else {
         <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-          <ion-fab-button (click)="nuovo()" aria-label="Nuovo intervento" data-testid="nuovo-intervento"><ion-icon name="add" /></ion-fab-button>
+          <ion-fab-button aria-label="Aggiungi" data-testid="nuovo"><ion-icon name="add" /></ion-fab-button>
+          <ion-fab-list side="top">
+            <ion-fab-button (click)="nuovaAssenza()" aria-label="Nuova assenza" data-testid="nuova-assenza">
+              <ion-icon name="airplane-outline" /><ion-label>Assenza</ion-label>
+            </ion-fab-button>
+            <ion-fab-button (click)="nuovo()" aria-label="Nuovo intervento" data-testid="nuovo-intervento">
+              <ion-icon name="construct-outline" /><ion-label>Intervento</ion-label>
+            </ion-fab-button>
+          </ion-fab-list>
         </ion-fab>
       }
     </ion-content>`,
@@ -117,9 +149,16 @@ export class OggiPage implements ViewWillEnter {
   private readonly alert = inject(AlertController);
   private readonly actionSheet = inject(ActionSheetController);
   private readonly statoMese = inject(StatoMeseService);
+  private readonly assenzeApi = inject(AssenzeService);
+  private readonly cataloghi = inject(CataloghiService);
+  private readonly modal = inject(ModalController);
 
+  readonly colori = COLORI_ASSENZA;
   readonly data = signal(oggiIso());
   readonly interventi = signal<Intervento[]>([]);
+  /** Assenze della giornata (ferie, permessi, maltempo…). */
+  readonly assenze = signal<Assenza[]>([]);
+  readonly assenteTuttoIlGiorno = computed(() => this.assenze().some((a) => a.giornataIntera));
   /** Proposte dei colleghi in attesa per la giornata. */
   readonly proposte = signal<Proposta[]>([]);
   readonly caricato = signal(false);
@@ -134,7 +173,10 @@ export class OggiPage implements ViewWillEnter {
   readonly durata = durata;
 
   constructor() {
-    addIcons({ add, chevronBack, chevronForward, alertCircleOutline, lockClosedOutline, ellipsisVertical, peopleOutline });
+    addIcons({
+      add, chevronBack, chevronForward, alertCircleOutline, lockClosedOutline, ellipsisVertical, peopleOutline, airplaneOutline,
+      constructOutline,
+    });
   }
 
   /** `?data=` arriva dallo Storico o dal modulo dopo il salvataggio. */
@@ -157,6 +199,7 @@ export class OggiPage implements ViewWillEnter {
   async carica() {
     const data = this.data();
     void this.caricaProposte(data);
+    void this.caricaAssenze(data);
     try {
       void this.verificaMese(data);
       const elenco = await this.api.elenco(data);
@@ -179,6 +222,16 @@ export class OggiPage implements ViewWillEnter {
     }
   }
 
+  /** Come le proposte: un errore non impedisce di vedere gli interventi. */
+  private async caricaAssenze(data: string) {
+    try {
+      const elenco = await this.assenzeApi.elenco(data);
+      if (data === this.data()) this.assenze.set(elenco);
+    } catch {
+      if (data === this.data()) this.assenze.set([]);
+    }
+  }
+
   /** Mese in verifica o chiuso: niente "+" e l'indicazione per l'utente. In caso di errore si lascia fare (decide il server). */
   private async verificaMese(data: string) {
     const [anno, mese] = data.split('-').map(Number);
@@ -196,6 +249,29 @@ export class OggiPage implements ViewWillEnter {
 
   nuovo() { return this.router.navigate(['/oggi', 'nuovo'], { queryParams: { data: this.data() } }); }
   apri(i: Intervento) { return this.router.navigate(['/oggi', i.id]); }
+
+  // --- Assenze ---
+
+  nuovaAssenza() { return this.moduloAssenza(); }
+
+  apriAssenza(a: Assenza) { return this.modificabile() ? this.moduloAssenza(a) : undefined; }
+
+  private async moduloAssenza(dato?: Assenza) {
+    let passo = 15;
+    try { passo = (await this.cataloghi.carica()).passoMinuti; } catch { /* passo predefinito: decide il server */ }
+    const m = await this.modal.create({ component: ModaleAssenza, componentProps: { data: this.data(), dato, passo } });
+    await m.present();
+    const { data, role } = await m.onWillDismiss<Assenza[] | Assenza | undefined>();
+    if (role === 'salvato') {
+      const salvate = Array.isArray(data) ? data : data ? [data] : [];
+      const testo = salvate.length > 1 ? `${salvate.length} giorni di ${salvate[0].tipo.toLowerCase()} registrati`
+        : salvate.length ? `${descriviAssenza(salvate[0])} registrata` : 'Assenza registrata';
+      await this.avvisa(testo, 'success');
+    } else if (role === 'eliminato') {
+      await this.avvisa('Assenza eliminata', 'medium');
+    }
+    if (role === 'salvato' || role === 'eliminato') await this.carica();
+  }
 
   // --- Proposte dei colleghi ---
 

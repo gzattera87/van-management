@@ -29,6 +29,7 @@ public class RapportiniDbContext(
     public DbSet<ContrattoCanone> ContrattiCanone => Set<ContrattoCanone>();
     public DbSet<ContrattoCanoneAttivita> ContrattiCanoneAttivita => Set<ContrattoCanoneAttivita>();
     public DbSet<PropostaIntervento> ProposteInterventi => Set<PropostaIntervento>();
+    public DbSet<Assenza> Assenze => Set<Assenza>();
 
     /// <summary>
     /// <c>immutable_unaccent(testo)</c>: unaccent dichiarata IMMUTABLE (creata nella migration Clienti) per poterla
@@ -60,6 +61,7 @@ public class RapportiniDbContext(
             e.Property(x => x.AliquotaIva).HasPrecision(4, 2).HasDefaultValue(22.00m);
             e.Property(x => x.ArrotondamentoMinuti).HasDefaultValue((short)15);
             e.Property(x => x.ContaAndataRitorno).HasDefaultValue(true);
+            e.Property(x => x.OreGiornata).HasPrecision(4, 2).HasDefaultValue(8m);
             e.Property(x => x.SedeVia).HasMaxLength(150);
             e.Property(x => x.SedeCap).HasMaxLength(5);
             e.Property(x => x.SedeComune).HasMaxLength(80);
@@ -72,6 +74,7 @@ public class RapportiniDbContext(
                 t.HasCheckConstraint("CK_Aziende_ArrotondamentoMinuti", "\"ArrotondamentoMinuti\" IN (5, 10, 15, 30)");
                 t.HasCheckConstraint("CK_Aziende_CostoKmPredefinito", "\"CostoKmPredefinito\" >= 0");
                 t.HasCheckConstraint("CK_Aziende_AliquotaIva", "\"AliquotaIva\" >= 0");
+                t.HasCheckConstraint("CK_Aziende_OreGiornata", "\"OreGiornata\" > 0 AND \"OreGiornata\" <= 24");
             });
         });
 
@@ -399,6 +402,28 @@ public class RapportiniDbContext(
             e.HasIndex(x => new { x.InterventoOrigineId, x.DestinatarioId }).IsUnique();
             e.HasIndex(x => new { x.AziendaId, x.DestinatarioId, x.Stato });
             e.HasIndex(x => x.InterventoCreatoId);
+        });
+
+        // Assenze: al più una giornata intera per dipendente e giorno; le assenze a ore hanno i minuti.
+        b.Entity<Assenza>(e =>
+        {
+            e.ToTable("Assenze", t =>
+            {
+                t.HasCheckConstraint("CK_Assenze_Minuti",
+                    "(\"GiornataIntera\" AND \"Minuti\" IS NULL) OR (NOT \"GiornataIntera\" AND \"Minuti\" > 0)");
+                t.HasCheckConstraint("CK_Assenze_Tipo", "\"Tipo\" BETWEEN 1 AND 6");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Tipo).HasConversion<short>();
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Dipendente).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.DipendenteId }).HasPrincipalKey(d => new { d.AziendaId, d.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AziendaId, x.DipendenteId, x.Data });
+            e.HasIndex(x => new { x.DipendenteId, x.Data }, "UX_Assenze_GiornataIntera").IsUnique().HasFilter("\"GiornataIntera\"");
         });
 
         // Audit: timestamptz su ogni tabella; filtro per azienda su ogni IDiAzienda.

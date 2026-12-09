@@ -25,6 +25,68 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "unaccent");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Rapportini.Domain.Entita.Assenza", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AziendaId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CreatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateOnly>("Data")
+                        .HasColumnType("date");
+
+                    b.Property<int>("DipendenteId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("GiornataIntera")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("Minuti")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ModificatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<short>("Tipo")
+                        .HasColumnType("smallint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatoDaId");
+
+                    b.HasIndex("ModificatoDaId");
+
+                    b.HasIndex("AziendaId", "DipendenteId", "Data");
+
+                    b.HasIndex(new[] { "DipendenteId", "Data" }, "UX_Assenze_GiornataIntera")
+                        .IsUnique()
+                        .HasFilter("\"GiornataIntera\"");
+
+                    b.ToTable("Assenze", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Assenze_Minuti", "(\"GiornataIntera\" AND \"Minuti\" IS NULL) OR (NOT \"GiornataIntera\" AND \"Minuti\" > 0)");
+
+                            t.HasCheckConstraint("CK_Assenze_Tipo", "\"Tipo\" BETWEEN 1 AND 6");
+                        });
+                });
+
             modelBuilder.Entity("Rapportini.Domain.Entita.Attrezzatura", b =>
                 {
                     b.Property<int>("Id")
@@ -122,6 +184,12 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                     b.Property<DateTimeOffset>("ModificatoIl")
                         .HasColumnType("timestamptz");
 
+                    b.Property<decimal>("OreGiornata")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(4, 2)
+                        .HasColumnType("numeric(4,2)")
+                        .HasDefaultValue(8m);
+
                     b.Property<string>("PartitaIva")
                         .HasMaxLength(11)
                         .HasColumnType("character varying(11)");
@@ -167,6 +235,8 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                             t.HasCheckConstraint("CK_Aziende_ArrotondamentoMinuti", "\"ArrotondamentoMinuti\" IN (5, 10, 15, 30)");
 
                             t.HasCheckConstraint("CK_Aziende_CostoKmPredefinito", "\"CostoKmPredefinito\" >= 0");
+
+                            t.HasCheckConstraint("CK_Aziende_OreGiornata", "\"OreGiornata\" > 0 AND \"OreGiornata\" <= 24");
                         });
                 });
 
@@ -1078,6 +1148,36 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         {
                             t.HasCheckConstraint("CK_UtilizziAttrezzature_Quantita", "\"Quantita\" > 0");
                         });
+                });
+
+            modelBuilder.Entity("Rapportini.Domain.Entita.Assenza", b =>
+                {
+                    b.HasOne("Rapportini.Domain.Entita.Azienda", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("CreatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("ModificatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.Dipendente", "Dipendente")
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "DipendenteId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Dipendente");
                 });
 
             modelBuilder.Entity("Rapportini.Domain.Entita.Attrezzatura", b =>

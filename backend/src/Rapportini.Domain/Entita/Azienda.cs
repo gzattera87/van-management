@@ -14,6 +14,8 @@ public class Azienda : IConAudit
     /// <summary>Passo delle durate in minuti: uno di <see cref="ArrotondamentiAmmessi"/>.</summary>
     public short ArrotondamentoMinuti { get; set; } = 15;
     public bool ContaAndataRitorno { get; set; } = true;
+    /// <summary>Ore convenzionali di una giornata di lavoro: quanto vale un'assenza a giornata intera nel prospetto ore.</summary>
+    public decimal OreGiornata { get; set; } = 8m;
 
     // Sede: origine delle distanze degli indirizzi dei clienti di questa azienda.
     public string? SedeVia { get; set; }
@@ -26,6 +28,8 @@ public class Azienda : IConAudit
     public DateTimeOffset? SedeModificataIl { get; set; }
 
     public static readonly short[] ArrotondamentiAmmessi = [5, 10, 15, 30];
+
+    public static int MinutiGiornata(decimal oreGiornata) => (int)Math.Round(oreGiornata * 60m, MidpointRounding.AwayFromZero);
     public DateTimeOffset CreatoIl { get; set; }
     public DateTimeOffset ModificatoIl { get; set; }
 }

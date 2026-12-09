@@ -16,7 +16,7 @@ import { messaggioErroreApi } from '../../core/errori';
 import { durata, etichettaGiorno, oggiIso } from '../../core/formati';
 import { AdminInterventiService, InterventiService, ProposteService } from '../../core/interventi.service';
 import {
-  AVVISO_OLTRE_10_ORE, ClienteOperatore, Intervento, InterventoInput, IndirizzoOperatore, Proposta, Suggerimenti,
+  AVVISO_ASSENZA, AVVISO_OLTRE_10_ORE, ClienteOperatore, Intervento, InterventoInput, IndirizzoOperatore, Proposta, Suggerimenti,
 } from '../../core/modelli';
 import { IndirizzoVicino, PosizioneService } from '../../core/posizione.service';
 
@@ -761,6 +761,7 @@ export class InterventoPage implements ViewWillEnter {
         await this.bozzaSrv.scarta();
       }
       if (salvato.avvisi.includes(AVVISO_OLTRE_10_ORE)) await this.avvisa('Più di 10 ore oggi: controlla', 'warning');
+      if (salvato.avvisi.includes(AVVISO_ASSENZA)) await this.avvisa('Hai un\'assenza registrata per questo giorno', 'warning');
       await this.indietro(salvato.data);
     } catch (e) {
       await this.gestisciErrore(e);

@@ -47,6 +47,13 @@ import { CampiIndirizzo } from '../anagrafiche/modali-clienti';
             <ion-item>
               <ion-toggle name="ar" [(ngModel)]="f.contaAndataRitorno">Conteggia andata e ritorno nelle trasferte</ion-toggle>
             </ion-item>
+
+            <ion-list-header>Assenze e paghe</ion-list-header>
+            <ion-item>
+              <ion-input label="Ore di una giornata di lavoro" labelPlacement="floating" name="oreGiornata" type="number" inputmode="decimal"
+                min="0.5" max="24" step="0.5" [(ngModel)]="f.oreGiornata" helperText="Quanto vale un'assenza a giornata intera nel prospetto ore"
+                data-testid="campo-ore-giornata" />
+            </ion-item>
           </ion-list>
           @if (errore()) { <ion-text color="danger"><p data-testid="errore">{{ errore() }}</p></ion-text> }
           <ion-button expand="block" type="submit" [disabled]="inCorso() || !f.ragioneSociale.trim()" data-testid="salva">Salva</ion-button>
@@ -183,6 +190,7 @@ export class ImpostazioniPage implements ViewWillEnter {
         partitaIva: f.partitaIva?.trim() || null,
         costoKmPredefinito: numero(f.costoKmPredefinito) ?? 0,
         aliquotaIva: numero(f.aliquotaIva) ?? 0,
+        oreGiornata: numero(f.oreGiornata) ?? 8,
       }));
       // Il nome dell'azienda compare nella barra: si rilegge /me se è cambiato.
       if (this.azienda.corrente()?.ragioneSociale !== this.form()!.ragioneSociale) await this.sessione.carica();
