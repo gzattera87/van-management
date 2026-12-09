@@ -199,6 +199,11 @@ Il servizio Cloud Run si chiamerà `rapportini-api`; l'URL sarà:
 ```powershell
 "https://rapportini-api-$PROJECT_NUMBER.$REGION.run.app"
 ```
+Dopo il primo deploy, l'URL canonico è quello restituito da Cloud Run (per questo progetto
+`https://rapportini-api-qr7w665gjq-ew.a.run.app`, quello in `environment.prod.ts`):
+```powershell
+gcloud run services describe rapportini-api --region $REGION --format="value(status.url)"
+```
 Mettilo in `environment.prod.ts` (`apiUrl`). Le origini CORS da passare al
 backend sono `https://<PROJECT>.web.app` e `https://<PROJECT>.firebaseapp.com`.
 

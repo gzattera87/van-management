@@ -1,6 +1,6 @@
 export const environment = {
   production: true,
-  apiBase: 'https://rapportini-api-170061183644.europe-west1.run.app',
+  apiBase: 'https://rapportini-api-qr7w665gjq-ew.a.run.app',
   firebase: {
     apiKey: 'AIzaSyCl0qogXFKFKDCv7Wev97w7gTS3JwzSviA',
     authDomain: 'green-sheets-ef2ac.firebaseapp.com',
