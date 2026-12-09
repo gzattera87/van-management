@@ -3,7 +3,7 @@
 - [ ] 1.1 Creare progetto Firebase (Auth con provider Google ed Email/Password, Hosting)
 - [ ] 1.2 Collegare il progetto GCP, abilitare Cloud Run, Artifact Registry, Secret Manager; budget alert 1 €
 - [ ] 1.3 Creare progetto Neon (regione EU), database `rapportini`, salvare connection string pooled e diretta
-- [ ] 1.4 Creare repository GitHub monorepo con `/backend`, `/frontend`, `/openspec`
+- [x ] 1.4 Creare repository GitHub monorepo con `/backend`, `/frontend`, `/openspec`
 - [ ] 1.5 Workload Identity Federation per il deploy da GitHub (come gestione-casa)
 
 ## 2. Backend — base
@@ -50,7 +50,7 @@
 - [x] 5.7 Query filter: entità di un'altra azienda non visibile; SaveChanges rifiuta AziendaId diversa
 - [x] 5.8 Operatore su `/admin/*` → 403; ruoli diversi in due aziende
 - [x] 5.9 Piattaforma: non gestore → 403; gestore senza ruolo nell'azienda → 404 sui dati
-- [ ] 5.10 e2e: schede diverse per Operatore e Amministratore; selettore visibile solo con più aziende
+- [x] 5.10 e2e: schede diverse per Operatore e Amministratore; selettore visibile solo con più aziende
 
 ## 6. CI/CD
 

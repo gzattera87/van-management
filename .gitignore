@@ -5,3 +5,5 @@ obj/
 .angular/
 *.user
 efbundle*
+test-results/
+playwright-report/

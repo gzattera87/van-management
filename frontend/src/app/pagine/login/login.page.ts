@@ -13,15 +13,15 @@ import { AuthService, EsitoLogin, messaggioErroreAuth } from '../../core/auth.se
     <ion-content class="ion-padding">
       <div class="contenitore">
         <h1>Rapportini</h1>
-        <ion-button expand="block" fill="outline" (click)="google()" [disabled]="inCorso()" data-test="google">Accedi con Google</ion-button>
+        <ion-button expand="block" fill="outline" (click)="google()" [disabled]="inCorso()" data-testid="google">Accedi con Google</ion-button>
         <p class="separatore">oppure</p>
         <form (ngSubmit)="accedi()">
           <ion-list lines="full">
             <ion-item><ion-input label="Email" labelPlacement="floating" type="email" name="email" autocomplete="email" [(ngModel)]="email" required /></ion-item>
             <ion-item><ion-input label="Password" labelPlacement="floating" type="password" name="password" autocomplete="current-password" [(ngModel)]="password" required /></ion-item>
           </ion-list>
-          @if (errore()) { <ion-text color="danger"><p data-test="errore">{{ errore() }}</p></ion-text> }
-          <ion-button expand="block" type="submit" [disabled]="inCorso() || !email || !password" data-test="accedi">
+          @if (errore()) { <ion-text color="danger"><p data-testid="errore">{{ errore() }}</p></ion-text> }
+          <ion-button expand="block" type="submit" [disabled]="inCorso() || !email || !password" data-testid="accedi">
             @if (inCorso()) { <ion-spinner name="dots" /> } @else { Accedi }
           </ion-button>
         </form>

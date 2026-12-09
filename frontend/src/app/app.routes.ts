@@ -1,7 +1,5 @@
-import { inject } from '@angular/core';
 import type { Routes } from '@angular/router';
-import { AziendaCorrenteService } from './core/azienda-corrente.service';
-import { authGuard, soloAmministratore, soloGestore, soloOspiteGuard } from './core/guards';
+import { authGuard, schedaIniziale, soloAmministratore, soloGestore, soloOspiteGuard } from './core/guards';
 
 const vuota = () => import('./pagine/vuota/vuota.page').then((m) => m.VuotaPage);
 
@@ -15,7 +13,8 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./pagine/shell/shell.page').then((m) => m.ShellPage),
     children: [
-      { path: '', pathMatch: 'full', redirectTo: () => inject(AziendaCorrenteService).tabIniziale() },
+      // Guard e non redirectTo: i redirect sono valutati prima dei guard, quando /me non è ancora caricato.
+      { path: '', pathMatch: 'full', canActivate: [schedaIniziale], children: [] },
       { path: 'oggi', loadComponent: vuota, data: { titolo: 'Oggi' } },
       { path: 'storico', loadComponent: vuota, data: { titolo: 'Storico' } },
       { path: 'mese', canActivate: [soloAmministratore], loadComponent: vuota, data: { titolo: 'Mese' } },

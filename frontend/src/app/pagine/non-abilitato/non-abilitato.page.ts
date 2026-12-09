@@ -12,8 +12,8 @@ import { SessioneService } from '../../core/sessione.service';
     <ion-content class="ion-padding">
       <div class="contenitore">
         <h1>Account non abilitato</h1>
-        <p data-test="messaggio">Il tuo account non è abilitato: chiedi all'amministratore.</p>
-        <ion-button expand="block" (click)="esci()" data-test="esci">Esci</ion-button>
+        <p data-testid="messaggio">Il tuo account non è abilitato: chiedi all'amministratore.</p>
+        <ion-button expand="block" (click)="esci()" data-testid="esci">Esci</ion-button>
       </div>
     </ion-content>`,
   styles: `.contenitore { max-width: 420px; margin: 0 auto; }`,

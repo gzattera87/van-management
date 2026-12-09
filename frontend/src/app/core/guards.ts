@@ -34,9 +34,14 @@ export const soloOspiteGuard: CanActivateFn = async () => {
   return auth.autenticato ? inject(Router).parseUrl('/') : true;
 };
 
-/** Un Operatore che apre a mano una pagina amministrativa torna a "Oggi". */
+const versoSchedaIniziale = () => inject(Router).parseUrl('/' + inject(AziendaCorrenteService).tabIniziale());
+
+/** Apre la scheda di partenza del ruolo nell'azienda corrente (Oggi, oppure Mese per chi non registra ore). */
+export const schedaIniziale: CanActivateFn = () => versoSchedaIniziale();
+
+/** Un Operatore che apre a mano una pagina amministrativa torna alla sua scheda iniziale ("Oggi"). */
 export const soloAmministratore: CanActivateFn = () =>
-  inject(AziendaCorrenteService).amministratore() || inject(Router).parseUrl('/oggi');
+  inject(AziendaCorrenteService).amministratore() || versoSchedaIniziale();
 
 export const soloGestore: CanActivateFn = () =>
-  inject(SessioneService).gestore() || inject(Router).parseUrl('/oggi');
+  inject(SessioneService).gestore() || versoSchedaIniziale();

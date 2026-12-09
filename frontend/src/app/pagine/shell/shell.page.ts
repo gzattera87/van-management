@@ -29,9 +29,9 @@ interface Scheda { tab: string; etichetta: string; icona: string }
       <ion-content>
         <ion-list>
           @if (sessione.gestore()) {
-            <ion-item button routerLink="/piattaforma" data-test="menu-piattaforma"><ion-label>Piattaforma</ion-label></ion-item>
+            <ion-item button routerLink="/piattaforma" data-testid="menu-piattaforma"><ion-label>Piattaforma</ion-label></ion-item>
           }
-          <ion-item button (click)="esci()" data-test="menu-esci"><ion-label>Esci</ion-label></ion-item>
+          <ion-item button (click)="esci()" data-testid="menu-esci"><ion-label>Esci</ion-label></ion-item>
         </ion-list>
       </ion-content>
     </ion-menu>
@@ -41,21 +41,21 @@ interface Scheda { tab: string; etichetta: string; icona: string }
         <ion-toolbar color="primary">
           <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
           @if (azienda.piuAziende()) {
-            <ion-select slot="end" aria-label="Azienda" interface="popover" data-test="selettore-azienda"
+            <ion-select slot="end" aria-label="Azienda" interface="popover" data-testid="selettore-azienda"
               [value]="azienda.aziendaId()" (ionChange)="cambia($event.detail.value)">
               @for (a of azienda.aziende(); track a.id) {
                 <ion-select-option [value]="a.id">{{ a.ragioneSociale }}</ion-select-option>
               }
             </ion-select>
           } @else {
-            <ion-title data-test="nome-azienda">{{ azienda.corrente()?.ragioneSociale ?? 'Rapportini' }}</ion-title>
+            <ion-title data-testid="nome-azienda">{{ azienda.corrente()?.ragioneSociale ?? 'Rapportini' }}</ion-title>
           }
         </ion-toolbar>
       </ion-header>
       <ion-tabs>
         <ion-tab-bar slot="bottom">
           @for (s of schede(); track s.tab) {
-            <ion-tab-button [tab]="s.tab" [attr.data-test]="'scheda-' + s.tab">
+            <ion-tab-button [tab]="s.tab" [attr.data-testid]="'scheda-' + s.tab">
               <ion-icon [name]="s.icona" /><ion-label>{{ s.etichetta }}</ion-label>
             </ion-tab-button>
           }

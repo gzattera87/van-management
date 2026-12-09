@@ -23,8 +23,8 @@ async function monta(profilo: Me) {
   fixture.detectChanges();
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
-  const schede = Array.from(el.querySelectorAll('[data-test^="scheda-"]'))
-    .map((e) => e.getAttribute('data-test')!.replace('scheda-', ''));
+  const schede = Array.from(el.querySelectorAll('[data-testid^="scheda-"]'))
+    .map((e) => e.getAttribute('data-testid')!.replace('scheda-', ''));
   return { fixture, el, schede };
 }
 
@@ -49,26 +49,26 @@ describe('ShellPage', () => {
 
   it('un\'azienda sola: nessun selettore', async () => {
     const { el } = await monta(me([azienda(1, 'Operatore')]));
-    expect(el.querySelector('[data-test="selettore-azienda"]')).toBeNull();
+    expect(el.querySelector('[data-testid="selettore-azienda"]')).toBeNull();
   });
 
   it('più aziende: selettore visibile e schede secondo il ruolo di ciascuna', async () => {
     const { fixture, el } = await monta(me([azienda(1, 'Amministratore'), azienda(2, 'Operatore')]));
-    expect(el.querySelector('[data-test="selettore-azienda"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="selettore-azienda"]')).not.toBeNull();
 
     await TestBed.inject(AziendaCorrenteService).imposta(2);
     fixture.detectChanges();
-    const schede = Array.from(el.querySelectorAll('[data-test^="scheda-"]')).map((e) => e.getAttribute('data-test'));
+    const schede = Array.from(el.querySelectorAll('[data-testid^="scheda-"]')).map((e) => e.getAttribute('data-testid'));
     expect(schede).toEqual(['scheda-oggi', 'scheda-storico']);
   });
 
   it('voce Piattaforma solo per il gestore', async () => {
     const senza = await monta(me([azienda(1, 'Operatore')]));
-    expect(senza.el.querySelector('[data-test="menu-piattaforma"]')).toBeNull();
+    expect(senza.el.querySelector('[data-testid="menu-piattaforma"]')).toBeNull();
   });
 
   it('gestore: voce Piattaforma nel menu', async () => {
     const { el } = await monta(me([azienda(1, 'Operatore')], true));
-    expect(el.querySelector('[data-test="menu-piattaforma"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="menu-piattaforma"]')).not.toBeNull();
   });
 });

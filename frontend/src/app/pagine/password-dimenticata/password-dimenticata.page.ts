@@ -12,13 +12,13 @@ import { AuthService, messaggioErroreAuth } from '../../core/auth.service';
       <div class="contenitore">
         <h1>Password dimenticata</h1>
         @if (inviata()) {
-          <p data-test="conferma">Ti abbiamo inviato il link per reimpostare la password.</p>
+          <p data-testid="conferma">Ti abbiamo inviato il link per reimpostare la password.</p>
         } @else {
           <form (ngSubmit)="invia()">
             <ion-list lines="full">
               <ion-item><ion-input label="Email" labelPlacement="floating" type="email" name="email" [(ngModel)]="email" required /></ion-item>
             </ion-list>
-            @if (errore()) { <ion-text color="danger"><p data-test="errore">{{ errore() }}</p></ion-text> }
+            @if (errore()) { <ion-text color="danger"><p data-testid="errore">{{ errore() }}</p></ion-text> }
             <ion-button expand="block" type="submit" [disabled]="inCorso() || !email">Invia link</ion-button>
           </form>
         }
