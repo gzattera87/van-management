@@ -116,8 +116,10 @@ public static class ImpostazioniEndpoints
 public record CatalogoAttivita(int Id, string Nome);
 public record CatalogoAttrezzatura(int Id, string Nome, TipoCosto TipoCosto, string UnitaMisura);
 public record CatalogoMezzo(int Id, string Nome, string? Targa);
+/// <summary>Collega indicabile come presente: solo id e nome, nessun dato economico.</summary>
+public record CatalogoCollega(int Id, string Nome, string Cognome);
 public record CataloghiDto(List<CatalogoAttivita> Attivita, List<CatalogoAttrezzatura> Attrezzature,
-    List<CatalogoMezzo> Mezzi, int PassoMinuti);
+    List<CatalogoMezzo> Mezzi, int PassoMinuti, List<CatalogoCollega> Colleghi);
 
 public static class CataloghiEndpoints
 {
@@ -132,7 +134,11 @@ public static class CataloghiEndpoints
                 .Select(x => new CatalogoAttrezzatura(x.Id, x.Nome, x.TipoCosto, x.UnitaMisura)).ToListAsync(ct),
             await db.Mezzi.AsNoTracking().Where(x => x.Attivo).OrderBy(x => x.Nome)
                 .Select(x => new CatalogoMezzo(x.Id, x.Nome, x.Targa)).ToListAsync(ct),
-            await db.Aziende.Where(a => a.Id == ctx.AziendaId).Select(a => (int)a.ArrotondamentoMinuti).FirstAsync(ct)));
+            await db.Aziende.Where(a => a.Id == ctx.AziendaId).Select(a => (int)a.ArrotondamentoMinuti).FirstAsync(ct),
+            // Colleghi per "Con me c'erano…": attivi, che registrano ore, escluso chi chiede.
+            await db.Dipendenti.AsNoTracking().Where(x => x.Attivo && x.RegistraOre && x.Id != ctx.DipendenteId)
+                .OrderBy(x => x.Nome).ThenBy(x => x.Cognome)
+                .Select(x => new CatalogoCollega(x.Id, x.Nome, x.Cognome)).ToListAsync(ct)));
     });
 }
 

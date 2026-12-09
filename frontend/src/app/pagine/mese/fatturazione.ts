@@ -33,4 +33,5 @@ export const ETICHETTE_ANOMALIE: Record<TipoAnomalia, string> = {
   TrasfertaDoppia: 'Possibili trasferte doppie',
   GiornataLunga: 'Giornate oltre 10 ore',
   PrezziNonAggiornati: 'Prezzi non aggiornati',
+  PropostaInAttesa: 'Proposte di squadra non confermate',
 };

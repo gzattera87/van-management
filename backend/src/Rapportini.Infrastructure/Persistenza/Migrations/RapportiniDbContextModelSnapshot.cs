@@ -587,8 +587,6 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("AziendaId", "Id");
-
                     b.HasIndex("ClienteId");
 
                     b.HasIndex("CreatoDaId");
@@ -703,6 +701,49 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         {
                             t.HasCheckConstraint("CK_PeriodiMensili_Mese", "\"Mese\" BETWEEN 1 AND 12");
                         });
+                });
+
+            modelBuilder.Entity("Rapportini.Domain.Entita.PropostaIntervento", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AziendaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<int>("DestinatarioId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("InterventoCreatoId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("InterventoOrigineId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<short>("Stato")
+                        .HasColumnType("smallint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InterventoCreatoId");
+
+                    b.HasIndex("AziendaId", "InterventoOrigineId");
+
+                    b.HasIndex("InterventoOrigineId", "DestinatarioId")
+                        .IsUnique();
+
+                    b.HasIndex("AziendaId", "DestinatarioId", "Stato");
+
+                    b.ToTable("ProposteInterventi", (string)null);
                 });
 
             modelBuilder.Entity("Rapportini.Domain.Entita.RegistroPeriodo", b =>
@@ -1216,6 +1257,38 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("Rapportini.Domain.Entita.PropostaIntervento", b =>
+                {
+                    b.HasOne("Rapportini.Domain.Entita.Azienda", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.Intervento", null)
+                        .WithMany()
+                        .HasForeignKey("InterventoCreatoId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Rapportini.Domain.Entita.Dipendente", "Destinatario")
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "DestinatarioId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.Intervento", "InterventoOrigine")
+                        .WithMany("Proposte")
+                        .HasForeignKey("AziendaId", "InterventoOrigineId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Destinatario");
+
+                    b.Navigation("InterventoOrigine");
+                });
+
             modelBuilder.Entity("Rapportini.Domain.Entita.RegistroPeriodo", b =>
                 {
                     b.HasOne("Rapportini.Domain.Entita.Dipendente", "Dipendente")
@@ -1320,6 +1393,8 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                     b.Navigation("Attivita");
 
                     b.Navigation("Attrezzature");
+
+                    b.Navigation("Proposte");
                 });
 
             modelBuilder.Entity("Rapportini.Domain.Entita.PeriodoMensile", b =>

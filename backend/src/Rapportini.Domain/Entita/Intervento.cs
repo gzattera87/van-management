@@ -39,6 +39,8 @@ public class Intervento : IDiAzienda, IConAudit
 
     public List<RigaAttivita> Attivita { get; set; } = [];
     public List<UtilizzoAttrezzatura> Attrezzature { get; set; } = [];
+    /// <summary>Proposte ai colleghi presenti (lavoro di squadra).</summary>
+    public List<PropostaIntervento> Proposte { get; set; } = [];
 }
 
 /// <summary>Tipo di attività e durata; eredita l'azienda dall'intervento.</summary>

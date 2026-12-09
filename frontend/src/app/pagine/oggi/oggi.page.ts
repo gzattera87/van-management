@@ -1,18 +1,23 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { addIcons } from 'ionicons';
-import { add, alertCircleOutline, chevronBack, chevronForward, lockClosedOutline } from 'ionicons/icons';
+import { add, alertCircleOutline, chevronBack, chevronForward, ellipsisVertical, lockClosedOutline, peopleOutline } from 'ionicons/icons';
 import {
-  IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonContent, IonFab,
-  IonFabButton, IonHeader, IonIcon, IonNote, IonText, IonTitle, IonToolbar, ToastController, ViewWillEnter,
+  ActionSheetController, AlertController, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle,
+  IonCardTitle, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonNote, IonText, IonTitle, IonToolbar,
+  ToastController, ViewWillEnter,
 } from '@ionic/angular';
 import { messaggioErroreApi } from '../../core/errori';
 import { durata, etichettaGiorno, numeroIt, oggiIso, spostaGiorni } from '../../core/formati';
-import { InterventiService } from '../../core/interventi.service';
-import { AVVISO_OLTRE_10_ORE, Intervento } from '../../core/modelli';
+import { InterventiService, ProposteService } from '../../core/interventi.service';
+import { AVVISO_OLTRE_10_ORE, Intervento, Proposta } from '../../core/modelli';
 import { StatoMeseService } from '../../core/periodi.service';
 
-/** Scheda "Oggi": interventi della giornata scelta con il totale ore e il pulsante per aggiungerne uno. */
+/**
+ * Scheda "Oggi": proposte dei colleghi da confermare, interventi della giornata scelta con il totale ore, il pulsante
+ * per aggiungerne uno e il menu per copiare un'altra giornata.
+ */
 @Component({
   selector: 'app-oggi',
   imports: [
@@ -24,6 +29,8 @@ import { StatoMeseService } from '../../core/periodi.service';
     .totale strong { font-size: 1.6rem; }
     ion-card { margin-bottom: 8px; }
     ul { margin: 4px 0 0; padding-left: 18px; }
+    .proposta { border-left: 4px solid var(--ion-color-tertiary); }
+    .azioni { display: flex; gap: 4px; margin-top: 8px; }
   `,
   template: `
     <ion-header>
@@ -34,11 +41,36 @@ import { StatoMeseService } from '../../core/periodi.service';
         <ion-title class="ion-text-center" data-testid="giorno">{{ etichetta() }}</ion-title>
         <ion-buttons slot="end">
           <ion-button (click)="sposta(1)" [disabled]="eOggi()" aria-label="Giorno successivo" data-testid="giorno-successivo"><ion-icon slot="icon-only" name="chevron-forward" /></ion-button>
+          <ion-button (click)="menu()" aria-label="Altre azioni" data-testid="menu-giornata"><ion-icon slot="icon-only" name="ellipsis-vertical" /></ion-button>
         </ion-buttons>
       </ion-toolbar>
     </ion-header>
 
     <ion-content>
+      @for (p of proposte(); track p.id) {
+        <ion-card class="proposta" data-testid="card-proposta">
+          <ion-card-header>
+            <ion-card-subtitle><ion-icon name="people-outline" /> {{ p.mittente }} ti ha indicato tra i presenti</ion-card-subtitle>
+            <ion-card-title>{{ p.clienteNome }}</ion-card-title>
+            <ion-card-subtitle>{{ p.indirizzoEtichetta ? p.indirizzoEtichetta + ' · ' : '' }}{{ p.indirizzo }}</ion-card-subtitle>
+          </ion-card-header>
+          <ion-card-content>
+            <ul>
+              @for (r of p.attivita; track $index) { <li>{{ r.nome }} {{ durata(r.minuti) }}</li> }
+            </ul>
+            @if (p.confermabile) {
+              <div class="azioni">
+                <ion-button size="small" (click)="conferma(p)" [disabled]="inCorso()" data-testid="conferma-proposta">Conferma</ion-button>
+                <ion-button size="small" fill="outline" (click)="modifica(p)" data-testid="modifica-proposta">Modifica</ion-button>
+                <ion-button size="small" fill="clear" color="medium" (click)="ignora(p)" [disabled]="inCorso()" data-testid="ignora-proposta">Ignora</ion-button>
+              </div>
+            } @else {
+              <p><ion-note><ion-icon name="lock-closed-outline" /> Mese non più modificabile: non si può confermare</ion-note></p>
+            }
+          </ion-card-content>
+        </ion-card>
+      }
+
       <div class="totale">
         <strong data-testid="totale-ore">{{ totale() }}</strong>
         <ion-note> · {{ interventi().length }} {{ interventi().length === 1 ? 'intervento' : 'interventi' }}</ion-note>
@@ -78,14 +110,20 @@ import { StatoMeseService } from '../../core/periodi.service';
 })
 export class OggiPage implements ViewWillEnter {
   private readonly api = inject(InterventiService);
+  private readonly proposteApi = inject(ProposteService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastController);
+  private readonly alert = inject(AlertController);
+  private readonly actionSheet = inject(ActionSheetController);
   private readonly statoMese = inject(StatoMeseService);
 
   readonly data = signal(oggiIso());
   readonly interventi = signal<Intervento[]>([]);
+  /** Proposte dei colleghi in attesa per la giornata. */
+  readonly proposte = signal<Proposta[]>([]);
   readonly caricato = signal(false);
+  readonly inCorso = signal(false);
   /** Il mese della giornata accetta nuovi interventi e modifiche (per il ruolo corrente). */
   readonly modificabile = signal(true);
   readonly etichetta = computed(() => etichettaGiorno(this.data()));
@@ -96,7 +134,7 @@ export class OggiPage implements ViewWillEnter {
   readonly durata = durata;
 
   constructor() {
-    addIcons({ add, chevronBack, chevronForward, alertCircleOutline, lockClosedOutline });
+    addIcons({ add, chevronBack, chevronForward, alertCircleOutline, lockClosedOutline, ellipsisVertical, peopleOutline });
   }
 
   /** `?data=` arriva dallo Storico o dal modulo dopo il salvataggio. */
@@ -107,23 +145,37 @@ export class OggiPage implements ViewWillEnter {
   }
 
   async sposta(giorni: number) {
-    this.data.set(spostaGiorni(this.data(), giorni));
-    await this.router.navigate([], { queryParams: { data: this.data() }, replaceUrl: true });
+    await this.vaiA(spostaGiorni(this.data(), giorni));
+  }
+
+  private async vaiA(data: string) {
+    this.data.set(data);
+    await this.router.navigate([], { queryParams: { data }, replaceUrl: true });
     await this.carica();
   }
 
   async carica() {
     const data = this.data();
+    void this.caricaProposte(data);
     try {
       void this.verificaMese(data);
       const elenco = await this.api.elenco(data);
       if (data === this.data()) this.interventi.set(elenco);
     } catch (e) {
       this.interventi.set([]);
-      const t = await this.toast.create({ message: messaggioErroreApi(e), duration: 3000, color: 'danger' });
-      await t.present();
+      await this.avvisa(messaggioErroreApi(e), 'danger');
     } finally {
       this.caricato.set(true);
+    }
+  }
+
+  /** Le proposte non devono impedire di vedere la giornata: in caso di errore non si mostrano. */
+  private async caricaProposte(data: string) {
+    try {
+      const elenco = await this.proposteApi.elenco(data);
+      if (data === this.data()) this.proposte.set(elenco);
+    } catch {
+      if (data === this.data()) this.proposte.set([]);
     }
   }
 
@@ -144,4 +196,82 @@ export class OggiPage implements ViewWillEnter {
 
   nuovo() { return this.router.navigate(['/oggi', 'nuovo'], { queryParams: { data: this.data() } }); }
   apri(i: Intervento) { return this.router.navigate(['/oggi', i.id]); }
+
+  // --- Proposte dei colleghi ---
+
+  async conferma(p: Proposta) {
+    await this.esegui(async () => {
+      await this.proposteApi.conferma(p.id);
+      await this.avvisa('Intervento registrato', 'success');
+    });
+  }
+
+  modifica(p: Proposta) { return this.router.navigate(['/oggi', 'nuovo'], { queryParams: { proposta: p.id, data: p.data } }); }
+
+  async ignora(p: Proposta) {
+    await this.esegui(() => this.proposteApi.ignora(p.id));
+  }
+
+  // --- Copia di una giornata ---
+
+  async menu() {
+    const buttons: { text: string; role?: string; data?: string; htmlAttributes?: Record<string, string> }[] = [];
+    if (this.modificabile())
+      buttons.push({ text: 'Copia un altro giorno…', data: 'altro', htmlAttributes: { 'data-testid': 'copia-altro-giorno' } });
+    if (!this.eOggi() && this.interventi().length)
+      buttons.push({ text: 'Copia su oggi', data: 'oggi', htmlAttributes: { 'data-testid': 'copia-su-oggi' } });
+    buttons.push({ text: 'Annulla', role: 'cancel' });
+    const s = await this.actionSheet.create({ header: this.etichetta(), buttons });
+    await s.present();
+    const scelta = (await s.onDidDismiss()).data as string | undefined;
+    if (scelta === 'altro') await this.copiaAltroGiorno();
+    else if (scelta === 'oggi') await this.copia(this.data(), oggiIso());
+  }
+
+  /** Sceglie una giornata precedente da copiare sulla giornata mostrata. */
+  private async copiaAltroGiorno() {
+    const ieri = spostaGiorni(this.data(), -1);
+    const a = await this.alert.create({
+      header: `Copia su ${this.etichetta().toLowerCase()}`,
+      message: 'Scegli la giornata da copiare: note escluse.',
+      inputs: [{ name: 'data', type: 'date', value: ieri, max: ieri, attributes: { 'data-testid': 'data-da-copiare' } }],
+      buttons: [{ text: 'Annulla', role: 'cancel' }, { text: 'Copia', role: 'confirm' }],
+    });
+    await a.present();
+    const r = await a.onDidDismiss<{ values: { data: string } }>();
+    const da = r.data?.values?.data;
+    if (r.role === 'confirm' && da) await this.copia(da, this.data());
+  }
+
+  private async copia(da: string, a: string) {
+    await this.esegui(async () => {
+      const n = await this.api.copiaGiornata(da, a);
+      await this.avvisa(n === 1 ? '1 intervento copiato' : `${n} interventi copiati`, 'success');
+      if (a !== this.data()) await this.vaiA(a);
+    });
+  }
+
+  /** Azione sul server, poi si ricarica la giornata; 409 (mese non modificabile) con un avviso esplicito. */
+  private async esegui(azione: () => Promise<unknown>) {
+    this.inCorso.set(true);
+    try {
+      await azione();
+    } catch (e) {
+      const msg = messaggioErroreApi(e);
+      if (e instanceof HttpErrorResponse && e.status === 409) {
+        const a = await this.alert.create({ header: 'Non modificabile', message: msg, buttons: ['OK'] });
+        await a.present();
+      } else {
+        await this.avvisa(msg, 'danger');
+      }
+    } finally {
+      this.inCorso.set(false);
+    }
+    await this.carica();
+  }
+
+  private async avvisa(message: string, color: string) {
+    const t = await this.toast.create({ message, duration: 3000, color, position: 'top' });
+    await t.present();
+  }
 }

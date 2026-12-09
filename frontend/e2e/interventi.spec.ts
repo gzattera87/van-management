@@ -73,6 +73,10 @@ async function simulaApi(page: Page, opzioni: { iniziali?: ReturnType<typeof daR
     const periodo = /^periodi\/(\d+)\/(\d+)$/.exec(percorso);
     if (periodo) return r.fulfill({ json: { anno: Number(periodo[1]), mese: Number(periodo[2]), stato: 'Aperto', modificabile: true } });
     if (percorso === 'clienti') return r.fulfill({ json: clienti });
+    // Inserimento rapido: nessuno storico e nessuna proposta in questi scenari.
+    if (percorso === 'interventi/suggerimenti') return r.fulfill({ json: { indirizziRecenti: [], attivitaFrequenti: [], attrezzatureFrequenti: [], ultimoMezzoId: null } });
+    if (percorso === 'interventi/ultima-visita') return r.fulfill({ status: 204 });
+    if (percorso === 'proposte') return r.fulfill({ json: [] });
     if (percorso === 'interventi' && req.method() === 'GET') {
       const dal = url.searchParams.get('dal')!;
       const al = url.searchParams.get('al')!;
@@ -178,7 +182,7 @@ test('Operatore registra da smartphone un intervento completo', async ({ page })
   expect(post).toEqual({
     data: oggi, clienteId: 12, indirizzoClienteId: 41, mezzoId: 2, kmManuali: null, note: 'Siepe lato strada',
     attivita: [{ tipoAttivitaId: 1, minuti: 120, descrizione: null }, { tipoAttivitaId: 2, minuti: 90, descrizione: null }],
-    attrezzature: [{ attrezzaturaId: 5, quantita: 3.5 }, { attrezzaturaId: 9, quantita: 1 }],
+    attrezzature: [{ attrezzaturaId: 5, quantita: 3.5 }, { attrezzaturaId: 9, quantita: 1 }], colleghiIds: [],
   });
 
   // Il prossimo intervento propone l'ultimo mezzo usato.

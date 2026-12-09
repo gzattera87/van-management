@@ -175,7 +175,11 @@ export interface Cataloghi {
   attrezzature: { id: number; nome: string; tipoCosto: TipoCosto; unitaMisura: string }[];
   mezzi: { id: number; nome: string; targa: string | null }[];
   passoMinuti: number;
+  /** Colleghi indicabili come presenti (attivi, con ore), escluso chi chiede. */
+  colleghi?: Collega[];
 }
+
+export interface Collega { id: number; nome: string; cognome: string }
 
 // --- Interventi ---
 
@@ -202,6 +206,8 @@ export interface Intervento {
   attrezzature: UtilizzoIntervento[];
   /** Es. `oltre-10-ore`. */
   avvisi: string[];
+  /** Colleghi a cui è stata mandata una proposta (lavoro di squadra). */
+  colleghiIds?: number[];
 }
 
 export interface InterventoInput {
@@ -215,9 +221,41 @@ export interface InterventoInput {
   note: string | null;
   attivita: { tipoAttivitaId: number; minuti: number; descrizione: string | null }[];
   attrezzature: { attrezzaturaId: number; quantita: number }[];
+  /** Colleghi presenti, che ricevono una proposta; assente = proposte invariate (in modifica). */
+  colleghiIds?: number[];
 }
 
 export const AVVISO_OLTRE_10_ORE = 'oltre-10-ore';
+
+// --- Inserimento rapido e lavoro di squadra ---
+
+export interface Suggerimenti {
+  /** Ultimi indirizzi distinti del dipendente, dal più recente. */
+  indirizziRecenti: { clienteId: number; indirizzoClienteId: number; data: string }[];
+  /** Più usati negli ultimi 60 giorni. */
+  attivitaFrequenti: number[];
+  attrezzatureFrequenti: number[];
+  ultimoMezzoId: number | null;
+}
+
+export type RigaAttivitaInput = InterventoInput['attivita'][number];
+
+/** Proposta di intervento ricevuta da un collega (attività e durate dell'intervento d'origine). */
+export interface Proposta {
+  id: number;
+  data: string;
+  mittenteId: number;
+  mittente: string;
+  clienteId: number;
+  clienteNome: string;
+  indirizzoClienteId: number;
+  indirizzo: string;
+  indirizzoEtichetta: string | null;
+  minutiTotali: number;
+  attivita: RigaAttivitaIntervento[];
+  /** Il mese è ancora modificabile per chi chiede. */
+  confermabile: boolean;
+}
 
 export interface GiornoRiepilogo { data: string; minuti: number; clienti: string[] }
 export interface RiepilogoMese { giorni: GiornoRiepilogo[]; minutiTotali: number }
@@ -267,7 +305,8 @@ export interface FiltroInterventi {
 export type StatoPeriodo = 'Aperto' | 'InVerifica' | 'Chiuso';
 export type StatoFatturazione = 'DaFatturare' | 'Fatturato' | 'NonDaFatturare';
 export type TipoAnomalia =
-  | 'GiornoSenzaOre' | 'DistanzaMancante' | 'TrasfertaDoppia' | 'GiornataLunga' | 'ClienteDaVerificare' | 'PrezziNonAggiornati';
+  | 'GiornoSenzaOre' | 'DistanzaMancante' | 'TrasfertaDoppia' | 'GiornataLunga' | 'ClienteDaVerificare' | 'PrezziNonAggiornati'
+  | 'PropostaInAttesa';
 
 /** Stato del mese per la UI di tutti: `modificabile` vale per il ruolo di chi chiede. */
 export interface StatoMese { anno: number; mese: number; stato: StatoPeriodo; modificabile: boolean }

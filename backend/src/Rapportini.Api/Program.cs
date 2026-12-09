@@ -97,6 +97,7 @@ admin.MapGroup("/indirizzi").MapIndirizzi();
 admin.MapGroup("/distanze").MapDistanze();
 azienda.MapGroup("/interventi").MapInterventiOperatore();
 admin.MapGroup("/interventi").MapInterventiAdmin();
+azienda.MapGroup("/proposte").MapProposte();
 azienda.MapGroup("/periodi").MapPeriodiOperatore();
 admin.MapGroup("/periodi").MapPeriodi();
 

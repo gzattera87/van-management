@@ -16,6 +16,7 @@ public enum TipoAnomalia
     GiornataLunga,
     ClienteDaVerificare,
     PrezziNonAggiornati,
+    PropostaInAttesa,
 }
 
 /// <summary>
@@ -97,6 +98,23 @@ public sealed class VerificaMeseService(RapportiniDbContext db, ListinoProvider 
         foreach (var g in interventi.Where(i => i.ClienteDaVerificare).GroupBy(i => i.ClienteId))
             anomalie.Add(new($"ClienteDaVerificare:{g.Key}", TipoAnomalia.ClienteDaVerificare,
                 $"Completa i dati del cliente {g.First().Cliente}", true, null, null, g.Key, g.Select(i => i.Id).ToList()));
+
+        // Proposte di squadra mai confermate né ignorate: il collega potrebbe aver lavorato senza registrarlo.
+        var proposte = await db.ProposteInterventi.AsNoTracking()
+            .Where(p => p.Stato == StatoProposta.InAttesa && p.InterventoOrigine!.Data >= dal && p.InterventoOrigine.Data <= al)
+            .OrderBy(p => p.InterventoOrigine!.Data).ThenBy(p => p.Id)
+            .Select(p => new
+            {
+                p.Id, p.InterventoOrigineId, p.InterventoOrigine!.Data, p.DestinatarioId,
+                Destinatario = p.Destinatario!.Nome + " " + p.Destinatario.Cognome,
+                Mittente = p.InterventoOrigine.Dipendente!.Nome + " " + p.InterventoOrigine.Dipendente.Cognome,
+                p.InterventoOrigine.ClienteId, Cliente = p.InterventoOrigine.Cliente!.Nome,
+            })
+            .ToListAsync(ct);
+        foreach (var p in proposte)
+            anomalie.Add(new($"PropostaInAttesa:{p.Id}", TipoAnomalia.PropostaInAttesa,
+                $"{p.Destinatario}: proposta di {p.Mittente} non confermata, {p.Cliente} {Giorno(p.Data)}", false,
+                p.Data, p.DestinatarioId, p.ClienteId, [p.InterventoOrigineId]));
 
         var (_, ricalcolati) = await RicalcolaAsync(dal, al, traccia: false, ct);
         foreach (var r in ricalcolati.Where(r => r.Cambia))

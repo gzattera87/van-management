@@ -146,7 +146,7 @@ const formatoMeseBreve = new Intl.DateTimeFormat('it-IT', { month: 'short' });
                               @if (a.tipo === 'ClienteDaVerificare' || a.tipo === 'DistanzaMancante') {
                                 <ion-button size="small" fill="clear" (click)="apriCliente(a.clienteId!)" data-testid="apri-cliente">Apri cliente</ion-button>
                               }
-                              @if (a.tipo === 'TrasfertaDoppia' || a.tipo === 'PrezziNonAggiornati') {
+                              @if (a.tipo === 'TrasfertaDoppia' || a.tipo === 'PrezziNonAggiornati' || a.tipo === 'PropostaInAttesa') {
                                 @for (id of a.interventiIds; track id; let n = $index) {
                                   <ion-button size="small" fill="clear" (click)="apriIntervento(id)" data-testid="apri-intervento">
                                     {{ a.interventiIds.length > 1 ? 'Intervento ' + (n + 1) : 'Apri intervento' }}

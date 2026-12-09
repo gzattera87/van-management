@@ -17,17 +17,28 @@ public record UtilizzoRequest(int AttrezzaturaId, decimal Quantita);
 /// <summary>
 /// Intervento da salvare. <see cref="DipendenteId"/> conta solo nell'area amministrativa: per gli operatori
 /// l'intervento è sempre di chi lo registra. Eventuali importi o tariffe inviati dal client non hanno un campo
-/// e vengono ignorati: li calcola il server.
+/// e vengono ignorati: li calcola il server. <see cref="ColleghiIds"/>: colleghi presenti, che ricevono una proposta;
+/// null = proposte invariate (in modifica).
 /// </summary>
 public record InterventoRequest(int? DipendenteId, DateOnly Data, int ClienteId, int IndirizzoClienteId, int? MezzoId,
-    decimal? KmManuali, string? Note, List<RigaAttivitaRequest>? Attivita, List<UtilizzoRequest>? Attrezzature);
+    decimal? KmManuali, string? Note, List<RigaAttivitaRequest>? Attivita, List<UtilizzoRequest>? Attrezzature,
+    List<int>? ColleghiIds = null);
 
 // Vista operatore: nessuna tariffa, costo, km addebitato né importo.
 public record RigaAttivitaDto(int TipoAttivitaId, string Nome, int Minuti, string? Descrizione);
 public record UtilizzoDto(int AttrezzaturaId, string Nome, string UnitaMisura, decimal Quantita);
 public record InterventoDto(int Id, DateOnly Data, int ClienteId, string ClienteNome, int IndirizzoClienteId,
     string Indirizzo, string? IndirizzoEtichetta, int? MezzoId, string? MezzoNome, decimal? KmManuali, string? Note,
-    int MinutiTotali, List<RigaAttivitaDto> Attivita, List<UtilizzoDto> Attrezzature, List<string> Avvisi);
+    int MinutiTotali, List<RigaAttivitaDto> Attivita, List<UtilizzoDto> Attrezzature, List<string> Avvisi,
+    List<int> ColleghiIds);
+
+/// <summary>Suggerimenti personali per il modulo: indirizzi recenti, attività e attrezzature più usate, ultimo mezzo.</summary>
+public record IndirizzoRecenteDto(int ClienteId, int IndirizzoClienteId, DateOnly Data);
+public record SuggerimentiDto(List<IndirizzoRecenteDto> IndirizziRecenti, List<int> AttivitaFrequenti,
+    List<int> AttrezzatureFrequenti, int? UltimoMezzoId);
+
+public record CopiaGiornataRequest(DateOnly DaData, DateOnly AData);
+public record CopiaGiornataDto(int Creati);
 
 public record GiornoRiepilogoDto(DateOnly Data, int Minuti, List<string> Clienti);
 public record RiepilogoMeseDto(List<GiornoRiepilogoDto> Giorni, int MinutiTotali);
@@ -69,6 +80,17 @@ public sealed class InterventoValidator : AbstractValidator<InterventoRequest>
         });
         RuleFor(x => x.KmManuali).Importo(8, 1);
         RuleFor(x => x.Note).MaximumLength(1000);
+        RuleFor(x => x.ColleghiIds).Must(c => c is null || c.Count <= 20).WithMessage("Troppi colleghi");
+    }
+}
+
+public sealed class CopiaGiornataValidator : AbstractValidator<CopiaGiornataRequest>
+{
+    public CopiaGiornataValidator()
+    {
+        RuleFor(x => x.DaData).NotEqual(default(DateOnly)).WithMessage("Indica la giornata da copiare");
+        RuleFor(x => x.AData).NotEqual(default(DateOnly)).WithMessage("Indica la data di destinazione")
+            .NotEqual(x => x.DaData).WithMessage("Scegli una data diversa da quella da copiare");
     }
 }
 
@@ -147,6 +169,23 @@ public sealed class ValidatoreIntervento(RapportiniDbContext db, IAziendaCorrent
                 Errore($"attrezzature[{n}].attrezzaturaId", "Attrezzatura disattivata");
         }
 
+        // Colleghi presenti: si controllano solo quelli nuovi (chi ha già una proposta resta anche se poi disattivato).
+        if (req.ColleghiIds is { Count: > 0 } colleghi)
+        {
+            var origineId = esistente?.Id ?? 0;
+            var gia = await db.ProposteInterventi.Where(p => p.InterventoOrigineId == origineId).Select(p => p.DestinatarioId)
+                .ToListAsync(ct);
+            var nuovi = colleghi.Distinct().Except(gia).ToList();
+            var trovati = await db.Dipendenti.AsNoTracking().Where(x => nuovi.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
+            foreach (var id in nuovi)
+            {
+                if (id == dipendenteId) Errore("colleghiIds", "Non indicare te stesso tra i colleghi");
+                else if (!trovati.TryGetValue(id, out var c)) Errore("colleghiIds", "Collega non trovato");
+                else if (!c.Attivo) Errore("colleghiIds", $"{c.Nome} {c.Cognome} è disattivato");
+                else if (!c.RegistraOre) Errore("colleghiIds", $"{c.Nome} {c.Cognome} non registra ore");
+            }
+        }
+
         if (d is not null)
         {
             var esistenteId = esistente?.Id ?? 0;
@@ -172,6 +211,8 @@ public static class InterventiEndpoints
     public const int GiorniMassimiElenco = 62;
     public const int PerPaginaPredefinito = 50;
     public const int PerPaginaMassimo = 200;
+    public const int NumeroSuggerimenti = 6;
+    public const int GiorniFrequenti = 60;
 
     /// <summary>/aziende/{aziendaId}/interventi: i propri interventi, senza importi.</summary>
     public static void MapInterventiOperatore(this RouteGroupBuilder g)
@@ -207,6 +248,46 @@ public static class InterventiEndpoints
                 .ToList();
             return Results.Ok(new RiepilogoMeseDto(giorni, giorni.Sum(x => x.Minuti)));
         });
+
+        g.MapGet("/suggerimenti", async (RapportiniDbContext db, ContestoRichiesta ctx, ValidatoreIntervento validatore,
+            CancellationToken ct) => Results.Ok(await SuggerimentiAsync(db, ctx.DipendenteId, validatore.Oggi, ct)));
+
+        // L'intervento più recente del dipendente in quell'indirizzo, per "Come l'ultima volta"; 204 se non c'è.
+        g.MapGet("/ultima-visita", async (int indirizzoClienteId, RapportiniDbContext db, ContestoRichiesta ctx, CancellationToken ct) =>
+        {
+            var id = await db.Interventi.Where(i => i.DipendenteId == ctx.DipendenteId && i.IndirizzoClienteId == indirizzoClienteId)
+                .OrderByDescending(i => i.Data).ThenByDescending(i => i.Id).Select(i => (int?)i.Id).FirstOrDefaultAsync(ct);
+            if (id is null) return Results.NoContent();
+            return Results.Ok(Dto(await ConDettagli(db).FirstAsync(x => x.Id == id, ct), []));
+        });
+
+        // Copia tutti i propri interventi di una giornata su un'altra: tutto o niente.
+        g.MapPost("/copia-giornata", async (CopiaGiornataRequest req, [AsParameters] Servizi s, CancellationToken ct) =>
+        {
+            if (await s.Periodo.MotivoBloccoAsync(req.AData, s.Ctx.Ruolo, ct) is { } blocco) return Esiti.Conflitto(blocco);
+            if (req.AData > s.Validatore.Oggi) return Esiti.Campo("aData", "Non puoi registrare lavori futuri");
+            var origine = await s.Db.Interventi.AsNoTracking().Include(i => i.Attivita).Include(i => i.Attrezzature)
+                .Where(i => i.DipendenteId == s.Ctx.DipendenteId && i.Data == req.DaData)
+                .OrderBy(i => i.Id).AsSplitQuery().ToListAsync(ct);
+            if (origine.Count == 0) return Esiti.Campo("daData", "Nessun intervento da copiare in questa giornata");
+
+            await using var tx = await s.Db.Database.BeginTransactionAsync(ct);
+            foreach (var o in origine)
+            {
+                // Note e proposte ai colleghi non si copiano; importi ricalcolati con il listino in vigore.
+                var copia = new InterventoRequest(null, req.AData, o.ClienteId, o.IndirizzoClienteId, o.MezzoId, o.KmManuali, null,
+                    o.Attivita.OrderBy(r => r.Ordine).Select(r => new RigaAttivitaRequest(r.TipoAttivitaId, r.Minuti, r.Descrizione)).ToList(),
+                    o.Attrezzature.OrderBy(u => u.Id).Select(u => new UtilizzoRequest(u.AttrezzaturaId, u.Quantita)).ToList());
+                var (esito, salvato) = await SalvaAsync(null, copia, s.Ctx.DipendenteId, s, ct);
+                if (salvato is null)
+                {
+                    await tx.RollbackAsync(ct);
+                    return esito!;
+                }
+            }
+            await tx.CommitAsync(ct);
+            return Results.Created((string?)null, new CopiaGiornataDto(origine.Count));
+        }).Valida<CopiaGiornataRequest>();
 
         g.MapGet("/{id:int}", async (int id, RapportiniDbContext db, ContestoRichiesta ctx, CancellationToken ct) =>
         {
@@ -295,10 +376,49 @@ public static class InterventiEndpoints
     public sealed record Servizi(RapportiniDbContext Db, ContestoRichiesta Ctx, ValidatoreIntervento Validatore,
         IStatoPeriodo Periodo, ListinoProvider Listino, CalcolatoreImporti Calcolatore);
 
+    // --- Suggerimenti ---
+
+    /// <summary>
+    /// Ultimi indirizzi distinti (attivi) del dipendente, attività e attrezzature (attive) più usate negli ultimi
+    /// <see cref="GiorniFrequenti"/> giorni e ultimo mezzo (attivo) usato. Solo nell'azienda corrente (query filtrate).
+    /// </summary>
+    public static async Task<SuggerimentiDto> SuggerimentiAsync(RapportiniDbContext db, int dipendenteId, DateOnly oggi,
+        CancellationToken ct)
+    {
+        var miei = db.Interventi.AsNoTracking().Where(i => i.DipendenteId == dipendenteId);
+
+        var recenti = await miei.Where(i => i.Cliente!.Attivo && i.IndirizzoCliente!.Attivo)
+            .GroupBy(i => new { i.ClienteId, i.IndirizzoClienteId })
+            .Select(x => new { x.Key.ClienteId, x.Key.IndirizzoClienteId, Data = x.Max(i => i.Data), Id = x.Max(i => i.Id) })
+            .OrderByDescending(x => x.Data).ThenByDescending(x => x.Id).Take(NumeroSuggerimenti)
+            .ToListAsync(ct);
+
+        var dal = oggi.AddDays(-GiorniFrequenti);
+        var periodo = miei.Where(i => i.Data >= dal && i.Data <= oggi);
+        var attivita = await (from r in db.RigheAttivita
+                              join i in periodo on r.InterventoId equals i.Id
+                              where r.TipoAttivita!.Attivo
+                              group r by r.TipoAttivitaId into x
+                              orderby x.Count() descending, x.Key
+                              select x.Key).Take(NumeroSuggerimenti).ToListAsync(ct);
+        var attrezzature = await (from u in db.UtilizziAttrezzature
+                                  join i in periodo on u.InterventoId equals i.Id
+                                  where u.Attrezzatura!.Attivo
+                                  group u by u.AttrezzaturaId into x
+                                  orderby x.Count() descending, x.Key
+                                  select x.Key).Take(NumeroSuggerimenti).ToListAsync(ct);
+
+        var mezzo = await miei.Where(i => i.MezzoId != null && i.Mezzo!.Attivo)
+            .OrderByDescending(i => i.Data).ThenByDescending(i => i.Id).Select(i => i.MezzoId).FirstOrDefaultAsync(ct);
+
+        return new SuggerimentiDto(recenti.Select(x => new IndirizzoRecenteDto(x.ClienteId, x.IndirizzoClienteId, x.Data)).ToList(),
+            attivita, attrezzature, mezzo);
+    }
+
     // --- Salvataggio ---
 
     /// <summary>Valida, calcola gli importi con il listino in vigore e salva. Restituisce l'intervento riletto o l'esito d'errore.</summary>
-    private static async Task<(IResult? Esito, Intervento? Salvato)> SalvaAsync(Intervento? esistente, InterventoRequest req,
+    internal static async Task<(IResult? Esito, Intervento? Salvato)> SalvaAsync(Intervento? esistente, InterventoRequest req,
         int dipendenteId, Servizi s, CancellationToken ct)
     {
         // Vale lo stato del mese d'origine e, se la data cambia, anche quello del mese di destinazione.
@@ -356,6 +476,16 @@ public static class InterventiEndpoints
             u.Importo = calcolo.Attrezzature[n].Importo;
         }
 
+        // Colleghi presenti: proposta ai nuovi; ai colleghi tolti si annullano le proposte non ancora confermate.
+        if (req.ColleghiIds is { } colleghiIds)
+        {
+            var voluti = colleghiIds.ToHashSet();
+            var attuali = esistente is null ? [] : await s.Db.ProposteInterventi.Where(p => p.InterventoOrigineId == i.Id).ToListAsync(ct);
+            s.Db.ProposteInterventi.RemoveRange(attuali.Where(p => !voluti.Contains(p.DestinatarioId) && p.Stato != StatoProposta.Confermata));
+            foreach (var id in voluti.Where(id => attuali.All(p => p.DestinatarioId != id)))
+                i.Proposte.Add(new PropostaIntervento { DestinatarioId = id });
+        }
+
         if (esistente is null) s.Db.Interventi.Add(i);
         await s.Db.SaveChangesAsync(ct);
         return (null, await ConDettagli(s.Db).FirstAsync(x => x.Id == i.Id, ct));
@@ -377,23 +507,24 @@ public static class InterventiEndpoints
 
     // --- Lettura e mappature ---
 
-    private static IQueryable<Intervento> ConDettagli(RapportiniDbContext db) => db.Interventi.AsNoTracking()
+    internal static IQueryable<Intervento> ConDettagli(RapportiniDbContext db) => db.Interventi.AsNoTracking()
         .Include(i => i.Dipendente).Include(i => i.Cliente).Include(i => i.IndirizzoCliente).Include(i => i.Mezzo)
+        .Include(i => i.Proposte)
         .Include(i => i.Attivita.OrderBy(r => r.Ordine)).ThenInclude(r => r.TipoAttivita)
         .Include(i => i.Attrezzature.OrderBy(u => u.Id)).ThenInclude(u => u.Attrezzatura)
         .AsSplitQuery();
 
     private static List<string> Avvisi(int minutiGiorno) => minutiGiorno > MinutiAvviso ? [AvvisoOltre10Ore] : [];
 
-    private static async Task<List<string>> AvvisiAsync(RapportiniDbContext db, Intervento i, CancellationToken ct)
+    internal static async Task<List<string>> AvvisiAsync(RapportiniDbContext db, Intervento i, CancellationToken ct)
         => Avvisi(await db.Interventi.Where(x => x.DipendenteId == i.DipendenteId && x.Data == i.Data).SumAsync(x => x.MinutiTotali, ct));
 
-    private static InterventoDto Dto(Intervento i, List<string> avvisi) => new(i.Id, i.Data, i.ClienteId, i.Cliente!.Nome,
+    internal static InterventoDto Dto(Intervento i, List<string> avvisi) => new(i.Id, i.Data, i.ClienteId, i.Cliente!.Nome,
         i.IndirizzoClienteId, i.IndirizzoCliente!.IndirizzoCompleto, i.IndirizzoCliente.Etichetta, i.MezzoId, i.Mezzo?.Nome,
         i.KmManuali, i.Note, i.MinutiTotali,
         i.Attivita.Select(r => new RigaAttivitaDto(r.TipoAttivitaId, r.TipoAttivita!.Nome, r.Minuti, r.Descrizione)).ToList(),
         i.Attrezzature.Select(u => new UtilizzoDto(u.AttrezzaturaId, u.Attrezzatura!.Nome, u.Attrezzatura.UnitaMisura, u.Quantita)).ToList(),
-        avvisi);
+        avvisi, i.Proposte.OrderBy(p => p.Id).Select(p => p.DestinatarioId).ToList());
 
     private static InterventoAdminDto DtoAdmin(Intervento i, List<string> avvisi) => new(i.Id, i.Data, i.DipendenteId,
         $"{i.Dipendente!.Nome} {i.Dipendente.Cognome}", i.ClienteId, i.Cliente!.Nome, i.IndirizzoClienteId,

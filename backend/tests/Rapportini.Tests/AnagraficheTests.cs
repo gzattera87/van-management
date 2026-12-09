@@ -297,7 +297,7 @@ public class AnagraficheTests(PostgresFixture pg) : IAsyncLifetime
         foreach (var vietato in new[] { "\"costo\"", "\"costoKm\"", "\"tariffaOraria\"", "\"aliquotaIva\"", "\"costoKmPredefinito\"", "0.45" })
             Assert.DoesNotContain(vietato, json, StringComparison.OrdinalIgnoreCase);
         var doc = JsonDocument.Parse(json).RootElement;
-        Assert.Equal(["attivita", "attrezzature", "mezzi", "passoMinuti"], doc.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["attivita", "attrezzature", "mezzi", "passoMinuti", "colleghi"], doc.EnumerateObject().Select(p => p.Name));
         Assert.Equal(15, doc.GetProperty("passoMinuti").GetInt32());
         var terriccio = doc.GetProperty("attrezzature")[0];
         Assert.Equal(["id", "nome", "tipoCosto", "unitaMisura"], terriccio.EnumerateObject().Select(p => p.Name));

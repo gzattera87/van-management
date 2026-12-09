@@ -28,6 +28,7 @@ public class RapportiniDbContext(
     public DbSet<ReportClienteMese> ReportClientiMese => Set<ReportClienteMese>();
     public DbSet<ContrattoCanone> ContrattiCanone => Set<ContrattoCanone>();
     public DbSet<ContrattoCanoneAttivita> ContrattiCanoneAttivita => Set<ContrattoCanoneAttivita>();
+    public DbSet<PropostaIntervento> ProposteInterventi => Set<PropostaIntervento>();
 
     /// <summary>
     /// <c>immutable_unaccent(testo)</c>: unaccent dichiarata IMMUTABLE (creata nella migration Clienti) per poterla
@@ -378,6 +379,26 @@ public class RapportiniDbContext(
             e.HasOne(x => x.ContrattoCanone).WithMany()
                 .HasForeignKey(x => new { x.AziendaId, x.ContrattoCanoneId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Proposte di squadra: origine e destinatario con FK composite (stessa azienda). L'intervento creato dalla conferma
+        // ha una FK semplice ON DELETE SET NULL (una composita annullerebbe anche AziendaId).
+        b.Entity<PropostaIntervento>(e =>
+        {
+            e.ToTable("ProposteInterventi");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Stato).HasConversion<short>();
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.InterventoOrigine).WithMany(i => i.Proposte)
+                .HasForeignKey(x => new { x.AziendaId, x.InterventoOrigineId }).HasPrincipalKey(i => new { i.AziendaId, i.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Destinatario).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.DestinatarioId }).HasPrincipalKey(d => new { d.AziendaId, d.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Intervento>().WithMany().HasForeignKey(x => x.InterventoCreatoId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => new { x.InterventoOrigineId, x.DestinatarioId }).IsUnique();
+            e.HasIndex(x => new { x.AziendaId, x.DestinatarioId, x.Stato });
+            e.HasIndex(x => x.InterventoCreatoId);
         });
 
         // Audit: timestamptz su ogni tabella; filtro per azienda su ogni IDiAzienda.

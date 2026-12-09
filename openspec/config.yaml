@@ -7,6 +7,9 @@ context: |
   (cliente, indirizzo, attività e durata, attrezzature e materiali, mezzo usato);
   a fine mese l'amministratore verifica i rapportini, chiude il mese e ottiene
   un report per cliente con attività, persone e importi, pronto per la fattura.
+  Rispondi sempre in italiano (spiegazioni, commenti e riassunti).
+  Mantieni in inglese solo nomi di file, codice, variabili e keyword tecniche se necessario.
+  Prima di iniziare l'apply di una spec crea e spostati sul branch specifico, chiamato come la spec
 
   Stack (allineato all'app "gestione-casa"):
   - Frontend: Ionic 9 + Angular 22 (standalone components, signals), PWA con

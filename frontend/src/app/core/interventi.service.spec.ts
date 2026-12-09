@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { environment } from '../../environments/environment';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import { durata, spostaGiorni } from './formati';
-import { AdminInterventiService, InterventiService } from './interventi.service';
+import { AdminInterventiService, InterventiService, ProposteService } from './interventi.service';
 import { Intervento, InterventoInput } from './modelli';
 
 const base = `${environment.apiBase}/api/v1/aziende/5`;
@@ -54,6 +54,61 @@ describe('InterventiService', () => {
     http.expectOne((r) => r.method === 'PUT' && r.url === `${base}/interventi/3`).flush(salvato(null));
     await m;
     expect(s.ultimoMezzo()).toBeNull();
+  });
+
+  it('suggerimenti in cache per la sessione, riletti dopo un salvataggio', async () => {
+    const s = TestBed.inject(InterventiService);
+    const vuoti = { indirizziRecenti: [], attivitaFrequenti: [1], attrezzatureFrequenti: [], ultimoMezzoId: 2 };
+    const primo = s.suggerimenti();
+    http.expectOne(`${base}/interventi/suggerimenti`).flush(vuoti);
+    expect((await primo).attivitaFrequenti).toEqual([1]);
+    expect(await s.suggerimenti()).toEqual(vuoti);
+    http.expectNone(`${base}/interventi/suggerimenti`);
+
+    const c = s.crea(input);
+    http.expectOne((r) => r.method === 'POST' && r.url === `${base}/interventi`).flush(salvato(2));
+    await c;
+    const dopo = s.suggerimenti();
+    http.expectOne(`${base}/interventi/suggerimenti`).flush({ ...vuoti, attivitaFrequenti: [1, 2] });
+    expect((await dopo).attivitaFrequenti).toEqual([1, 2]);
+  });
+
+  it('ultima visita: null se il server risponde 204', async () => {
+    const s = TestBed.inject(InterventiService);
+    const nessuna = s.ultimaVisita(41);
+    http.expectOne(`${base}/interventi/ultima-visita?indirizzoClienteId=41`).flush(null, { status: 204, statusText: 'No Content' });
+    expect(await nessuna).toBeNull();
+
+    const una = s.ultimaVisita(41);
+    http.expectOne(`${base}/interventi/ultima-visita?indirizzoClienteId=41`).flush(salvato(2));
+    expect((await una)!.id).toBe(3);
+  });
+
+  it('copia giornata e proposte', async () => {
+    const s = TestBed.inject(InterventiService);
+    const copia = s.copiaGiornata('2026-12-08', '2026-12-09');
+    const req = http.expectOne(`${base}/interventi/copia-giornata`);
+    expect(req.request.body).toEqual({ daData: '2026-12-08', aData: '2026-12-09' });
+    req.flush({ creati: 3 });
+    expect(await copia).toBe(3);
+
+    const p = TestBed.inject(ProposteService);
+    const elenco = p.elenco('2026-12-09');
+    http.expectOne(`${base}/proposte?data=2026-12-09`).flush([]);
+    await elenco;
+    const conferma = p.conferma(7);
+    const c = http.expectOne(`${base}/proposte/7/conferma`);
+    expect(c.request.body).toEqual({});
+    c.flush(salvato(null));
+    await conferma;
+    const modificata = p.conferma(8, [{ tipoAttivitaId: 1, minuti: 120, descrizione: null }]);
+    const m = http.expectOne(`${base}/proposte/8/conferma`);
+    expect(m.request.body).toEqual({ attivita: [{ tipoAttivitaId: 1, minuti: 120, descrizione: null }] });
+    m.flush(salvato(null));
+    await modificata;
+    const ignora = p.ignora(9);
+    http.expectOne((r) => r.method === 'POST' && r.url === `${base}/proposte/9/ignora`).flush(null, { status: 204, statusText: 'No Content' });
+    await ignora;
   });
 
   it('filtri amministrativi solo se valorizzati', async () => {
