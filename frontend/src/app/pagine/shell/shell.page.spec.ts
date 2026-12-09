@@ -38,7 +38,7 @@ describe('ShellPage', () => {
 
   it('Amministratore che registra ore: tutte le schede', async () => {
     const { schede } = await monta(me([azienda(1, 'Amministratore')]));
-    expect(schede).toEqual(['oggi', 'storico', 'mese', 'anagrafiche', 'impostazioni']);
+    expect(schede).toEqual(['oggi', 'storico', 'mese', 'dashboard', 'anagrafiche', 'impostazioni']);
   });
 
   it('Amministratore che non lavora sul campo: niente Oggi, parte da Mese', async () => {

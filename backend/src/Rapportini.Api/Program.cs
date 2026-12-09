@@ -31,6 +31,7 @@ builder.Services.AddScoped<ValidatoreIntervento>();
 builder.Services.AddScoped<VerificaMeseService>();
 builder.Services.AddScoped<ReportClienteBuilder>();
 builder.Services.AddScoped<ProspettoOreBuilder>();
+builder.Services.AddScoped<DashboardService>();
 // Licenza Community: gratuita per imprese con fatturato annuo sotto 1 milione di dollari.
 QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 builder.Services.AddServizioGeografico(cfg);
@@ -104,6 +105,7 @@ admin.MapGroup("/periodi").MapPeriodi();
 azienda.MapGroup("/assenze").MapAssenzeOperatore();
 admin.MapGroup("/assenze").MapAssenzeAdmin();
 admin.MapGroup("/prospetto-ore").MapProspettoOre();
+admin.MapGroup("/dashboard").MapDashboard();
 
 app.Run();
 

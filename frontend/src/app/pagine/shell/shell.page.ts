@@ -3,7 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { addIcons } from 'ionicons';
 import {
   businessOutline, calendarOutline, cloudOfflineOutline, cloudUploadOutline, constructOutline, leafOutline, logOutOutline,
-  settingsOutline, timeOutline,
+  settingsOutline, statsChartOutline, timeOutline,
 } from 'ionicons/icons';
 import {
   AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenu,
@@ -127,6 +127,7 @@ export class ShellPage {
     if (corrente.ruolo === 'Amministratore') {
       elenco.push(
         { tab: 'mese', etichetta: 'Mese', icona: 'calendar-outline' },
+        { tab: 'dashboard', etichetta: 'Dashboard', icona: 'stats-chart-outline' },
         { tab: 'anagrafiche', etichetta: 'Anagrafiche', icona: 'construct-outline' },
         { tab: 'impostazioni', etichetta: 'Impostazioni', icona: 'settings-outline' },
       );
@@ -137,7 +138,7 @@ export class ShellPage {
   constructor() {
     addIcons({
       leafOutline, timeOutline, calendarOutline, constructOutline, settingsOutline, businessOutline, logOutOutline,
-      cloudOfflineOutline, cloudUploadOutline,
+      cloudOfflineOutline, cloudUploadOutline, statsChartOutline,
     });
     // Da qui cache e coda seguono rete e azienda corrente (anche senza rete: l'app si apre con i dati locali).
     this.sincronizzazione.avvia();
