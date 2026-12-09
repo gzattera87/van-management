@@ -477,4 +477,67 @@ public class InterventiTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Single((await a.Admin.GetFromJsonAsync<PaginaInterventiDto>(Admin(a.Id, $"interventi?anno={Ieri.Year}&mese={Ieri.Month}"), Json))!.Elementi);
         Assert.NotEqual(d.AziendaA, d.AziendaB);
     }
+
+    // --- Creazione idempotente (coda offline) ---
+
+    [Fact]
+    public async Task Invio_ripetuto_con_la_stessa_chiave_non_crea_doppioni()
+    {
+        var (_, a, _) = await PreparaAsync();
+        var chiave = Guid.NewGuid();
+        var corpo = Intervento(a);
+        corpo["chiaveClient"] = chiave;
+
+        var primo = await a.Operatore.PostAsJsonAsync(Op(a.Id, "interventi"), corpo);
+        Assert.Equal(HttpStatusCode.Created, primo.StatusCode);
+        var secondo = await a.Operatore.PostAsJsonAsync(Op(a.Id, "interventi"), corpo);
+        Assert.Equal(HttpStatusCode.OK, secondo.StatusCode);
+
+        var id = (await Leggi<InterventoDto>(primo)).Id;
+        Assert.Equal(id, (await Leggi<InterventoDto>(secondo)).Id);
+        Assert.Equal(1, await _f.LeggiAsync(db => db.Interventi.IgnoreQueryFilters().CountAsync(i => i.ChiaveClient == chiave)));
+
+        // Senza chiave la creazione resta quella di sempre: due invii, due interventi.
+        await Registra(a.Operatore, a.Id, Intervento(a));
+        await Registra(a.Operatore, a.Id, Intervento(a));
+        Assert.Equal(3, await _f.LeggiAsync(db => db.Interventi.IgnoreQueryFilters().CountAsync(i => i.DipendenteId == a.OperatoreId)));
+    }
+
+    [Fact]
+    public async Task Reinvio_riesce_anche_se_ora_la_validazione_fallirebbe()
+    {
+        var (_, a, _) = await PreparaAsync();
+        var corpo = Intervento(a);
+        corpo["chiaveClient"] = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.Created, (await a.Operatore.PostAsJsonAsync(Op(a.Id, "interventi"), corpo)).StatusCode);
+
+        // Il cliente viene disattivato dopo il primo invio (la risposta era andata persa): il reinvio restituisce l'intervento.
+        await _f.SeedAsync(db => db.Clienti.IgnoreQueryFilters().Where(c => c.Id == a.Cliente)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Attivo, false)));
+        Assert.Equal(HttpStatusCode.OK, (await a.Operatore.PostAsJsonAsync(Op(a.Id, "interventi"), corpo)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Chiave_di_un_collega_o_di_un_altra_azienda_da_409_senza_rivelare_l_intervento()
+    {
+        var (_, a, b) = await PreparaAsync();
+        var chiave = Guid.NewGuid();
+        var corpo = Intervento(a);
+        corpo["chiaveClient"] = chiave;
+        var diLuca = await Registra(a.Operatore, a.Id, corpo);
+
+        // Un collega della stessa azienda (l'amministratore registra le proprie ore) con la stessa chiave.
+        var r = await a.Admin.PostAsJsonAsync(Op(a.Id, "interventi"), corpo);
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+        var testo = await r.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("Giulia Verdi", testo);
+        Assert.DoesNotContain($"\"id\":{diLuca.Id}", testo);
+
+        // Un dipendente di un'altra azienda: la chiave non si vede (query filtrata), il vincolo UNIQUE dà 409.
+        var corpoB = Intervento(b);
+        corpoB["chiaveClient"] = chiave;
+        Assert.Equal(HttpStatusCode.Conflict, (await b.Operatore.PostAsJsonAsync(Op(b.Id, "interventi"), corpoB)).StatusCode);
+
+        Assert.Equal(1, await _f.LeggiAsync(db => db.Interventi.IgnoreQueryFilters().CountAsync(i => i.ChiaveClient == chiave)));
+    }
 }

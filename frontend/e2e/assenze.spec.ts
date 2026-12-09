@@ -30,7 +30,8 @@ async function simulaApi(page: Page) {
 
     if (percorso === 'cataloghi') return r.fulfill({ json: { attivita: [], attrezzature: [], mezzi: [], passoMinuti: 15 } });
     if (/^periodi\/\d+\/\d+$/.test(percorso)) return r.fulfill({ json: { anno: 2026, mese: 12, stato: 'Aperto', modificabile: true } });
-    if (percorso === 'proposte' || percorso === 'interventi') return r.fulfill({ json: [] });
+    // Anche le letture della sincronizzazione offline (un 404 sotto /aziende riporta alla home).
+    if (percorso === 'proposte' || percorso === 'interventi' || percorso === 'clienti') return r.fulfill({ json: [] });
     if (percorso === 'interventi/riepilogo-mese') return r.fulfill({ json: { giorni: [], minutiTotali: 0 } });
     if (percorso === 'assenze' && req.method() === 'GET') {
       const [dal, al] = [url.searchParams.get('dal')!, url.searchParams.get('al')!];
@@ -133,7 +134,7 @@ test('Amministratore: tab Ore della scheda Mese ed export per le paghe', async (
   await page.route('**/api/v1/aziende/1/**', (r: Route) => {
     const percorso = new URL(r.request().url()).pathname.replace('/api/v1/aziende/1/', '');
     if (percorso === 'cataloghi') return r.fulfill({ json: { attivita: [], attrezzature: [], mezzi: [], passoMinuti: 15 } });
-    if (percorso === 'clienti') return r.fulfill({ json: [] });
+    if (percorso === 'clienti' || percorso === 'interventi') return r.fulfill({ json: [] });
     if (percorso === 'admin/periodi') {
       return r.fulfill({ json: Array.from({ length: 12 }, (_, i) => ({ mese: i + 1, stato: 'Aperto', interventi: 0, minuti: 0, imponibile: 0, clientiDaFatturare: 0, clientiTotaleCambiato: 0 })) });
     }

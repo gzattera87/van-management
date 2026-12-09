@@ -2,6 +2,9 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AziendaCorrenteService } from './azienda-corrente.service';
+import { DbLocaleService } from './db-locale.service';
+import { erroreDiRete } from './errori';
+import { oggiIso, spostaGiorni } from './formati';
 import {
   FiltroInterventi, Intervento, InterventoAdmin, InterventoInput, PaginaInterventi, Proposta, RiepilogoMese, RigaAttivitaInput,
   Suggerimenti,
@@ -9,19 +12,100 @@ import {
 
 const CHIAVE_ULTIMO_MEZZO = 'ultimoMezzo';
 
-/** I propri interventi (schede Oggi e Storico): l'API non restituisce prezzi né importi. */
+/** Giorni (fino a oggi compreso) i cui interventi restano sul dispositivo per la consultazione offline. */
+export const GIORNI_CACHE = 28;
+
+/** Giornate da `dal` ad `al` compresi (yyyy-MM-dd). */
+function giorni(dal: string, al: string): string[] {
+  const elenco: string[] = [];
+  for (let d = dal; d <= al; d = spostaGiorni(d, 1)) elenco.push(d);
+  return elenco;
+}
+
+/**
+ * I propri interventi (schede Oggi e Storico): l'API non restituisce prezzi né importi. Le giornate delle ultime
+ * 4 settimane lette dal server restano nel database locale dell'azienda e si usano quando manca la rete.
+ */
 @Injectable({ providedIn: 'root' })
 export class InterventiService {
   private readonly http = inject(HttpClient);
   private readonly azienda = inject(AziendaCorrenteService);
+  private readonly dbLocale = inject(DbLocaleService);
   private readonly cacheSuggerimenti = new Map<number, Promise<Suggerimenti>>();
   private url(p = '') { return this.azienda.url(`interventi${p}`); }
 
-  /** Interventi dal giorno `dal` al giorno `al` compresi (al massimo 62 giorni). */
-  elenco(dal: string, al = dal) {
-    return firstValueFrom(this.http.get<Intervento[]>(this.url(), { params: { dal, al } }));
+  /** Interventi dal giorno `dal` al giorno `al` compresi (al massimo 62 giorni); senza rete, dalla copia locale. */
+  async elenco(dal: string, al = dal): Promise<Intervento[]> {
+    const id = this.azienda.aziendaId()!;
+    try {
+      const elenco = await firstValueFrom(this.http.get<Intervento[]>(this.url(), { params: { dal, al } }));
+      await this.memorizza(id, dal, al, elenco);
+      return elenco;
+    } catch (e) {
+      const locale = erroreDiRete(e) ? await this.leggiLocale(id, dal, al) : null;
+      if (!locale) throw e;
+      return locale;
+    }
   }
-  leggi(id: number) { return firstValueFrom(this.http.get<Intervento>(this.url(`/${id}`))); }
+
+  async leggi(id: number): Promise<Intervento> {
+    const azienda = this.azienda.aziendaId()!;
+    try {
+      return await firstValueFrom(this.http.get<Intervento>(this.url(`/${id}`)));
+    } catch (e) {
+      const locale = erroreDiRete(e) ? await this.cercaLocale(azienda, id) : null;
+      if (!locale) throw e;
+      return locale;
+    }
+  }
+
+  /** Rilegge dal server le ultime 4 settimane e toglie dalla copia locale le giornate più vecchie. */
+  async aggiornaCache(): Promise<void> {
+    const id = this.azienda.aziendaId()!;
+    const al = oggiIso();
+    const dal = spostaGiorni(al, -(GIORNI_CACHE - 1));
+    const elenco = await firstValueFrom(this.http.get<Intervento[]>(this.url(), { params: { dal, al } }));
+    await this.memorizza(id, dal, al, elenco);
+    try {
+      await (await this.dbLocale.db(id)).delete('interventi', IDBKeyRange.upperBound(dal, true));
+    } catch {
+      /* storage non disponibile */
+    }
+  }
+
+  /** Salva le giornate dell'intervallo che cadono nelle ultime 4 settimane (anche quelle vuote). */
+  private async memorizza(aziendaId: number, dal: string, al: string, elenco: Intervento[]) {
+    const oggi = oggiIso();
+    const inizio = spostaGiorni(oggi, -(GIORNI_CACHE - 1));
+    const date = giorni(dal < inizio ? inizio : dal, al > oggi ? oggi : al);
+    if (!date.length) return;
+    try {
+      const tx = (await this.dbLocale.db(aziendaId)).transaction('interventi', 'readwrite');
+      await Promise.all([...date.map((data) => tx.store.put({ data, interventi: elenco.filter((i) => i.data === data) })), tx.done]);
+    } catch {
+      /* storage non disponibile o pieno: si lavora senza copia locale */
+    }
+  }
+
+  /** Le giornate dell'intervallo dalla copia locale, oppure null se ne manca anche una. */
+  private async leggiLocale(aziendaId: number, dal: string, al: string): Promise<Intervento[] | null> {
+    try {
+      const db = await this.dbLocale.db(aziendaId);
+      const trovate = await Promise.all(giorni(dal, al).map((d) => db.get('interventi', d)));
+      return trovate.every((g) => !!g) ? trovate.flatMap((g) => g!.interventi) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async cercaLocale(aziendaId: number, id: number): Promise<Intervento | null> {
+    try {
+      const tutte = await (await this.dbLocale.db(aziendaId)).getAll('interventi');
+      return tutte.flatMap((g) => g.interventi).find((i) => i.id === id) ?? null;
+    } catch {
+      return null;
+    }
+  }
   crea(x: InterventoInput) { return this.ricordaMezzo(firstValueFrom(this.http.post<Intervento>(this.url(), x))); }
   modifica(id: number, x: InterventoInput) {
     return this.ricordaMezzo(firstValueFrom(this.http.put<Intervento>(this.url(`/${id}`), x)));
@@ -70,10 +154,15 @@ export class InterventiService {
     return v === null ? undefined : v === '' ? null : Number(v);
   }
 
+  /** Mezzo da proporre nel prossimo intervento di questa azienda (anche per un intervento salvato in coda). */
+  ricordaMezzoUsato(mezzoId: number | null) {
+    localStorage.setItem(`${CHIAVE_ULTIMO_MEZZO}:${this.azienda.aziendaId()}`, mezzoId === null ? '' : String(mezzoId));
+  }
+
   private async ricordaMezzo(p: Promise<Intervento>) {
     const i = await p;
     this.invalidaSuggerimenti();
-    localStorage.setItem(`${CHIAVE_ULTIMO_MEZZO}:${this.azienda.aziendaId()}`, i.mezzoId === null ? '' : String(i.mezzoId));
+    this.ricordaMezzoUsato(i.mezzoId);
     return i;
   }
 }

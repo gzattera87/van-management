@@ -31,6 +31,9 @@ public class RapportiniDbContext(
     public DbSet<PropostaIntervento> ProposteInterventi => Set<PropostaIntervento>();
     public DbSet<Assenza> Assenze => Set<Assenza>();
 
+    /// <summary>Indice UNIQUE sulla chiave client degli interventi: la sua violazione indica un invio ripetuto concorrente.</summary>
+    public const string IndiceChiaveClient = "UX_Interventi_ChiaveClient";
+
     /// <summary>
     /// <c>immutable_unaccent(testo)</c>: unaccent dichiarata IMMUTABLE (creata nella migration Clienti) per poterla
     /// indicizzare. Usata solo nelle query LINQ.
@@ -253,6 +256,7 @@ public class RapportiniDbContext(
             e.HasIndex(x => new { x.AziendaId, x.DipendenteId, x.Data });
             e.HasIndex(x => new { x.AziendaId, x.Data, x.ClienteId });
             e.HasIndex(x => x.ClienteId);
+            e.HasIndex(x => x.ChiaveClient, IndiceChiaveClient).IsUnique().HasFilter("\"ChiaveClient\" IS NOT NULL");
         });
 
         // Righe figlie: niente AziendaId, si leggono sempre tramite l'intervento (già filtrato). TipoAttivitaId e

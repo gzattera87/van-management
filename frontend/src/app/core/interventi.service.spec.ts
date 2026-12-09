@@ -3,8 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { environment } from '../../environments/environment';
 import { AziendaCorrenteService } from './azienda-corrente.service';
-import { durata, spostaGiorni } from './formati';
-import { AdminInterventiService, InterventiService, ProposteService } from './interventi.service';
+import { durata, oggiIso, spostaGiorni } from './formati';
+import { AdminInterventiService, GIORNI_CACHE, InterventiService, ProposteService } from './interventi.service';
 import { Intervento, InterventoInput } from './modelli';
 
 const base = `${environment.apiBase}/api/v1/aziende/5`;
@@ -109,6 +109,36 @@ describe('InterventiService', () => {
     const ignora = p.ignora(9);
     http.expectOne((r) => r.method === 'POST' && r.url === `${base}/proposte/9/ignora`).flush(null, { status: 204, statusText: 'No Content' });
     await ignora;
+  });
+
+  it('senza rete legge le giornate delle ultime 4 settimane dalla copia locale', async () => {
+    const s = TestBed.inject(InterventiService);
+    const oggi = oggiIso();
+    const ieri = spostaGiorni(oggi, -1);
+    const dal = spostaGiorni(oggi, -(GIORNI_CACHE - 1));
+
+    // Sincronizzazione: 28 giorni, anche quelli vuoti.
+    const sync = s.aggiornaCache();
+    http.expectOne(`${base}/interventi?dal=${dal}&al=${oggi}`).flush([{ ...salvato(2), data: ieri }]);
+    await sync;
+
+    const offline = s.elenco(ieri);
+    (await vi.waitFor(() => http.expectOne(`${base}/interventi?dal=${ieri}&al=${ieri}`))).error(new ProgressEvent('error'), { status: 0 });
+    expect((await offline).map((i) => i.id)).toEqual([3]);
+
+    const vuoto = s.elenco(oggi);
+    http.expectOne(`${base}/interventi?dal=${oggi}&al=${oggi}`).error(new ProgressEvent('error'), { status: 0 });
+    expect(await vuoto).toEqual([]);
+
+    const dettaglio = s.leggi(3);
+    http.expectOne(`${base}/interventi/3`).error(new ProgressEvent('error'), { status: 0 });
+    expect((await dettaglio).clienteNome).toBe('Giulia Verdi');
+
+    // Giornata più vecchia di 4 settimane: non c'è copia locale, l'errore resta.
+    const vecchio = spostaGiorni(dal, -1);
+    const fuori = s.elenco(vecchio);
+    http.expectOne(`${base}/interventi?dal=${vecchio}&al=${vecchio}`).error(new ProgressEvent('error'), { status: 0 });
+    await expect(fuori).rejects.toMatchObject({ status: 0 });
   });
 
   it('filtri amministrativi solo se valorizzati', async () => {

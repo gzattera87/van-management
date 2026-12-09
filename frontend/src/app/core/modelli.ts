@@ -225,6 +225,8 @@ export interface InterventoInput {
   attrezzature: { attrezzaturaId: number; quantita: number }[];
   /** Colleghi presenti, che ricevono una proposta; assente = proposte invariate (in modifica). */
   colleghiIds?: number[];
+  /** UUID generato sul dispositivo: un nuovo intervento inviato due volte con la stessa chiave non si duplica. */
+  chiaveClient?: string;
 }
 
 export const AVVISO_OLTRE_10_ORE = 'oltre-10-ore';

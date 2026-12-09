@@ -1,30 +1,47 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { addIcons } from 'ionicons';
 import {
-  businessOutline, calendarOutline, constructOutline, leafOutline, logOutOutline,
+  businessOutline, calendarOutline, cloudOfflineOutline, cloudUploadOutline, constructOutline, leafOutline, logOutOutline,
   settingsOutline, timeOutline,
 } from 'ionicons/icons';
 import {
-  IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenu,
-  IonMenuButton, IonSelect, IonSelectOption, IonTabBar, IonTabButton, IonTabs, IonTitle,
+  AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenu,
+  IonMenuButton, IonSelect, MenuController, IonSelectOption, IonTabBar, IonTabButton, IonTabs, IonTitle,
   IonToolbar,
 } from '@ionic/angular';
 import { AuthService } from '../../core/auth.service';
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
+import { CodaService } from '../../core/coda.service';
+import { ConnessioneService } from '../../core/connessione.service';
+import { DbLocaleService } from '../../core/db-locale.service';
+import { giornoEOra } from '../../core/formati';
 import { SessioneService } from '../../core/sessione.service';
+import { SincronizzazioneService } from '../../core/sincronizzazione.service';
 
 interface Scheda { tab: string; etichetta: string; icona: string }
 
-/** Shell a schede: le schede dipendono dal ruolo nell'azienda corrente. */
+/**
+ * Shell a schede: le schede dipendono dal ruolo nell'azienda corrente. Sotto l'intestazione, la barra di stato
+ * mostra l'assenza di rete con l'età dei dati e gli interventi in coda con "Invia ora".
+ */
 @Component({
   selector: 'app-shell',
   // ion-tabs è assoluto sull'intera pagina: lo si mette nel flusso, sotto l'intestazione, così le schede non finiscono coperte.
-  styles: `ion-tabs { position: relative; flex: 1 1 auto; }`,
+  styles: `
+    ion-tabs { position: relative; flex: 1 1 auto; }
+    .barra-stato {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 12px; font-size: 0.85rem;
+      background: var(--ion-color-light); color: var(--ion-color-dark);
+    }
+    .barra-stato.offline { background: var(--ion-color-medium); color: var(--ion-color-medium-contrast); }
+    .barra-stato ion-icon { vertical-align: -2px; }
+    .barra-stato ion-button { margin: 0 0 0 auto; height: 28px; }
+  `,
   imports: [
-    RouterLink, IonMenu, IonHeader, IonToolbar, IonTitle, IonContent, IonList, IonItem, IonLabel,
+    RouterLink, IonMenu, IonHeader, IonToolbar, IonTitle, IonContent, IonList, IonItem, IonLabel, IonButton,
     IonButtons, IonMenuButton, IonSelect, IonSelectOption, IonTabs, IonTabBar, IonTabButton, IonIcon,
   ],
   template: `
@@ -56,6 +73,18 @@ interface Scheda { tab: string; etichetta: string; icona: string }
           }
         </ion-toolbar>
       </ion-header>
+      @if (!connessione.online() || coda.totale()) {
+        <div class="barra-stato" [class.offline]="!connessione.online()" data-testid="barra-stato">
+          @if (!connessione.online()) {
+            <span data-testid="barra-offline"><ion-icon name="cloud-offline-outline" /> {{ testoOffline() }}</span>
+          }
+          @if (coda.totale(); as n) {
+            <span data-testid="da-inviare"><ion-icon name="cloud-upload-outline" /> {{ n === 1 ? '1 intervento da inviare' : n + ' interventi da inviare' }}</span>
+            <ion-button size="small" [fill]="connessione.online() ? 'solid' : 'outline'" [color]="connessione.online() ? 'primary' : 'light'"
+              (click)="inviaOra()" [disabled]="invioInCorso()" data-testid="invia-ora">Invia ora</ion-button>
+          }
+        </div>
+      }
       <ion-tabs>
         <ion-tab-bar slot="bottom">
           @for (s of schede(); track s.tab) {
@@ -70,10 +99,24 @@ interface Scheda { tab: string; etichetta: string; icona: string }
 export class ShellPage {
   readonly azienda = inject(AziendaCorrenteService);
   readonly sessione = inject(SessioneService);
+  readonly connessione = inject(ConnessioneService);
+  readonly coda = inject(CodaService);
   private readonly auth = inject(AuthService);
   private readonly cataloghi = inject(CataloghiService);
   private readonly clienti = inject(ClientiService);
+  private readonly sincronizzazione = inject(SincronizzazioneService);
+  private readonly dbLocale = inject(DbLocaleService);
   private readonly router = inject(Router);
+  private readonly alert = inject(AlertController);
+  private readonly menu = inject(MenuController);
+
+  readonly invioInCorso = signal(false);
+
+  /** "Offline · dati del 09/12 alle 07:42". */
+  readonly testoOffline = computed(() => {
+    const d = this.sincronizzazione.datiDel();
+    return d ? `Offline · dati del ${giornoEOra(d)}` : 'Offline';
+  });
 
   readonly schede = computed<Scheda[]>(() => {
     const corrente = this.azienda.corrente();
@@ -92,7 +135,12 @@ export class ShellPage {
   });
 
   constructor() {
-    addIcons({ leafOutline, timeOutline, calendarOutline, constructOutline, settingsOutline, businessOutline, logOutOutline });
+    addIcons({
+      leafOutline, timeOutline, calendarOutline, constructOutline, settingsOutline, businessOutline, logOutOutline,
+      cloudOfflineOutline, cloudUploadOutline,
+    });
+    // Da qui cache e coda seguono rete e azienda corrente (anche senza rete: l'app si apre con i dati locali).
+    this.sincronizzazione.avvia();
   }
 
   async cambia(id: number) {
@@ -102,11 +150,44 @@ export class ShellPage {
     await this.router.navigateByUrl('/' + this.azienda.tabIniziale(), { replaceUrl: true });
   }
 
+  /** "Invia ora": la coda subito, poi le copie locali. */
+  async inviaOra() {
+    this.invioInCorso.set(true);
+    try {
+      await this.coda.inviaOra();
+      await this.sincronizzazione.aggiorna();
+    } finally {
+      this.invioInCorso.set(false);
+    }
+  }
+
+  /** Con interventi non inviati (in qualunque azienda) si chiede conferma: uscendo, la coda va persa. */
   async esci() {
+    const n = await this.coda.contaTutti();
+    if (n > 0) {
+      const a = await this.alert.create({
+        header: 'Uscire?',
+        message: n === 1 ? '1 intervento non ancora inviato andrà perso' : `${n} interventi non ancora inviati andranno persi`,
+        buttons: [
+          { text: 'Annulla', role: 'cancel', htmlAttributes: { 'data-testid': 'annulla-uscita' } },
+          { text: 'Esci comunque', role: 'destructive', htmlAttributes: { 'data-testid': 'esci-comunque' } },
+        ],
+      });
+      await a.present();
+      if ((await a.onDidDismiss()).role !== 'destructive') {
+        await this.menu.close();
+        return;
+      }
+    }
+    const aziende = this.azienda.aziende().map((x) => x.id);
+    this.sincronizzazione.ferma();
+    this.coda.svuota();
     await this.auth.esci();
     this.sessione.svuota();
     this.cataloghi.svuota();
     this.clienti.svuota();
+    // Cache e code di tutte le aziende: non devono passare a un altro account sullo stesso dispositivo.
+    await this.dbLocale.eliminaTutto(aziende);
     await this.azienda.imposta(null);
     await this.router.navigateByUrl('/login', { replaceUrl: true });
   }

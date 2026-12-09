@@ -140,6 +140,7 @@ test.describe('con la posizione del telefono', () => {
     expect(post).toEqual({
       data: oggi, clienteId: 12, indirizzoClienteId: 41, mezzoId: 2, kmManuali: null, note: null,
       attivita: [{ tipoAttivitaId: 1, minuti: 180, descrizione: null }], attrezzature: [{ attrezzaturaId: 5, quantita: 1 }], colleghiIds: [],
+      chiaveClient: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
   });
 

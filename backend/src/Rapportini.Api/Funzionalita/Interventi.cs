@@ -1,5 +1,6 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Rapportini.Domain.Calcolo;
 using Rapportini.Domain.Contesto;
 using Rapportini.Domain.Entita;
@@ -18,11 +19,12 @@ public record UtilizzoRequest(int AttrezzaturaId, decimal Quantita);
 /// Intervento da salvare. <see cref="DipendenteId"/> conta solo nell'area amministrativa: per gli operatori
 /// l'intervento è sempre di chi lo registra. Eventuali importi o tariffe inviati dal client non hanno un campo
 /// e vengono ignorati: li calcola il server. <see cref="ColleghiIds"/>: colleghi presenti, che ricevono una proposta;
-/// null = proposte invariate (in modifica).
+/// null = proposte invariate (in modifica). <see cref="ChiaveClient"/>: chiave generata dal dispositivo per rendere
+/// idempotente la creazione (coda offline); considerata solo nella creazione dell'operatore.
 /// </summary>
 public record InterventoRequest(int? DipendenteId, DateOnly Data, int ClienteId, int IndirizzoClienteId, int? MezzoId,
     decimal? KmManuali, string? Note, List<RigaAttivitaRequest>? Attivita, List<UtilizzoRequest>? Attrezzature,
-    List<int>? ColleghiIds = null);
+    List<int>? ColleghiIds = null, Guid? ChiaveClient = null);
 
 // Vista operatore: nessuna tariffa, costo, km addebitato né importo.
 public record RigaAttivitaDto(int TipoAttivitaId, string Nome, int Minuti, string? Descrizione);
@@ -215,6 +217,7 @@ public static class InterventiEndpoints
     public const int PerPaginaMassimo = 200;
     public const int NumeroSuggerimenti = 6;
     public const int GiorniFrequenti = 60;
+    public const string ChiaveGiaUsata = "Chiave dell'intervento già usata";
 
     /// <summary>/aziende/{aziendaId}/interventi: i propri interventi, senza importi.</summary>
     public static void MapInterventiOperatore(this RouteGroupBuilder g)
@@ -299,10 +302,23 @@ public static class InterventiEndpoints
         });
 
         // Il DipendenteId è sempre quello di chi registra, qualunque valore invii il client.
+        // Con chiaveClient la creazione è idempotente: un invio ripetuto restituisce 200 con l'intervento già salvato.
         g.MapPost("/", async (InterventoRequest req, [AsParameters] Servizi s, CancellationToken ct) =>
         {
-            var (esito, i) = await SalvaAsync(null, req, s.Ctx.DipendenteId, s, ct);
-            return i is null ? esito! : Results.Created((string?)null, Dto(i, await AvvisiAsync(s.Db, i, ct)));
+            // Prima di validare: un reinvio deve riuscire anche se nel frattempo, ad esempio, il mese è andato in verifica.
+            if (req.ChiaveClient is { } chiave && await GiaInviatoAsync(chiave, s, ct) is { } gia) return gia;
+            try
+            {
+                var (esito, i) = await SalvaAsync(null, req, s.Ctx.DipendenteId, s, ct, req.ChiaveClient);
+                return i is null ? esito! : Results.Created((string?)null, Dto(i, await AvvisiAsync(s.Db, i, ct)));
+            }
+            catch (DbUpdateException e) when (req.ChiaveClient is not null && e.InnerException is PostgresException
+                { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: RapportiniDbContext.IndiceChiaveClient })
+            {
+                // Due invii concorrenti con la stessa chiave: vince il primo, si rilegge quello.
+                s.Db.ChangeTracker.Clear();
+                return await GiaInviatoAsync(req.ChiaveClient.Value, s, ct) ?? Esiti.Conflitto(ChiaveGiaUsata);
+            }
         }).Valida<InterventoRequest>();
 
         g.MapPut("/{id:int}", async (int id, InterventoRequest req, [AsParameters] Servizi s, CancellationToken ct) =>
@@ -424,7 +440,7 @@ public static class InterventiEndpoints
 
     /// <summary>Valida, calcola gli importi con il listino in vigore e salva. Restituisce l'intervento riletto o l'esito d'errore.</summary>
     internal static async Task<(IResult? Esito, Intervento? Salvato)> SalvaAsync(Intervento? esistente, InterventoRequest req,
-        int dipendenteId, Servizi s, CancellationToken ct)
+        int dipendenteId, Servizi s, CancellationToken ct, Guid? chiaveClient = null)
     {
         // Vale lo stato del mese d'origine e, se la data cambia, anche quello del mese di destinazione.
         if (esistente is not null && await s.Periodo.MotivoBloccoAsync(esistente.Data, s.Ctx.Ruolo, ct) is { } bloccoOrigine)
@@ -440,7 +456,7 @@ public static class InterventiEndpoints
             righe.Select(r => new RigaDaCalcolare(r.TipoAttivitaId, r.Minuti)).ToList(), utilizzi);
         var calcolo = s.Calcolatore.Calcola(dati, await s.Listino.CaricaAsync([dati], ct));
 
-        var i = esistente ?? new Intervento { CreatoDaId = s.Ctx.DipendenteId };
+        var i = esistente ?? new Intervento { CreatoDaId = s.Ctx.DipendenteId, ChiaveClient = chiaveClient };
         i.DipendenteId = dipendenteId;
         i.Data = req.Data;
         i.ClienteId = req.ClienteId;
@@ -494,6 +510,20 @@ public static class InterventiEndpoints
         if (esistente is null) s.Db.Interventi.Add(i);
         await s.Db.SaveChangesAsync(ct);
         return (null, await ConDettagli(s.Db).FirstAsync(x => x.Id == i.Id, ct));
+    }
+
+    /// <summary>
+    /// Intervento già creato con questa chiave: 200 se è del dipendente corrente, 409 (senza rivelarlo) se è di un
+    /// collega; null se la chiave non è ancora usata nell'azienda corrente.
+    /// </summary>
+    private static async Task<IResult?> GiaInviatoAsync(Guid chiave, Servizi s, CancellationToken ct)
+    {
+        var gia = await s.Db.Interventi.AsNoTracking().Where(i => i.ChiaveClient == chiave)
+            .Select(i => new { i.Id, i.DipendenteId }).FirstOrDefaultAsync(ct);
+        if (gia is null) return null;
+        if (gia.DipendenteId != s.Ctx.DipendenteId) return Esiti.Conflitto(ChiaveGiaUsata);
+        var i = await ConDettagli(s.Db).FirstAsync(x => x.Id == gia.Id, ct);
+        return Results.Ok(Dto(i, await AvvisiAsync(s.Db, i, ct)));
     }
 
     private static Task<Intervento?> PerModificaAsync(RapportiniDbContext db, int id, int? soloDipendenteId, CancellationToken ct)

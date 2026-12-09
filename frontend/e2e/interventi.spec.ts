@@ -186,6 +186,7 @@ test('Operatore registra da smartphone un intervento completo', async ({ page })
     data: oggi, clienteId: 12, indirizzoClienteId: 41, mezzoId: 2, kmManuali: null, note: 'Siepe lato strada',
     attivita: [{ tipoAttivitaId: 1, minuti: 120, descrizione: null }, { tipoAttivitaId: 2, minuti: 90, descrizione: null }],
     attrezzature: [{ attrezzaturaId: 5, quantita: 3.5 }, { attrezzaturaId: 9, quantita: 1 }], colleghiIds: [],
+    chiaveClient: expect.stringMatching(/^[0-9a-f-]{36}$/),
   });
 
   // Il prossimo intervento propone l'ultimo mezzo usato.

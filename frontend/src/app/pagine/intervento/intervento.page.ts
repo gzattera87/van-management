@@ -12,7 +12,9 @@ import {
 import { BozzaIntervento, BozzaInterventoService } from '../../core/bozza-intervento.service';
 import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
-import { messaggioErroreApi } from '../../core/errori';
+import { CodaService } from '../../core/coda.service';
+import { ConnessioneService } from '../../core/connessione.service';
+import { erroreDiRete, messaggioErroreApi } from '../../core/errori';
 import { durata, etichettaGiorno, oggiIso } from '../../core/formati';
 import { AdminInterventiService, InterventiService, ProposteService } from '../../core/interventi.service';
 import {
@@ -77,7 +79,7 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
       <ion-toolbar>
         <ion-buttons slot="start"><ion-back-button [defaultHref]="admin() ? '/mese' : '/oggi'" text="" /></ion-buttons>
         <ion-title>{{ titolo() }}</ion-title>
-        @if (id()) {
+        @if (id() || chiaveCoda()) {
           <ion-buttons slot="end">
             <ion-button color="danger" (click)="elimina()" aria-label="Elimina" data-testid="elimina"><ion-icon slot="icon-only" name="trash-outline" /></ion-button>
           </ion-buttons>
@@ -89,6 +91,13 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
       <ion-list lines="full">
         @if (proposta(); as p) {
           <ion-item lines="none"><ion-note data-testid="nota-proposta">Proposta di {{ p.mittente }}: correggi le durate e conferma</ion-note></ion-item>
+        }
+        @if (chiaveCoda()) {
+          <ion-item lines="none">
+            <ion-note [color]="erroreCoda() ? 'danger' : 'medium'" data-testid="nota-coda">
+              {{ erroreCoda() ? 'Rifiutato dal server: ' + erroreCoda() : 'Non ancora inviato: le modifiche restano sul telefono' }}
+            </ion-note>
+          </ion-item>
         }
         <ion-item>
           <ion-input label="Data" type="date" [max]="oggi" [value]="data()" (ionInput)="data.set($event.detail.value ?? '')" data-testid="campo-data"
@@ -294,6 +303,8 @@ export class InterventoPage implements ViewWillEnter {
   private readonly clientiSrv = inject(ClientiService);
   private readonly posizioneSrv = inject(PosizioneService);
   private readonly bozzaSrv = inject(BozzaInterventoService);
+  private readonly coda = inject(CodaService);
+  private readonly connessione = inject(ConnessioneService);
   private readonly route = inject(ActivatedRoute);
   private readonly nav = inject(NavController);
   private readonly alert = inject(AlertController);
@@ -309,6 +320,10 @@ export class InterventoPage implements ViewWillEnter {
   readonly admin = signal(false);
   /** Proposta di un collega da confermare con modifiche. */
   readonly proposta = signal<Proposta | null>(null);
+  /** Intervento ancora nella coda del dispositivo (`?coda=<chiave>`): si modifica o si scarta solo sul telefono. */
+  readonly chiaveCoda = signal<string | null>(null);
+  /** Messaggio del server se l'intervento in coda è stato rifiutato ("Da correggere"). */
+  readonly erroreCoda = signal<string | null>(null);
   readonly data = signal(oggiIso());
   readonly clienteId = signal<number | null>(null);
   readonly indirizzoId = signal<number | null>(null);
@@ -335,9 +350,10 @@ export class InterventoPage implements ViewWillEnter {
   private rigaIniziale = false;
 
   /** Nuovo intervento dell'utente (non modifica, non area amministrativa, non proposta). */
-  readonly nuovo = computed(() => !this.id() && !this.admin() && !this.proposta());
+  readonly nuovo = computed(() => !this.id() && !this.admin() && !this.proposta() && !this.chiaveCoda());
   readonly titolo = computed(() => this.proposta() ? 'Conferma proposta'
-    : this.id() ? (this.admin() ? 'Correggi intervento' : 'Intervento') : 'Nuovo intervento');
+    : this.chiaveCoda() ? (this.erroreCoda() ? 'Da correggere' : 'Da inviare')
+      : this.id() ? (this.admin() ? 'Correggi intervento' : 'Intervento') : 'Nuovo intervento');
 
   readonly cataloghi = this.cataloghiSrv.cataloghi;
   readonly passo = computed(() => this.cataloghi()?.passoMinuti ?? 15);
@@ -449,10 +465,13 @@ export class InterventoPage implements ViewWillEnter {
     const data = q.get('data');
     if (!id && data && data <= this.oggi) this.data.set(data);
     const propostaId = Number(q.get('proposta') ?? 0);
+    const chiave = !id && !this.admin() ? q.get('coda') : null;
+    this.chiaveCoda.set(chiave);
 
     try {
       await Promise.all([this.cataloghiSrv.carica(), this.clientiSrv.carica()]);
       if (id) this.applica(this.admin() ? await this.adminApi.leggi(id) : await this.api.leggi(id));
+      else if (chiave) await this.applicaCoda(chiave);
       else if (propostaId) await this.applicaProposta(propostaId);
       else await this.preparaNuovo();
     } catch (e) {
@@ -464,6 +483,8 @@ export class InterventoPage implements ViewWillEnter {
     this.bozzaAttiva.set(false);
     this.originale.set(null);
     this.proposta.set(null);
+    this.chiaveCoda.set(null);
+    this.erroreCoda.set(null);
     this.data.set(this.oggi);
     this.clienteId.set(null);
     this.indirizzoId.set(null);
@@ -569,6 +590,24 @@ export class InterventoPage implements ViewWillEnter {
     this.kmManuali.set(i.kmManuali ?? '');
     this.colleghiIds.set(i.colleghiIds ?? []);
     this.altroAperto = !!i.note || i.kmManuali !== null;
+  }
+
+  /** Intervento in coda: il modulo riparte dalla richiesta salvata sul dispositivo. */
+  private async applicaCoda(chiave: string) {
+    const e = await this.coda.leggi(chiave);
+    if (!e) throw new Error('Intervento non più in coda: potrebbe essere già stato inviato');
+    const p = e.payload;
+    this.erroreCoda.set(e.stato === 'DaCorreggere' ? e.errore : null);
+    this.data.set(p.data);
+    this.clienteId.set(p.clienteId);
+    this.indirizzoId.set(p.indirizzoClienteId);
+    this.righe.set(p.attivita.map((r) => ({ tipoAttivitaId: r.tipoAttivitaId, minuti: r.minuti, descrizione: r.descrizione ?? '' })));
+    this.utilizzi.set(p.attrezzature.map((u) => ({ attrezzaturaId: u.attrezzaturaId, quantita: u.quantita, auto: false })));
+    this.mezzo.set(p.mezzoId === null ? NESSUNO : 'm' + p.mezzoId);
+    this.note.set(p.note ?? '');
+    this.kmManuali.set(p.kmManuali ?? '');
+    this.colleghiIds.set(p.colleghiIds ?? []);
+    this.altroAperto = !!p.note || p.kmManuali !== null;
   }
 
   /** Proposta di un collega: stesso cliente e attività; si correggono solo le durate (niente mezzo né attrezzature). */
@@ -753,12 +792,24 @@ export class InterventoPage implements ViewWillEnter {
     try {
       const id = this.id();
       const p = this.proposta();
+      const chiave = this.chiaveCoda();
+      if (chiave) {
+        await this.coda.modifica(chiave, this.richiesta());
+        await this.avvisa('Modifica salvata sul telefono, verrà inviata appena c\'è rete', 'medium');
+        await this.indietro(this.data());
+        return;
+      }
       const salvato = p ? await this.proposteApi.conferma(p.id, this.righeRichiesta())
         : id && this.admin() ? await this.adminApi.modifica(id, this.richiesta())
-          : id ? await this.api.modifica(id, this.richiesta()) : await this.api.crea(this.richiesta());
+          : id ? await this.api.modifica(id, this.richiesta()) : await this.creaOAccoda();
       if (this.nuovo()) {
         this.bozzaAttiva.set(false);
         await this.bozzaSrv.scarta();
+      }
+      if (!salvato) {
+        await this.avvisa('Salvato sul telefono, verrà inviato appena c\'è rete', 'medium');
+        await this.indietro(this.data());
+        return;
       }
       if (salvato.avvisi.includes(AVVISO_OLTRE_10_ORE)) await this.avvisa('Più di 10 ore oggi: controlla', 'warning');
       if (salvato.avvisi.includes(AVVISO_ASSENZA)) await this.avvisa('Hai un\'assenza registrata per questo giorno', 'warning');
@@ -770,18 +821,44 @@ export class InterventoPage implements ViewWillEnter {
     }
   }
 
+  /**
+   * Nuovo intervento con una chiave generata qui: senza rete (o se la richiesta non arriva al server) finisce nella
+   * coda con la stessa chiave, così se il server l'aveva salvato il reinvio non crea un doppione. Null = in coda.
+   */
+  private async creaOAccoda(): Promise<Intervento | null> {
+    const richiesta = { ...this.richiesta(), chiaveClient: crypto.randomUUID() };
+    if (this.connessione.online()) {
+      try {
+        return await this.api.crea(richiesta);
+      } catch (e) {
+        const irraggiungibile = erroreDiRete(e) || (e instanceof HttpErrorResponse && [502, 503, 504].includes(e.status));
+        if (!irraggiungibile) throw e;
+      }
+    }
+    await this.coda.accoda(richiesta, richiesta.chiaveClient);
+    this.api.ricordaMezzoUsato(richiesta.mezzoId);
+    return null;
+  }
+
   async elimina() {
     const id = this.id();
-    if (!id) return;
+    const chiave = this.chiaveCoda();
+    if (!id && !chiave) return;
     const conferma = await this.alert.create({
-      header: 'Eliminare l\'intervento?',
+      header: chiave ? 'Scartare l\'intervento non inviato?' : 'Eliminare l\'intervento?',
       message: `${this.cliente()?.nome ?? ''} · ${durata(this.minutiTotali())}`,
-      buttons: [{ text: 'Annulla', role: 'cancel' }, { text: 'Elimina', role: 'destructive' }],
+      buttons: [{ text: 'Annulla', role: 'cancel' }, { text: chiave ? 'Scarta' : 'Elimina', role: 'destructive' }],
     });
     await conferma.present();
     if ((await conferma.onDidDismiss()).role !== 'destructive') return;
     try {
-      await (this.admin() ? this.adminApi.elimina(id) : this.api.elimina(id));
+      if (chiave) {
+        await this.coda.scarta(chiave);
+        await this.avvisa('Intervento scartato', 'medium');
+        await this.indietro(this.data());
+        return;
+      }
+      await (this.admin() ? this.adminApi.elimina(id!) : this.api.elimina(id!));
       await this.avvisa('Intervento eliminato', 'medium');
       await this.indietro(this.data());
     } catch (e) {

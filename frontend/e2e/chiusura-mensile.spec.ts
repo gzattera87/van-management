@@ -47,6 +47,8 @@ async function simulaChiusura(page: Page) {
     // Un 404 sotto /aziende fa rileggere i permessi e torna alla home (interceptor): le letture della shell rispondono.
     if (percorso === 'cataloghi') return r.fulfill({ json: { attivita: [], attrezzature: [], mezzi: [], passoMinuti: 15 } });
     if (percorso === 'clienti') return r.fulfill({ json: [] });
+    // Sincronizzazione offline della shell: interventi delle ultime 4 settimane.
+    if (percorso === 'interventi') return r.fulfill({ json: [] });
     if (percorso === 'admin/periodi') {
       return r.fulfill({
         json: Array.from({ length: 12 }, (_, i) => ({

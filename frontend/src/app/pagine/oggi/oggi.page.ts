@@ -1,18 +1,20 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { addIcons } from 'ionicons';
 import {
-  add, alertCircleOutline, airplaneOutline, chevronBack, chevronForward, constructOutline, ellipsisVertical, lockClosedOutline,
-  peopleOutline,
+  add, alertCircleOutline, airplaneOutline, chevronBack, chevronForward, cloudUploadOutline, constructOutline, ellipsisVertical,
+  lockClosedOutline, peopleOutline,
 } from 'ionicons/icons';
 import {
-  ActionSheetController, AlertController, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle,
+  ActionSheetController, AlertController, IonBadge, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle,
   IonCardTitle, IonContent, IonFab, IonFabButton, IonFabList, IonHeader, IonIcon, IonLabel, IonNote, IonText, IonTitle,
   IonToolbar, ModalController, ToastController, ViewWillEnter,
 } from '@ionic/angular';
 import { AssenzeService, COLORI_ASSENZA, descriviAssenza } from '../../core/assenze.service';
 import { CataloghiService } from '../../core/cataloghi.service';
+import { ClientiService } from '../../core/clienti.service';
+import { CodaService, ElementoCodaAzienda, vistaElemento } from '../../core/coda.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { durata, etichettaGiorno, numeroIt, oggiIso, spostaGiorni } from '../../core/formati';
 import { InterventiService, ProposteService } from '../../core/interventi.service';
@@ -28,7 +30,7 @@ import { ModaleAssenza } from './modale-assenza';
   selector: 'app-oggi',
   imports: [
     IonHeader, IonToolbar, IonButtons, IonButton, IonIcon, IonTitle, IonContent, IonCard, IonCardHeader, IonCardTitle,
-    IonCardSubtitle, IonCardContent, IonNote, IonText, IonFab, IonFabButton, IonFabList, IonLabel,
+    IonCardSubtitle, IonCardContent, IonNote, IonText, IonFab, IonFabButton, IonFabList, IonLabel, IonBadge,
   ],
   styles: `
     .totale { text-align: center; padding: 8px 16px 0; }
@@ -39,6 +41,9 @@ import { ModaleAssenza } from './modale-assenza';
     .azioni { display: flex; gap: 4px; margin-top: 8px; }
     .assenza { border-left: 6px solid; }
     .assenza ion-card-title { font-size: 1.1rem; }
+    .in-coda { border-left: 4px solid var(--ion-color-warning); }
+    .in-coda.da-correggere { border-left-color: var(--ion-color-danger); }
+    .in-coda ion-badge { float: right; }
     ion-fab-list ion-fab-button { --background: var(--ion-color-light); }
     ion-fab-list ion-label {
       position: absolute; right: 56px; white-space: nowrap; background: var(--ion-color-light); padding: 4px 8px;
@@ -95,10 +100,41 @@ import { ModaleAssenza } from './modale-assenza';
 
       <div class="totale">
         <strong data-testid="totale-ore">{{ totale() }}</strong>
-        <ion-note> · {{ interventi().length }} {{ interventi().length === 1 ? 'intervento' : 'interventi' }}</ion-note>
+        <ion-note> · {{ numero() }} {{ numero() === 1 ? 'intervento' : 'interventi' }}</ion-note>
       </div>
       @if (oltre10()) {
         <ion-text color="warning"><p class="ion-text-center" data-testid="avviso-10-ore"><ion-icon name="alert-circle-outline" /> Più di 10 ore oggi: controlla</p></ion-text>
+      }
+
+      @for (c of inCoda(); track c.elemento.chiave) {
+        <ion-card class="in-coda" [class.da-correggere]="c.elemento.stato === 'DaCorreggere'" button (click)="apriCoda(c.elemento)" data-testid="card-coda">
+          <ion-card-header>
+            @if (c.elemento.stato === 'DaCorreggere') {
+              <ion-badge color="danger" data-testid="etichetta-coda">Da correggere</ion-badge>
+            } @else {
+              <ion-badge color="warning" data-testid="etichetta-coda"><ion-icon name="cloud-upload-outline" /> Da inviare</ion-badge>
+            }
+            <ion-card-title>{{ c.vista.clienteNome }}</ion-card-title>
+            <ion-card-subtitle>{{ c.vista.indirizzoEtichetta ? c.vista.indirizzoEtichetta + ' · ' : '' }}{{ c.vista.indirizzo }}</ion-card-subtitle>
+          </ion-card-header>
+          <ion-card-content>
+            <ul>
+              @for (r of c.vista.attivita; track $index) { <li>{{ r.nome }} {{ durata(r.minuti) }}{{ r.descrizione ? ' (' + r.descrizione + ')' : '' }}</li> }
+            </ul>
+            @if (c.vista.attrezzature.length) {
+              <p>{{ attrezzature(c.vista) }}</p>
+            }
+            <p>{{ c.vista.mezzoNome ?? 'Senza mezzo (con un collega)' }}</p>
+            @if (c.elemento.stato === 'DaCorreggere') {
+              <ion-text color="danger"><p data-testid="errore-coda">{{ c.elemento.errore }}</p></ion-text>
+              <div class="azioni">
+                <ion-button size="small" (click)="$event.stopPropagation(); apriCoda(c.elemento)" data-testid="modifica-coda">Modifica</ion-button>
+                <ion-button size="small" fill="outline" (click)="$event.stopPropagation(); rinvia(c.elemento)" [disabled]="inCorso()" data-testid="rinvia-coda">Invia di nuovo</ion-button>
+                <ion-button size="small" fill="clear" color="medium" (click)="$event.stopPropagation(); scarta(c.elemento)" data-testid="scarta-coda">Scarta</ion-button>
+              </div>
+            }
+          </ion-card-content>
+        </ion-card>
       }
 
       @for (i of interventi(); track i.id) {
@@ -118,7 +154,7 @@ import { ModaleAssenza } from './modale-assenza';
           </ion-card-content>
         </ion-card>
       } @empty {
-        @if (caricato() && !assenteTuttoIlGiorno()) {
+        @if (caricato() && !assenteTuttoIlGiorno() && !inCoda().length) {
           <p class="ion-padding ion-text-center" data-testid="giornata-vuota"><ion-note>Nessun intervento in questa giornata</ion-note></p>
         }
       }
@@ -152,6 +188,8 @@ export class OggiPage implements ViewWillEnter {
   private readonly assenzeApi = inject(AssenzeService);
   private readonly cataloghi = inject(CataloghiService);
   private readonly modal = inject(ModalController);
+  private readonly clienti = inject(ClientiService);
+  private readonly coda = inject(CodaService);
 
   readonly colori = COLORI_ASSENZA;
   readonly data = signal(oggiIso());
@@ -167,7 +205,14 @@ export class OggiPage implements ViewWillEnter {
   readonly modificabile = signal(true);
   readonly etichetta = computed(() => etichettaGiorno(this.data()));
   readonly eOggi = computed(() => this.data() >= oggiIso());
-  readonly minuti = computed(() => this.interventi().reduce((s, i) => s + i.minutiTotali, 0));
+  /** Interventi della giornata ancora sul dispositivo (coda dell'azienda corrente), con i nomi dalle copie locali. */
+  readonly inCoda = computed(() => this.coda.elementi()
+    .filter((e) => e.payload.data === this.data())
+    .map((elemento) => ({ elemento, vista: vistaElemento(elemento, this.cataloghi.cataloghi(), this.clienti.clienti()) })));
+  /** Il totale conta anche gli interventi non ancora inviati. */
+  readonly minuti = computed(() => this.interventi().reduce((s, i) => s + i.minutiTotali, 0)
+    + this.inCoda().reduce((s, c) => s + c.vista.minutiTotali, 0));
+  readonly numero = computed(() => this.interventi().length + this.inCoda().length);
   readonly totale = computed(() => (this.minuti() ? durata(this.minuti()) : '0 h'));
   readonly oltre10 = computed(() => this.interventi().some((i) => i.avvisi.includes(AVVISO_OLTRE_10_ORE)));
   readonly durata = durata;
@@ -175,7 +220,14 @@ export class OggiPage implements ViewWillEnter {
   constructor() {
     addIcons({
       add, chevronBack, chevronForward, alertCircleOutline, lockClosedOutline, ellipsisVertical, peopleOutline, airplaneOutline,
-      constructOutline,
+      constructOutline, cloudUploadOutline,
+    });
+    // Interventi della coda accettati dal server: si rilegge la giornata (ora sono interventi del server).
+    let primo = true;
+    effect(() => {
+      this.coda.inviati();
+      if (primo) { primo = false; return; }
+      untracked(() => void this.carica());
     });
   }
 
@@ -200,6 +252,9 @@ export class OggiPage implements ViewWillEnter {
     const data = this.data();
     void this.caricaProposte(data);
     void this.caricaAssenze(data);
+    // Nomi per le card della coda: senza rete arrivano dalle copie locali.
+    if (!this.cataloghi.cataloghi()) void this.cataloghi.carica().catch(() => undefined);
+    if (!this.clienti.clienti()) void this.clienti.carica().catch(() => undefined);
     try {
       void this.verificaMese(data);
       const elenco = await this.api.elenco(data);
@@ -248,6 +303,37 @@ export class OggiPage implements ViewWillEnter {
   }
 
   nuovo() { return this.router.navigate(['/oggi', 'nuovo'], { queryParams: { data: this.data() } }); }
+  apriCoda(e: ElementoCodaAzienda) { return this.router.navigate(['/oggi', 'nuovo'], { queryParams: { coda: e.chiave } }); }
+
+  // --- Coda del dispositivo ---
+
+  /** Rinvia un intervento "Da correggere" così com'è (es. dopo la riapertura del mese). */
+  async rinvia(e: ElementoCodaAzienda) {
+    this.inCorso.set(true);
+    try {
+      await this.coda.rinvia(e.chiave);
+    } catch (err) {
+      await this.avvisa(err instanceof Error ? err.message : messaggioErroreApi(err), 'danger');
+    } finally {
+      this.inCorso.set(false);
+    }
+  }
+
+  async scarta(e: ElementoCodaAzienda) {
+    const a = await this.alert.create({
+      header: 'Scartare l\'intervento non inviato?',
+      message: e.errore ?? undefined,
+      buttons: [{ text: 'Annulla', role: 'cancel' }, { text: 'Scarta', role: 'destructive', htmlAttributes: { 'data-testid': 'conferma-scarta' } }],
+    });
+    await a.present();
+    if ((await a.onDidDismiss()).role !== 'destructive') return;
+    try {
+      await this.coda.scarta(e.chiave);
+      await this.avvisa('Intervento scartato', 'medium');
+    } catch (err) {
+      await this.avvisa(err instanceof Error ? err.message : messaggioErroreApi(err), 'danger');
+    }
+  }
   apri(i: Intervento) { return this.router.navigate(['/oggi', i.id]); }
 
   // --- Assenze ---

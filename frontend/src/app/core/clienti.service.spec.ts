@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { environment } from '../../environments/environment';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import { ClientiService } from './clienti.service';
+import { DbLocaleService } from './db-locale.service';
 import { ClienteOperatore } from './modelli';
 
 const url = `${environment.apiBase}/api/v1/aziende/5/clienti`;
@@ -27,10 +28,12 @@ describe('ClientiService', () => {
 
   afterEach(() => http.verify());
 
-  async function attendi() {
-    await Promise.resolve();
-    return http.expectOne((r) => r.method === 'GET' && r.url === url);
+  /** Attende che la richiesta parta (il servizio legge prima la copia in IndexedDB). */
+  function attendi() {
+    return vi.waitFor(() => http.expectOne((r) => r.method === 'GET' && r.url === url));
   }
+
+  const locale = async () => (await TestBed.inject(DbLocaleService).db(5)).get('clienti', 'ultimo');
 
   it('rivalida con l\'ETag e usa la copia locale con 304 o senza rete', async () => {
     const primo = s.carica();
@@ -46,7 +49,7 @@ describe('ClientiService', () => {
     const offline = s.carica();
     (await attendi()).error(new ProgressEvent('error'), { status: 0 });
     expect(await offline).toEqual(dati);
-    expect(JSON.parse(localStorage.getItem('clienti:5')!).dati).toEqual(dati);
+    expect((await locale())!.dati).toEqual(dati);
   });
 
   it('un cliente suggerito è subito nell\'elenco locale e il prossimo caricamento rilegge tutto', async () => {
@@ -72,6 +75,7 @@ describe('ClientiService', () => {
 
     s.svuota();
     expect(s.clienti()).toBeNull();
-    expect(localStorage.getItem('clienti:5')).toBeNull();
+    await TestBed.inject(DbLocaleService).eliminaTutto([5]);
+    expect(await locale()).toBeUndefined();
   });
 });

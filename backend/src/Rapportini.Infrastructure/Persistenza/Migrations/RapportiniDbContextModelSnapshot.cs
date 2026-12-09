@@ -588,6 +588,9 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                     b.Property<int>("AziendaId")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("ChiaveClient")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("ClienteId")
                         .HasColumnType("integer");
 
@@ -670,6 +673,10 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                     b.HasIndex("AziendaId", "Data", "ClienteId");
 
                     b.HasIndex("AziendaId", "DipendenteId", "Data");
+
+                    b.HasIndex(new[] { "ChiaveClient" }, "UX_Interventi_ChiaveClient")
+                        .IsUnique()
+                        .HasFilter("\"ChiaveClient\" IS NOT NULL");
 
                     b.ToTable("Interventi", null, t =>
                         {

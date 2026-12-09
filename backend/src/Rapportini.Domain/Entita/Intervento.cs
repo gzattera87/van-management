@@ -20,6 +20,11 @@ public class Intervento : IDiAzienda, IConAudit
     public Mezzo? Mezzo { get; set; }
     public decimal? KmManuali { get; set; }
     public string? Note { get; set; }
+    /// <summary>
+    /// Chiave generata dal dispositivo per un intervento creato offline: un invio ripetuto con la stessa chiave
+    /// restituisce l'intervento già salvato invece di crearne un altro. Identificativo esterno, UNIQUE, mai FK.
+    /// </summary>
+    public Guid? ChiaveClient { get; set; }
 
     // Valori calcolati dal server.
     public int MinutiTotali { get; set; }

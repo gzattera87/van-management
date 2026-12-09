@@ -4,7 +4,7 @@ import { RisorsaConEtag } from './risorsa-con-etag';
 
 /**
  * Cataloghi per l'inserimento (attività, attrezzature, mezzi, passo delle durate), senza prezzi.
- * Cache in memoria e in localStorage per azienda, rivalidata con l'ETag; senza rete si usa l'ultima copia.
+ * Cache in memoria e in IndexedDB per azienda, rivalidata con l'ETag; senza rete si usa l'ultima copia.
  */
 @Injectable({ providedIn: 'root' })
 export class CataloghiService extends RisorsaConEtag<Cataloghi> {

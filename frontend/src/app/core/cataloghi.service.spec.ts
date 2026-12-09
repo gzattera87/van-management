@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { environment } from '../../environments/environment';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import { CataloghiService } from './cataloghi.service';
+import { DbLocaleService } from './db-locale.service';
 import { Cataloghi } from './modelli';
 
 const url = `${environment.apiBase}/api/v1/aziende/5/cataloghi`;
@@ -28,10 +29,9 @@ describe('CataloghiService', () => {
 
   afterEach(() => http.verify());
 
-  /** Attende che la richiesta parta (il servizio legge la cache prima di chiamare). */
-  async function attendi() {
-    await Promise.resolve();
-    return http.expectOne(url);
+  /** Attende che la richiesta parta (il servizio legge la copia in IndexedDB prima di chiamare). */
+  function attendi() {
+    return vi.waitFor(() => http.expectOne(url));
   }
 
   it('memorizza la risposta e la rivalida con l\'ETag (304 → copia locale)', async () => {
@@ -49,7 +49,7 @@ describe('CataloghiService', () => {
     expect(await secondo).toEqual(dati);
   });
 
-  it('sopravvive al ricaricamento dell\'app grazie a localStorage e funziona senza rete', async () => {
+  it('sopravvive al ricaricamento dell\'app grazie a IndexedDB e funziona senza rete', async () => {
     const p = s.carica();
     (await attendi()).flush(dati, { headers: { ETag: '"v1"' } });
     await p;
@@ -61,8 +61,9 @@ describe('CataloghiService', () => {
     await TestBed.inject(AziendaCorrenteService).imposta(5);
     const nuovo = TestBed.inject(CataloghiService);
     const offline = nuovo.carica();
-    expect(nuovo.cataloghi()).toEqual(dati); // disponibile subito, prima della risposta
-    (await attendi()).error(new ProgressEvent('error'), { status: 0 });
+    const r = await attendi();
+    expect(nuovo.cataloghi()).toEqual(dati); // disponibile prima della risposta
+    r.error(new ProgressEvent('error'), { status: 0 });
     expect(await offline).toEqual(dati);
   });
 
@@ -78,6 +79,7 @@ describe('CataloghiService', () => {
 
     s.svuota();
     expect(s.cataloghi()).toBeNull();
-    expect(localStorage.getItem('cataloghi:5')).toBeNull();
+    await TestBed.inject(DbLocaleService).eliminaTutto([5]);
+    expect(await (await TestBed.inject(DbLocaleService).db(5)).get('cataloghi', 'ultimo')).toBeUndefined();
   });
 });

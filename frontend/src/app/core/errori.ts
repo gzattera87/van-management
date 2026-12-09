@@ -10,3 +10,8 @@ export function messaggioErroreApi(e: unknown): string {
   if (e.status === 409 && p?.title) return p.title;
   return p?.title ?? 'Operazione non riuscita, riprova';
 }
+
+/** La richiesta non ha raggiunto il server (rete assente, timeout, sessione non rinnovabile offline). */
+export function erroreDiRete(e: unknown): boolean {
+  return e instanceof HttpErrorResponse && e.status === 0;
+}

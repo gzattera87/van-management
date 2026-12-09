@@ -56,3 +56,9 @@ export function meseDiLavoro(oggi = new Date()): { anno: number; mese: number } 
 const formatoData = new Intl.DateTimeFormat('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
 /** yyyy-MM-dd → "05/12/2026". */
 export const dataIt = (s: string) => formatoData.format(daIso(s));
+
+/** Data e ora locali come "09/12 alle 07:42" (età dei dati offline). */
+export function giornoEOra(d: Date): string {
+  const due = (n: number) => String(n).padStart(2, '0');
+  return `${due(d.getDate())}/${due(d.getMonth() + 1)} alle ${due(d.getHours())}:${due(d.getMinutes())}`;
+}
