@@ -67,6 +67,7 @@ jobs:
           gcloud run deploy "$SERVICE" \
             --image "$IMAGE" --region "$REGION" --platform managed \
             --allow-unauthenticated \
+            --service-account "rapportini-api@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
             --min-instances 0 --max-instances 2 \
             --cpu-boost \
             --set-env-vars "Firebase__ProjectId=${{ vars.FIREBASE_PROJECT_ID }},Cors__Origins__0=${{ vars.CORS_ORIGINS }}" \
