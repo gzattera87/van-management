@@ -5,6 +5,8 @@ public enum TipoAnagrafica
     TipoAttivita,
     Attrezzatura,
     Mezzo,
+    Cliente,
+    IndirizzoCliente,
 }
 
 /// <summary>

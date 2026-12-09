@@ -20,6 +20,8 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                 .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "unaccent");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("Rapportini.Domain.Entita.Attrezzatura", b =>
@@ -128,6 +130,33 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<string>("SedeCap")
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)");
+
+                    b.Property<string>("SedeComune")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<decimal?>("SedeLatitudine")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)");
+
+                    b.Property<decimal?>("SedeLongitudine")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)");
+
+                    b.Property<DateTimeOffset?>("SedeModificataIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("SedeProvincia")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<string>("SedeVia")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
                     b.HasKey("Id");
 
                     b.ToTable("Aziende", t =>
@@ -138,6 +167,91 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
 
                             t.HasCheckConstraint("CK_Aziende_CostoKmPredefinito", "\"CostoKmPredefinito\" >= 0");
                         });
+                });
+
+            modelBuilder.Entity("Rapportini.Domain.Entita.Cliente", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("AddebitaTrasferta")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("Attivo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<int>("AziendaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CodiceFiscale")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("CodiceSdi")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<int?>("CreatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<bool>("DaVerificare")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<int?>("ModificatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("PartitaIva")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)");
+
+                    b.Property<string>("Pec")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Telefono")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<short>("Tipo")
+                        .HasColumnType("smallint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatoDaId");
+
+                    b.HasIndex("ModificatoDaId");
+
+                    b.HasIndex("AziendaId", "Attivo", "Nome");
+
+                    b.ToTable("Clienti");
                 });
 
             modelBuilder.Entity("Rapportini.Domain.Entita.Dipendente", b =>
@@ -219,6 +333,100 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                             t.HasCheckConstraint("CK_Dipendenti_CostoInternoOrario", "\"CostoInternoOrario\" >= 0");
 
                             t.HasCheckConstraint("CK_Dipendenti_CostoOrario", "\"CostoOrario\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Rapportini.Domain.Entita.IndirizzoCliente", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Attivo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<int>("AziendaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Cap")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)");
+
+                    b.Property<int>("ClienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Comune")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset?>("DistanzaCalcolataIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<decimal?>("DistanzaKm")
+                        .HasPrecision(8, 1)
+                        .HasColumnType("numeric(8,1)");
+
+                    b.Property<string>("Etichetta")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<decimal?>("Latitudine")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)");
+
+                    b.Property<decimal?>("Longitudine")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("NoteAccesso")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("Predefinito")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Provincia")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<short>("StatoDistanza")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("Via")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("AziendaId", "ClienteId", "Id");
+
+                    b.HasIndex(new[] { "ClienteId" }, "IX_IndirizziClienti_ClienteId");
+
+                    b.HasIndex(new[] { "ClienteId" }, "UX_IndirizziClienti_Predefinito")
+                        .IsUnique()
+                        .HasFilter("\"Predefinito\" AND \"Attivo\"");
+
+                    b.ToTable("IndirizziClienti", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_IndirizziClienti_DistanzaKm", "\"DistanzaKm\" >= 0");
+
+                            t.HasCheckConstraint("CK_IndirizziClienti_Manuale", "\"StatoDistanza\" <> 3 OR \"DistanzaKm\" IS NOT NULL");
                         });
                 });
 
@@ -361,6 +569,25 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Rapportini.Domain.Entita.Cliente", b =>
+                {
+                    b.HasOne("Rapportini.Domain.Entita.Azienda", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("CreatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Rapportini.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("ModificatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Rapportini.Domain.Entita.Dipendente", b =>
                 {
                     b.HasOne("Rapportini.Domain.Entita.Azienda", "Azienda")
@@ -384,6 +611,18 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                     b.Navigation("Utente");
                 });
 
+            modelBuilder.Entity("Rapportini.Domain.Entita.IndirizzoCliente", b =>
+                {
+                    b.HasOne("Rapportini.Domain.Entita.Cliente", "Cliente")
+                        .WithMany("Indirizzi")
+                        .HasForeignKey("AziendaId", "ClienteId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Cliente");
+                });
+
             modelBuilder.Entity("Rapportini.Domain.Entita.Mezzo", b =>
                 {
                     b.HasOne("Rapportini.Domain.Entita.Azienda", null)
@@ -400,6 +639,11 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         .HasForeignKey("AziendaId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Rapportini.Domain.Entita.Cliente", b =>
+                {
+                    b.Navigation("Indirizzi");
                 });
 #pragma warning restore 612, 618
         }

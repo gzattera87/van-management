@@ -3,8 +3,8 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import {
-  Attrezzatura, AttrezzaturaInput, Dipendente, DipendenteInput, Impostazioni, Mezzo, MezzoInput,
-  TipoAttivita, TipoAttivitaInput,
+  Attrezzatura, AttrezzaturaInput, Cliente, ClienteInput, Dipendente, DipendenteInput, EsitoRicalcolo, Impostazioni,
+  IndirizzoCliente, IndirizzoInput, Mezzo, MezzoInput, Sede, SedeInput, TipoAttivita, TipoAttivitaInput,
 } from './modelli';
 
 export type Elenco = 'tipi-attivita' | 'attrezzature' | 'mezzi';
@@ -47,6 +47,54 @@ export class AnagraficheService {
 
   impostazioni() { return firstValueFrom(this.http.get<Impostazioni>(this.url('impostazioni'))); }
   salvaImpostazioni(x: Impostazioni) { return firstValueFrom(this.http.put<Impostazioni>(this.url('impostazioni'), x)); }
+
+  // --- Clienti, indirizzi e distanze ---
+
+  clienti(filtro: { q?: string; attivi?: boolean; daVerificare?: boolean } = {}) {
+    const params: Record<string, string> = {};
+    if (filtro.q?.trim()) params['q'] = filtro.q.trim();
+    if (filtro.attivi !== undefined) params['attivi'] = String(filtro.attivi);
+    if (filtro.daVerificare !== undefined) params['daVerificare'] = String(filtro.daVerificare);
+    return firstValueFrom(this.http.get<Cliente[]>(this.url('clienti'), { params }));
+  }
+  cliente(id: number) { return firstValueFrom(this.http.get<Cliente>(this.url(`clienti/${id}`))); }
+  salvaCliente(c: ClienteInput, id?: number) {
+    return firstValueFrom(id
+      ? this.http.put<Cliente>(this.url(`clienti/${id}`), c)
+      : this.http.post<Cliente>(this.url('clienti'), c));
+  }
+  /** `true` se il cliente era in uso ed è stato solo disattivato. */
+  async eliminaCliente(id: number): Promise<boolean> {
+    const r = await firstValueFrom(this.http.delete<{ disattivato?: boolean } | null>(this.url(`clienti/${id}`)));
+    return r?.disattivato === true;
+  }
+  confermaCliente(id: number) { return firstValueFrom(this.http.post<Cliente>(this.url(`clienti/${id}/conferma`), null)); }
+  unisciCliente(id: number, destinazioneId: number) {
+    return firstValueFrom(this.http.post<Cliente>(this.url(`clienti/${id}/unisci-a/${destinazioneId}`), null));
+  }
+
+  salvaIndirizzo(x: IndirizzoInput, ids: { clienteId: number } | { id: number }) {
+    return firstValueFrom('id' in ids
+      ? this.http.put<IndirizzoCliente>(this.url(`indirizzi/${ids.id}`), x)
+      : this.http.post<IndirizzoCliente>(this.url(`clienti/${ids.clienteId}/indirizzi`), x));
+  }
+  /** `true` se l'indirizzo era in uso ed è stato solo disattivato. */
+  async eliminaIndirizzo(id: number): Promise<boolean> {
+    const r = await firstValueFrom(this.http.delete<{ disattivato?: boolean } | null>(this.url(`indirizzi/${id}`)));
+    return r?.disattivato === true;
+  }
+  /** Km → distanza Manuale; null → torna al calcolo automatico. */
+  distanzaManuale(id: number, distanzaKm: number | null) {
+    return firstValueFrom(this.http.put<IndirizzoCliente>(this.url(`indirizzi/${id}/distanza`), { distanzaKm }));
+  }
+  ricalcolaIndirizzo(id: number) { return firstValueFrom(this.http.post<IndirizzoCliente>(this.url(`indirizzi/${id}/ricalcola`), null)); }
+
+  sede() { return firstValueFrom(this.http.get<Sede>(this.url('impostazioni/sede'))); }
+  salvaSede(x: SedeInput) { return firstValueFrom(this.http.put<Sede>(this.url('impostazioni/sede'), x)); }
+  /** Un blocco del ricalcolo guidato: da ripetere finché `rimanenti` è 0. */
+  ricalcolaDistanze(blocco = 20) {
+    return firstValueFrom(this.http.post<EsitoRicalcolo>(this.url('distanze/ricalcola'), null, { params: { blocco } }));
+  }
 
   private salva<T>(elenco: Elenco, x: object, id?: number) {
     return firstValueFrom(id

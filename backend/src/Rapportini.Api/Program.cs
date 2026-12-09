@@ -22,6 +22,7 @@ builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<CacheAccessi>();
 builder.Services.AddScoped<IDatiInizialiAzienda, DatiInizialiAzienda>();
 builder.Services.AddScoped<IVerificaUtilizzo, NessunUtilizzo>();
+builder.Services.AddServizioGeografico(cfg);
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 builder.Services.AddValidatorsFromAssemblyContaining<NuovaAziendaValidator>();
@@ -78,6 +79,10 @@ admin.MapGroup("/tipi-attivita").MapTipiAttivita();
 admin.MapGroup("/attrezzature").MapAttrezzature();
 admin.MapGroup("/mezzi").MapMezzi();
 admin.MapGroup("/impostazioni").MapImpostazioni();
+azienda.MapGroup("/clienti").MapClientiOperatore();
+admin.MapGroup("/clienti").MapClienti();
+admin.MapGroup("/indirizzi").MapIndirizzi();
+admin.MapGroup("/distanze").MapDistanze();
 
 app.Run();
 

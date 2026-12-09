@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { addIcons } from 'ionicons';
 import { add } from 'ionicons/icons';
@@ -10,11 +10,12 @@ import {
 import { AnagraficheService } from '../../core/anagrafiche.service';
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { messaggioErroreApi } from '../../core/errori';
-import { Attrezzatura, Dipendente, Mezzo, TipoAttivita } from '../../core/modelli';
+import { Attrezzatura, Cliente, Dipendente, Mezzo, TipoAttivita } from '../../core/modelli';
 import { SessioneService } from '../../core/sessione.service';
 import { EsitoModale, ModaleAttivita, ModaleAttrezzatura, ModaleDipendente, ModaleMezzo } from './modali';
+import { ModaleCliente } from './modali-clienti';
 
-type Segmento = 'dipendenti' | 'attivita' | 'attrezzature' | 'mezzi';
+type Segmento = 'clienti' | 'dipendenti' | 'attivita' | 'attrezzature' | 'mezzi';
 
 const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 3 });
 
@@ -30,6 +31,7 @@ const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR'
     <ion-header>
       <ion-toolbar>
         <ion-segment [value]="segmento()" (ionChange)="segmento.set($any($event.detail.value))" scrollable>
+          <ion-segment-button value="clienti" data-testid="segmento-clienti"><ion-label>Clienti</ion-label></ion-segment-button>
           <ion-segment-button value="dipendenti" data-testid="segmento-dipendenti"><ion-label>Dipendenti</ion-label></ion-segment-button>
           <ion-segment-button value="attivita" data-testid="segmento-attivita"><ion-label>Attività</ion-label></ion-segment-button>
           <ion-segment-button value="attrezzature" data-testid="segmento-attrezzature"><ion-label>Attrezzature</ion-label></ion-segment-button>
@@ -48,8 +50,27 @@ const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR'
             Mostra disattivati
           </ion-toggle>
         </ion-item>
+        @if (segmento() === 'clienti') {
+          <ion-item lines="full">
+            <ion-toggle [checked]="soloDaVerificare()" (ionChange)="soloDaVerificare.set($event.detail.checked)" data-testid="solo-da-verificare">
+              Solo da verificare
+            </ion-toggle>
+          </ion-item>
+        }
 
         @switch (segmento()) {
+          @case ('clienti') {
+            @for (c of clienti(); track c.id) {
+              <ion-item button (click)="apriCliente(c)" [class.riga-disattiva]="!c.attivo" data-testid="riga">
+                <ion-label>
+                  <h3>{{ c.nome }}</h3>
+                  <p>{{ c.tipo }}{{ luogo(c) }}{{ c.indirizzi.length > 1 ? ' · ' + c.indirizzi.length + ' indirizzi' : '' }}</p>
+                </ion-label>
+                @if (c.daVerificare) { <ion-badge slot="end" color="warning" data-testid="badge-da-verificare">Da verificare</ion-badge> }
+                @if (!c.attivo) { <ion-badge slot="end" color="medium">disattivato</ion-badge> }
+              </ion-item>
+            } @empty { <ion-item lines="none"><ion-label color="medium">Nessun cliente</ion-label></ion-item> }
+          }
           @case ('dipendenti') {
             @for (d of filtra(dipendenti(), nomeDipendente); track d.id) {
               <ion-item button (click)="apriDipendente(d)" [class.riga-disattiva]="!d.attivo" data-testid="riga">
@@ -121,9 +142,13 @@ export class AnagrafichePage implements ViewWillEnter {
   readonly modaleAttrezzatura = ModaleAttrezzatura;
   readonly modaleMezzo = ModaleMezzo;
 
-  readonly segmento = signal<Segmento>('dipendenti');
+  readonly segmento = signal<Segmento>('clienti');
   readonly cerca = signal('');
   readonly mostraDisattivati = signal(false);
+  readonly soloDaVerificare = signal(false);
+  /** Filtrati dal server: la ricerca ignora maiuscole e accenti e guarda anche comuni ed etichette degli indirizzi. */
+  readonly clienti = signal<Cliente[]>([]);
+  private attesaRicerca?: ReturnType<typeof setTimeout>;
   readonly dipendenti = signal<Dipendente[]>([]);
   readonly attivita = signal<TipoAttivita[]>([]);
   readonly attrezzature = signal<Attrezzatura[]>([]);
@@ -137,6 +162,14 @@ export class AnagrafichePage implements ViewWillEnter {
 
   constructor() {
     addIcons({ add });
+    // Ricerca e filtri dei clienti: si rilegge dal server, con una breve attesa mentre si scrive.
+    let primo = true;
+    effect(() => {
+      this.cerca(); this.mostraDisattivati(); this.soloDaVerificare();
+      if (primo) { primo = false; return; } // il primo caricamento lo fa ionViewWillEnter
+      clearTimeout(this.attesaRicerca);
+      this.attesaRicerca = setTimeout(() => void this.caricaClienti(), 250);
+    });
   }
 
   /** Si ricarica a ogni ingresso: la scheda resta in cache tra un cambio di azienda e l'altro. */
@@ -145,12 +178,40 @@ export class AnagrafichePage implements ViewWillEnter {
   async carica() {
     try {
       const [d, a, t, m] = await Promise.all([
-        this.api.dipendenti(), this.api.tipiAttivita(), this.api.attrezzature(), this.api.mezzi(),
+        this.api.dipendenti(), this.api.tipiAttivita(), this.api.attrezzature(), this.api.mezzi(), this.caricaClienti(),
       ]);
       this.dipendenti.set(d); this.attivita.set(a); this.attrezzature.set(t); this.mezzi.set(m);
     } catch (e) {
       await this.avvisa(messaggioErroreApi(e));
     }
+  }
+
+  async caricaClienti() {
+    const filtro = {
+      q: this.cerca(),
+      attivi: this.mostraDisattivati() ? undefined : true,
+      daVerificare: this.soloDaVerificare() ? true : undefined,
+    };
+    try {
+      this.clienti.set(await this.api.clienti(filtro));
+    } catch (e) {
+      await this.avvisa(messaggioErroreApi(e));
+    }
+  }
+
+  /** " · Monza" (comune dell'indirizzo predefinito). */
+  luogo(c: Cliente) {
+    const i = c.indirizzi.find((x) => x.predefinito && x.attivo) ?? c.indirizzi[0];
+    return i ? ` · ${i.comune}` : '';
+  }
+
+  async apriCliente(c?: Cliente) {
+    const m = await this.modal.create({ component: ModaleCliente, componentProps: { dato: c } });
+    await m.present();
+    const { data, role } = await m.onWillDismiss();
+    if (role !== 'salvato' && role !== 'eliminato') return;
+    if (role === 'eliminato' && data === true) await this.avvisa('Cliente con interventi: è stato disattivato invece che eliminato');
+    await this.caricaClienti();
   }
 
   filtra<T extends { attivo: boolean }>(elenco: T[], testo: (x: T) => string): T[] {
@@ -162,6 +223,7 @@ export class AnagrafichePage implements ViewWillEnter {
 
   nuovo() {
     switch (this.segmento()) {
+      case 'clienti': return this.apriCliente();
       case 'dipendenti': return this.apriDipendente();
       case 'attivita': return this.apri(ModaleAttivita);
       case 'attrezzature': return this.apri(ModaleAttrezzatura);

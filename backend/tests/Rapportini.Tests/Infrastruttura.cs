@@ -61,6 +61,7 @@ public sealed class AppFactory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Rapportini", _connectionString);
         builder.UseSetting("Firebase:ProjectId", ProjectId);
         builder.UseSetting("Cache:TtlSecondi", "0");
+        builder.UseSetting("Geo:Provider", "Fake");
         if (_bootstrapEmail is not null) builder.UseSetting("Bootstrap:AdminEmail", _bootstrapEmail);
         builder.ConfigureServices(s => s.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
         {

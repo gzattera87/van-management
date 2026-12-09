@@ -13,6 +13,7 @@ import {
 import { AuthService } from '../../core/auth.service';
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { CataloghiService } from '../../core/cataloghi.service';
+import { ClientiService } from '../../core/clienti.service';
 import { SessioneService } from '../../core/sessione.service';
 
 interface Scheda { tab: string; etichetta: string; icona: string }
@@ -71,6 +72,7 @@ export class ShellPage {
   readonly sessione = inject(SessioneService);
   private readonly auth = inject(AuthService);
   private readonly cataloghi = inject(CataloghiService);
+  private readonly clienti = inject(ClientiService);
   private readonly router = inject(Router);
 
   readonly schede = computed<Scheda[]>(() => {
@@ -104,6 +106,7 @@ export class ShellPage {
     await this.auth.esci();
     this.sessione.svuota();
     this.cataloghi.svuota();
+    this.clienti.svuota();
     await this.azienda.imposta(null);
     await this.router.navigateByUrl('/login', { replaceUrl: true });
   }

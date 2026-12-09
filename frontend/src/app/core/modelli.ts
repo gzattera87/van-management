@@ -81,6 +81,93 @@ export interface Impostazioni {
   contaAndataRitorno: boolean;
 }
 
+// --- Clienti e distanze (area amministrativa) ---
+
+export type TipoCliente = 'Privato' | 'Azienda' | 'Condominio' | 'Ente';
+export type StatoDistanza = 'DaCalcolare' | 'Calcolata' | 'Manuale' | 'NonTrovato';
+
+export interface IndirizzoCliente {
+  id: number;
+  etichetta: string | null;
+  via: string;
+  cap: string;
+  comune: string;
+  provincia: string;
+  indirizzoCompleto: string;
+  latitudine: number | null;
+  longitudine: number | null;
+  /** Km dalla sede, sola andata. */
+  distanzaKm: number | null;
+  statoDistanza: StatoDistanza;
+  distanzaCalcolataIl: string | null;
+  noteAccesso: string | null;
+  predefinito: boolean;
+  attivo: boolean;
+}
+
+export interface IndirizzoInput {
+  etichetta: string | null;
+  via: string;
+  cap: string;
+  comune: string;
+  provincia: string;
+  noteAccesso: string | null;
+  predefinito?: boolean;
+  attivo?: boolean;
+}
+
+export interface Cliente {
+  id: number;
+  tipo: TipoCliente;
+  nome: string;
+  partitaIva: string | null;
+  codiceFiscale: string | null;
+  codiceSdi: string | null;
+  pec: string | null;
+  email: string | null;
+  telefono: string | null;
+  note: string | null;
+  addebitaTrasferta: boolean;
+  daVerificare: boolean;
+  attivo: boolean;
+  indirizzi: IndirizzoCliente[];
+}
+
+/** Anagrafica del cliente; `indirizzi` solo alla creazione. */
+export type ClienteInput = Omit<Cliente, 'id' | 'daVerificare' | 'indirizzi'> & { indirizzi?: IndirizzoInput[] };
+
+export interface Sede {
+  via: string | null;
+  cap: string | null;
+  comune: string | null;
+  provincia: string | null;
+  /** null = "Posizione non trovata". */
+  latitudine: number | null;
+  longitudine: number | null;
+  /** Indirizzi la cui distanza va rifatta (sede cambiata o mai calcolata). */
+  daRicalcolare: number;
+}
+export type SedeInput = Pick<IndirizzoInput, 'via' | 'cap' | 'comune' | 'provincia'>;
+
+export interface EsitoRicalcolo { elaborati: number; rimanenti: number }
+
+// --- Clienti per gli operatori (niente dati fiscali né distanze) ---
+
+export interface IndirizzoOperatore {
+  id: number;
+  etichetta: string | null;
+  indirizzoCompleto: string;
+  latitudine: number | null;
+  longitudine: number | null;
+  noteAccesso: string | null;
+  predefinito: boolean;
+}
+
+export interface ClienteOperatore { id: number; nome: string; indirizzi: IndirizzoOperatore[] }
+
+/** Link gratuito a Google Maps (nessuna API a consumo). */
+export const urlMaps = (lat: number, lng: number) => `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+
 // --- Cataloghi per l'inserimento (senza prezzi) ---
 
 export interface Cataloghi {

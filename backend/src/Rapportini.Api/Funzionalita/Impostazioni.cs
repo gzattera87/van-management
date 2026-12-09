@@ -4,7 +4,9 @@ using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Rapportini.Domain.Entita;
+using Rapportini.Domain.Geo;
 using Rapportini.Infrastructure.Contesto;
+using Rapportini.Infrastructure.Geo;
 using Rapportini.Infrastructure.Persistenza;
 
 namespace Rapportini.Api.Funzionalita;
@@ -23,6 +25,22 @@ public sealed class ImpostazioniValidator : AbstractValidator<ImpostazioniDto>
         RuleFor(x => (decimal?)x.AliquotaIva).Importo(4, 2).OverridePropertyName(nameof(ImpostazioniDto.AliquotaIva));
         RuleFor(x => x.ArrotondamentoMinuti).Must(m => Azienda.ArrotondamentiAmmessi.Contains(m))
             .WithMessage($"Valori ammessi: {string.Join(", ", Azienda.ArrotondamentiAmmessi)} minuti");
+    }
+}
+
+public record SedeRequest(string Via, string Cap, string Comune, string Provincia);
+/// <summary>Sede con le coordinate (null = "Posizione non trovata") e gli indirizzi ancora da ricalcolare.</summary>
+public record SedeDto(string? Via, string? Cap, string? Comune, string? Provincia, decimal? Latitudine,
+    decimal? Longitudine, int DaRicalcolare);
+
+public sealed class SedeValidator : AbstractValidator<SedeRequest>
+{
+    public SedeValidator()
+    {
+        RuleFor(x => x.Via).NotEmpty().MaximumLength(150);
+        RuleFor(x => x.Cap).NotEmpty().Matches(@"^\s*\d{5}\s*$").WithMessage("Il CAP ha 5 cifre");
+        RuleFor(x => x.Comune).NotEmpty().MaximumLength(80);
+        RuleFor(x => x.Provincia).NotEmpty().Matches(@"^\s*[A-Za-z]{2}\s*$").WithMessage("La provincia è la sigla di 2 lettere");
     }
 }
 
@@ -45,6 +63,48 @@ public static class ImpostazioniEndpoints
             await db.SaveChangesAsync(ct);
             return Dto(a);
         }).Valida<ImpostazioniDto>();
+
+        g.MapGet("/sede", async (RapportiniDbContext db, ContestoRichiesta ctx, CancellationToken ct) =>
+        {
+            var a = await db.Aziende.AsNoTracking().FirstAsync(x => x.Id == ctx.AziendaId, ct);
+            return await SedeAsync(a, db, ct);
+        });
+
+        g.MapPut("/sede", async (SedeRequest req, RapportiniDbContext db, ContestoRichiesta ctx,
+            CalcoloDistanzaService calcolo, TimeProvider clock, CancellationToken ct) =>
+        {
+            var a = await db.Aziende.FirstAsync(x => x.Id == ctx.AziendaId, ct);
+            var cambiata = a.SedeVia is null || a.SedeCap is null || a.SedeComune is null || a.SedeProvincia is null
+                           || !string.Equals(a.SedeVia, req.Via.Trim(), StringComparison.OrdinalIgnoreCase)
+                           || a.SedeCap != req.Cap.Trim()
+                           || !string.Equals(a.SedeComune, req.Comune.Trim(), StringComparison.OrdinalIgnoreCase)
+                           || !string.Equals(a.SedeProvincia, req.Provincia.Trim(), StringComparison.OrdinalIgnoreCase);
+            a.SedeVia = req.Via.Trim();
+            a.SedeCap = req.Cap.Trim();
+            a.SedeComune = req.Comune.Trim();
+            a.SedeProvincia = req.Provincia.Trim().ToUpperInvariant();
+
+            if (cambiata || a.SedeLatitudine is null)
+            {
+                Coordinate? c = null;
+                try { c = await calcolo.GeocodificaSedeAsync(a, ct); }
+                catch (ServizioGeograficoNonDisponibileException) { /* salvata senza coordinate: "Posizione non trovata" */ }
+                var coordinateCambiate = c?.Latitudine != a.SedeLatitudine || c?.Longitudine != a.SedeLongitudine;
+                a.SedeLatitudine = c?.Latitudine;
+                a.SedeLongitudine = c?.Longitudine;
+                // Le distanze calcolate prima di questo istante vanno rifatte (ricalcolo a blocchi guidato dall'app).
+                if (cambiata || coordinateCambiate) a.SedeModificataIl = CalcoloDistanzaService.AlMicrosecondo(clock.GetUtcNow());
+            }
+            await db.SaveChangesAsync(ct);
+            return await SedeAsync(a, db, ct);
+        }).Valida<SedeRequest>();
+    }
+
+    private static async Task<IResult> SedeAsync(Azienda a, RapportiniDbContext db, CancellationToken ct)
+    {
+        var daRicalcolare = CalcoloDistanzaService.Sede(a) is null ? 0 : await DistanzeEndpoints.DaRicalcolare(db, a).CountAsync(ct);
+        return Results.Ok(new SedeDto(a.SedeVia, a.SedeCap, a.SedeComune, a.SedeProvincia,
+            a.SedeLatitudine, a.SedeLongitudine, daRicalcolare));
     }
 
     private static ImpostazioniDto Dto(Azienda a) => new(a.RagioneSociale, a.PartitaIva, a.CostoKmPredefinito,
@@ -65,16 +125,23 @@ public static class CataloghiEndpoints
         RapportiniDbContext db, ContestoRichiesta ctx, IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json,
         CancellationToken ct) =>
     {
-        var dto = new CataloghiDto(
+        return RispostaConEtag.Json(http, json.Value, new CataloghiDto(
             await db.TipiAttivita.AsNoTracking().Where(x => x.Attivo).OrderBy(x => x.Ordine).ThenBy(x => x.Nome)
                 .Select(x => new CatalogoAttivita(x.Id, x.Nome)).ToListAsync(ct),
             await db.Attrezzature.AsNoTracking().Where(x => x.Attivo).OrderBy(x => x.Ordine).ThenBy(x => x.Nome)
                 .Select(x => new CatalogoAttrezzatura(x.Id, x.Nome, x.TipoCosto, x.UnitaMisura)).ToListAsync(ct),
             await db.Mezzi.AsNoTracking().Where(x => x.Attivo).OrderBy(x => x.Nome)
                 .Select(x => new CatalogoMezzo(x.Id, x.Nome, x.Targa)).ToListAsync(ct),
-            await db.Aziende.Where(a => a.Id == ctx.AziendaId).Select(a => (int)a.ArrotondamentoMinuti).FirstAsync(ct));
+            await db.Aziende.Where(a => a.Id == ctx.AziendaId).Select(a => (int)a.ArrotondamentoMinuti).FirstAsync(ct)));
+    });
+}
 
-        var corpo = JsonSerializer.SerializeToUtf8Bytes(dto, json.Value.SerializerOptions);
+/// <summary>JSON con ETag (hash del corpo) e 304 se il client ha già la stessa versione.</summary>
+public static class RispostaConEtag
+{
+    public static IResult Json<T>(HttpContext http, Microsoft.AspNetCore.Http.Json.JsonOptions json, T dto)
+    {
+        var corpo = JsonSerializer.SerializeToUtf8Bytes(dto, json.SerializerOptions);
         var etag = $"\"{Convert.ToHexString(SHA256.HashData(corpo))[..32]}\"";
         http.Response.Headers.ETag = etag;
         // Dati per utente autenticato: la cache (anche del service worker) deve sempre rivalidare.
@@ -84,5 +151,5 @@ public static class CataloghiEndpoints
         if (ifNoneMatch.Split(',').Select(t => t.Trim().Replace("W/", "")).Any(t => t == etag || t == "*"))
             return Results.StatusCode(StatusCodes.Status304NotModified);
         return Results.Bytes(corpo, "application/json");
-    });
+    }
 }

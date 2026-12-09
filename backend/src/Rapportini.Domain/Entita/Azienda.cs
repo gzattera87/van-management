@@ -15,6 +15,16 @@ public class Azienda : IConAudit
     public short ArrotondamentoMinuti { get; set; } = 15;
     public bool ContaAndataRitorno { get; set; } = true;
 
+    // Sede: origine delle distanze degli indirizzi dei clienti di questa azienda.
+    public string? SedeVia { get; set; }
+    public string? SedeCap { get; set; }
+    public string? SedeComune { get; set; }
+    public string? SedeProvincia { get; set; }
+    public decimal? SedeLatitudine { get; set; }
+    public decimal? SedeLongitudine { get; set; }
+    /// <summary>Ultimo cambio dell'indirizzo della sede: le distanze calcolate prima vanno ricalcolate.</summary>
+    public DateTimeOffset? SedeModificataIl { get; set; }
+
     public static readonly short[] ArrotondamentiAmmessi = [5, 10, 15, 30];
     public DateTimeOffset CreatoIl { get; set; }
     public DateTimeOffset ModificatoIl { get; set; }
