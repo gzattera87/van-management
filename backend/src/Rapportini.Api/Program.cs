@@ -94,6 +94,7 @@ admin.MapContesto();
 azienda.MapCataloghi();
 admin.MapGroup("/dipendenti").MapDipendenti();
 admin.MapGroup("/tipi-attivita").MapTipiAttivita();
+admin.MapGroup("/unita-misura").MapUnitaMisura();
 admin.MapGroup("/attrezzature").MapAttrezzature();
 admin.MapGroup("/mezzi").MapMezzi();
 admin.MapGroup("/impostazioni").MapImpostazioni();

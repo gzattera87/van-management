@@ -18,6 +18,7 @@ public class RapportiniDbContext(
     public DbSet<TipoAttivita> TipiAttivita => Set<TipoAttivita>();
     public DbSet<Attrezzatura> Attrezzature => Set<Attrezzatura>();
     public DbSet<Mezzo> Mezzi => Set<Mezzo>();
+    public DbSet<UnitaMisura> UnitaMisura => Set<UnitaMisura>();
     public DbSet<Cliente> Clienti => Set<Cliente>();
     public DbSet<IndirizzoCliente> IndirizziClienti => Set<IndirizzoCliente>();
     public DbSet<Intervento> Interventi => Set<Intervento>();
@@ -125,22 +126,37 @@ public class RapportiniDbContext(
             e.ToTable(t => t.HasCheckConstraint("CK_TipiAttivita_TariffaOraria", "\"TariffaOraria\" >= 0"));
         });
 
+        // Sigla unica tra le attive (indice su lower("Sigla")) e una sola unità di sistema per azienda: SQL nella
+        // migration UnitaMisura.
+        b.Entity<UnitaMisura>(e =>
+        {
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Sigla).HasMaxLength(15).IsRequired();
+            e.Property(x => x.Descrizione).HasMaxLength(60);
+            e.Property(x => x.Ordine).HasDefaultValue((short)0);
+            e.Property(x => x.Sistema).HasDefaultValue(false);
+            e.Property(x => x.Attivo).HasDefaultValue(true).HasSentinel(true);
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.ToTable("UnitaMisura", t => t.HasCheckConstraint("CK_UnitaMisura_Sistema",
+                "NOT \"Sistema\" OR (\"Attivo\" AND \"Sigla\" = 'h')"));
+        });
+
         b.Entity<Attrezzatura>(e =>
         {
             e.Property(x => x.Id).UseIdentityByDefaultColumn();
             e.Property(x => x.Nome).HasMaxLength(80).IsRequired();
             e.Property(x => x.TipoCosto).HasConversion<short>();
             e.Property(x => x.Costo).HasPrecision(10, 2);
-            e.Property(x => x.UnitaMisura).HasMaxLength(15).IsRequired();
             e.Property(x => x.Ordine).HasDefaultValue((short)0);
             e.Property(x => x.Attivo).HasDefaultValue(true);
             e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
             e.HasAlternateKey(x => new { x.AziendaId, x.Id });
-            e.ToTable(t =>
-            {
-                t.HasCheckConstraint("CK_Attrezzature_Costo", "\"Costo\" >= 0");
-                t.HasCheckConstraint("CK_Attrezzature_UnitaOraria", "\"TipoCosto\" <> 1 OR \"UnitaMisura\" = 'h'");
-            });
+            // Il costo orario usa sempre l'unità di sistema: lo garantisce il codice (le tabelle sono diverse).
+            e.HasOne(x => x.UnitaMisura).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.UnitaMisuraId }).HasPrincipalKey(u => new { u.AziendaId, u.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t => t.HasCheckConstraint("CK_Attrezzature_Costo", "\"Costo\" >= 0"));
         });
 
         b.Entity<Mezzo>(e =>

@@ -68,4 +68,11 @@ describe('ImportazioniService', () => {
     expect(anagraficaValida('interventi')).toBe(false);
     expect(anagraficaValida(null)).toBe(false);
   });
+
+  it('conosce le unità di misura', async () => {
+    expect(anagraficaValida('unita-misura')).toBe(true);
+    const p = s.conferma('unita-misura', [{ riga: 2, sigla: 'bancale', descrizione: null }]);
+    http.expectOne(`${base}/unita-misura/conferma`).flush({ creati: 1 });
+    expect((await p).creati).toBe(1);
+  });
 });

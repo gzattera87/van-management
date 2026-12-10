@@ -8,7 +8,7 @@ import { scaricaFile } from './file';
 import { nomeDaContentDisposition } from './periodi.service';
 
 /** Anagrafiche importabili da Excel (segmento della rotta dell'API). */
-export type Anagrafica = 'clienti' | 'dipendenti' | 'tipi-attivita' | 'attrezzature' | 'mezzi';
+export type Anagrafica = 'clienti' | 'dipendenti' | 'tipi-attivita' | 'unita-misura' | 'attrezzature' | 'mezzi';
 
 export const ANAGRAFICHE: Record<Anagrafica, { titolo: string; plurale: string; singolare: string }> = {
   clienti: { titolo: 'clienti', plurale: 'clienti importati', singolare: 'cliente importato' },
@@ -17,6 +17,11 @@ export const ANAGRAFICHE: Record<Anagrafica, { titolo: string; plurale: string; 
     titolo: 'tipi di attività',
     plurale: 'tipi di attività importati',
     singolare: 'tipo di attività importato',
+  },
+  'unita-misura': {
+    titolo: 'unità di misura',
+    plurale: 'unità di misura importate',
+    singolare: 'unità di misura importata',
   },
   attrezzature: { titolo: 'attrezzature', plurale: 'attrezzature importate', singolare: 'attrezzatura importata' },
   mezzi: { titolo: 'mezzi', plurale: 'mezzi importati', singolare: 'mezzo importato' },

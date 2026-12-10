@@ -141,7 +141,7 @@ public static class CataloghiEndpoints
             await db.TipiAttivita.AsNoTracking().Where(x => x.Attivo).OrderBy(x => x.Ordine).ThenBy(x => x.Nome)
                 .Select(x => new CatalogoAttivita(x.Id, x.Nome)).ToListAsync(ct),
             await db.Attrezzature.AsNoTracking().Where(x => x.Attivo).OrderBy(x => x.Ordine).ThenBy(x => x.Nome)
-                .Select(x => new CatalogoAttrezzatura(x.Id, x.Nome, x.TipoCosto, x.UnitaMisura)).ToListAsync(ct),
+                .Select(x => new CatalogoAttrezzatura(x.Id, x.Nome, x.TipoCosto, x.UnitaMisura!.Sigla)).ToListAsync(ct),
             await db.Mezzi.AsNoTracking().Where(x => x.Attivo).OrderBy(x => x.Nome)
                 .Select(x => new CatalogoMezzo(x.Id, x.Nome, x.Targa)).ToListAsync(ct),
             await db.Aziende.Where(a => a.Id == ctx.AziendaId).Select(a => (int)a.ArrotondamentoMinuti).FirstAsync(ct),

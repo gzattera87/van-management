@@ -28,6 +28,7 @@ public class ImportazioniEndpointTests(PostgresFixture pg) : IAsyncLifetime
     [InlineData("tipi-attivita")]
     [InlineData("attrezzature")]
     [InlineData("mezzi")]
+    [InlineData("unita-misura")]
     public async Task Modello_scaricabile_per_ogni_anagrafica(string anagrafica)
     {
         var d = await _f.CreaDueAziendeAsync();

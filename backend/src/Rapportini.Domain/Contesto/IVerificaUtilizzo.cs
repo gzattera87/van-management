@@ -7,11 +7,12 @@ public enum TipoAnagrafica
     Mezzo,
     Cliente,
     IndirizzoCliente,
+    UnitaMisura,
 }
 
 /// <summary>
-/// Dice se un'anagrafica è referenziata da un intervento: in tal caso la DELETE la disattiva
-/// invece di cancellarla. Gli interventi arrivano con add-interventi, che fornirà l'implementazione reale.
+/// Dice se un'anagrafica è referenziata (da un intervento; l'unità di misura da un'attrezzatura): in tal caso la
+/// DELETE la disattiva invece di cancellarla.
 /// </summary>
 public interface IVerificaUtilizzo
 {

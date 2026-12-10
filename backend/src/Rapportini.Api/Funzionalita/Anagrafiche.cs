@@ -11,8 +11,13 @@ namespace Rapportini.Api.Funzionalita;
 public record TipoAttivitaDto(int Id, string Nome, short Ordine, decimal? TariffaOraria, bool Attivo);
 public record TipoAttivitaRequest(string Nome, decimal? TariffaOraria, bool? Attivo);
 
-public record AttrezzaturaDto(int Id, string Nome, TipoCosto TipoCosto, decimal Costo, string UnitaMisura, short Ordine, bool Attivo);
-public record AttrezzaturaRequest(string Nome, TipoCosto TipoCosto, decimal? Costo, string? UnitaMisura, bool? Attivo);
+public record UnitaMisuraDto(int Id, string Sigla, string? Descrizione, short Ordine, bool Sistema, bool Attivo);
+public record UnitaMisuraRequest(string Sigla, string? Descrizione, bool? Attivo);
+
+/// <param name="UnitaMisura">Sigla attuale dell'unità <paramref name="UnitaMisuraId"/>.</param>
+public record AttrezzaturaDto(int Id, string Nome, TipoCosto TipoCosto, decimal Costo, int UnitaMisuraId, string UnitaMisura,
+    short Ordine, bool Attivo);
+public record AttrezzaturaRequest(string Nome, TipoCosto TipoCosto, decimal? Costo, int? UnitaMisuraId, bool? Attivo);
 
 public record MezzoDto(int Id, string Nome, string? Targa, decimal? CostoKm, bool Attivo);
 public record MezzoRequest(string Nome, string? Targa, decimal? CostoKm, bool? Attivo);
@@ -35,9 +40,20 @@ public sealed class AttrezzaturaValidator : AbstractValidator<AttrezzaturaReques
         RuleFor(x => x.Nome).NotEmpty().MaximumLength(80);
         RuleFor(x => x.TipoCosto).IsInEnum();
         RuleFor(x => x.Costo).NotNull().Importo(10, 2);
-        RuleFor(x => x.UnitaMisura).NotEmpty().When(x => x.TipoCosto == TipoCosto.Unitario)
+        RuleFor(x => x.UnitaMisuraId).NotNull().When(x => x.TipoCosto == TipoCosto.Unitario)
             .WithMessage("L'unità di misura è obbligatoria per i costi unitari");
-        RuleFor(x => x.UnitaMisura).MaximumLength(15);
+    }
+}
+
+public sealed class UnitaMisuraValidator : AbstractValidator<UnitaMisuraRequest>
+{
+    public UnitaMisuraValidator()
+    {
+        // I limiti valgono sul testo salvato, cioè senza spazi ai bordi.
+        RuleFor(x => x.Sigla).NotEmpty().Must(s => s is null || s.Trim().Length <= 15)
+            .WithMessage("La sigla ha al massimo 15 caratteri");
+        RuleFor(x => x.Descrizione).Must(d => d is null || d.Trim().Length <= 60)
+            .WithMessage("La descrizione ha al massimo 60 caratteri");
     }
 }
 
@@ -69,6 +85,35 @@ public sealed class OrdineValidator : AbstractValidator<OrdineRequest>
 public static class AnagraficheEndpoints
 {
     private const string NomeDuplicato = "Esiste già un elemento attivo con questo nome";
+    private const string OreNonModificabili = "L'unità delle ore non è modificabile";
+
+    public static void MapUnitaMisura(this RouteGroupBuilder g)
+    {
+        g.MapGet("/", async (RapportiniDbContext db, CancellationToken ct) =>
+            await db.UnitaMisura.AsNoTracking().OrderBy(x => x.Ordine).ThenBy(x => x.Sigla)
+                .Select(x => new UnitaMisuraDto(x.Id, x.Sigla, x.Descrizione, x.Ordine, x.Sistema, x.Attivo))
+                .ToListAsync(ct));
+
+        g.MapPost("/", async (UnitaMisuraRequest req, RapportiniDbContext db, CancellationToken ct) =>
+        {
+            var x = new UnitaMisura { Ordine = await ProssimoOrdineAsync(db.UnitaMisura, ct) };
+            return await SalvaUnitaMisuraAsync(x, req, db, ct);
+        }).Valida<UnitaMisuraRequest>();
+
+        g.MapPut("/{id:int}", async (int id, UnitaMisuraRequest req, RapportiniDbContext db, CancellationToken ct) =>
+        {
+            if (await db.UnitaMisura.FirstOrDefaultAsync(x => x.Id == id, ct) is not { } x) return Results.NotFound();
+            return x.Sistema ? Esiti.Campo("sigla", OreNonModificabili) : await SalvaUnitaMisuraAsync(x, req, db, ct);
+        }).Valida<UnitaMisuraRequest>();
+
+        g.MapDelete("/{id:int}", async (int id, RapportiniDbContext db, IVerificaUtilizzo verifica, CancellationToken ct) =>
+            await db.UnitaMisura.AnyAsync(x => x.Id == id && x.Sistema, ct)
+                ? Esiti.Campo("id", OreNonModificabili)
+                : await EliminaAsync(db.UnitaMisura, TipoAnagrafica.UnitaMisura, id, db, verifica, ct));
+
+        g.MapPut("/ordine", (OrdineRequest req, RapportiniDbContext db, CancellationToken ct) =>
+            RiordinaAsync(db.UnitaMisura, req.Ids, db, ct)).Valida<OrdineRequest>();
+    }
 
     public static void MapTipiAttivita(this RouteGroupBuilder g)
     {
@@ -98,7 +143,8 @@ public static class AnagraficheEndpoints
     {
         g.MapGet("/", async (RapportiniDbContext db, CancellationToken ct) =>
             await db.Attrezzature.AsNoTracking().OrderBy(x => x.Ordine).ThenBy(x => x.Nome)
-                .Select(x => new AttrezzaturaDto(x.Id, x.Nome, x.TipoCosto, x.Costo, x.UnitaMisura, x.Ordine, x.Attivo))
+                .Select(x => new AttrezzaturaDto(x.Id, x.Nome, x.TipoCosto, x.Costo, x.UnitaMisuraId, x.UnitaMisura!.Sigla,
+                    x.Ordine, x.Attivo))
                 .ToListAsync(ct));
 
         g.MapPost("/", async (AttrezzaturaRequest req, RapportiniDbContext db, CancellationToken ct) =>
@@ -161,14 +207,40 @@ public static class AnagraficheEndpoints
         if (attivo && await db.Attrezzature.AnyAsync(a => a.Attivo && a.Id != x.Id && a.Nome.ToLower() == nome.ToLower(), ct))
             return Esiti.Conflitto(NomeDuplicato);
 
+        // Il costo orario si misura sempre in ore, qualunque unità arrivi dal client.
+        var unita = await db.UnitaMisura.AsNoTracking().FirstOrDefaultAsync(
+            u => req.TipoCosto == TipoCosto.Orario ? u.Sistema : u.Id == req.UnitaMisuraId, ct);
+        if (unita is null) return Esiti.Campo("unitaMisuraId", "Unità di misura non trovata");
+        if (req.TipoCosto == TipoCosto.Unitario)
+        {
+            if (unita.Sistema) return Esiti.Campo("unitaMisuraId", "Per un costo a ore scegli il tipo Orario");
+            // Un'unità disattivata resta valida solo per chi la usa già.
+            if (!unita.Attivo && unita.Id != x.UnitaMisuraId)
+                return Esiti.Campo("unitaMisuraId", "Unità di misura disattivata");
+        }
+
         x.Nome = nome;
         x.TipoCosto = req.TipoCosto;
         x.Costo = req.Costo!.Value;
-        // Il costo orario si misura sempre in ore, qualunque unità arrivi dal client.
-        x.UnitaMisura = req.TipoCosto == TipoCosto.Orario ? Attrezzatura.UnitaOraria : req.UnitaMisura!.Trim();
+        x.UnitaMisuraId = unita.Id;
         x.Attivo = attivo;
         return await SalvaAsync(db, x,
-            () => new AttrezzaturaDto(x.Id, x.Nome, x.TipoCosto, x.Costo, x.UnitaMisura, x.Ordine, x.Attivo), ct);
+            () => new AttrezzaturaDto(x.Id, x.Nome, x.TipoCosto, x.Costo, unita.Id, unita.Sigla, x.Ordine, x.Attivo), ct);
+    }
+
+    private static async Task<IResult> SalvaUnitaMisuraAsync(UnitaMisura x, UnitaMisuraRequest req,
+        RapportiniDbContext db, CancellationToken ct)
+    {
+        var sigla = req.Sigla.Trim();
+        var attivo = req.Attivo ?? x.Attivo;
+        if (attivo && await db.UnitaMisura.AnyAsync(u => u.Attivo && u.Id != x.Id && u.Sigla.ToLower() == sigla.ToLower(), ct))
+            return Esiti.Conflitto(NomeDuplicato);
+
+        x.Sigla = sigla;
+        x.Descrizione = string.IsNullOrWhiteSpace(req.Descrizione) ? null : req.Descrizione.Trim();
+        x.Attivo = attivo;
+        return await SalvaAsync(db, x,
+            () => new UnitaMisuraDto(x.Id, x.Sigla, x.Descrizione, x.Ordine, x.Sistema, x.Attivo), ct);
     }
 
     private static Task<IResult> SalvaMezzoAsync(Mezzo x, MezzoRequest req, RapportiniDbContext db, CancellationToken ct)
@@ -195,7 +267,7 @@ public static class AnagraficheEndpoints
 
     // --- Eliminazione e riordino ---
 
-    /// <summary>In uso in un intervento → disattivazione (200 { disattivato: true }); altrimenti cancellazione (204).</summary>
+    /// <summary>In uso (vedi <see cref="IVerificaUtilizzo"/>) → disattivazione (200 { disattivato: true }); altrimenti cancellazione (204).</summary>
     private static async Task<IResult> EliminaAsync<T>(DbSet<T> set, TipoAnagrafica tipo, int id,
         RapportiniDbContext db, IVerificaUtilizzo verifica, CancellationToken ct) where T : class
     {

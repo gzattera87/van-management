@@ -13,9 +13,11 @@ public enum TipoColonna { Testo, Numero, Scelta }
 /// <param name="Formato">Formato numerico Excel (es. <c>#,##0.00</c>, <c>@</c> per il testo).</param>
 /// <param name="Cifre">Se la cella è un numero intero, lo si riporta a questo numero di cifre con zeri a sinistra
 /// (CAP, partita IVA: Excel perde gli zeri iniziali).</param>
+/// <param name="Suggerimenti">Valori proposti a tendina per una colonna di testo: il lettore non li impone, li controlla
+/// il tracciato.</param>
 public sealed record ColonnaModello(string Chiave, string Intestazione, bool Obbligatoria = false,
     TipoColonna Tipo = TipoColonna.Testo, IReadOnlyList<string>? Scelte = null, string? Formato = null,
-    int? Cifre = null, double Larghezza = 18);
+    int? Cifre = null, double Larghezza = 18, IReadOnlyList<string>? Suggerimenti = null);
 
 /// <summary>
 /// Motivo d'errore di una riga del file. <see cref="Colonna"/> (chiave) evita di ripetere per la stessa cella l'errore
@@ -71,6 +73,10 @@ public interface IModello
     string Foglio { get; }
     IReadOnlyList<ColonnaModello> Colonne { get; }
     IReadOnlyList<string> Istruzioni { get; }
+    /// <summary>
+    /// Carica dall'azienda corrente quanto serve a colonne e regole; il motore la chiama prima di usare il tracciato.
+    /// </summary>
+    Task PreparaAsync(RapportiniDbContext db, CancellationToken ct) => Task.CompletedTask;
 }
 
 /// <summary>

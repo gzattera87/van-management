@@ -53,7 +53,7 @@ public class InterventiTests(PostgresFixture pg) : IAsyncLifetime
         var potatura = await Crea("tipi-attivita", new { nome = "Potatura siepi" });
         var progettazione = await Crea("tipi-attivita", new { nome = "Progettazione", tariffaOraria = tariffaProgettazione });
         var decespugliatore = await Crea("attrezzature", new { nome = "Decespugliatore", tipoCosto = "Orario", costo = 5.00m });
-        var terriccio = await Crea("attrezzature", new { nome = "Terriccio", tipoCosto = "Unitario", costo = 8.00m, unitaMisura = "sacco" });
+        var terriccio = await Crea("attrezzature", new { nome = "Terriccio", tipoCosto = "Unitario", costo = 8.00m, unitaMisuraId = await _f.UnitaIdAsync(azienda, "sacco") });
         var furgone = await Crea("mezzi", new { nome = "Furgone Ducato", costoKm = 0.45m });
 
         var r = await admin.PostAsJsonAsync(Admin(azienda, "clienti"), new
@@ -147,6 +147,32 @@ public class InterventiTests(PostgresFixture pg) : IAsyncLifetime
         var giorno = (await a.Operatore.GetFromJsonAsync<List<InterventoDto>>(Op(a.Id, $"interventi?dal={Ieri:yyyy-MM-dd}&al={Ieri:yyyy-MM-dd}"), Json))!;
         Assert.Equal(2, giorno.Count);
         Assert.Equal(270, giorno.Sum(x => x.MinutiTotali));
+    }
+
+    [Fact]
+    public async Task Sigla_rinominata_si_vede_in_interventi_e_report_senza_cambiare_gli_importi()
+    {
+        var (_, a, _) = await PreparaAsync();
+        var i = await Registra(a.Operatore, a.Id, Intervento(a));
+        var prima = await LeggiAdmin(a, i.Id);
+        Assert.Equal(["h", "sacco"], i.Attrezzature.Select(u => u.UnitaMisura));
+
+        var sacco = await _f.UnitaIdAsync(a.Id, "sacco");
+        Assert.Equal(HttpStatusCode.OK,
+            (await a.Admin.PutAsJsonAsync(Admin(a.Id, $"unita-misura/{sacco}"), new { sigla = "sacchi" })).StatusCode);
+
+        var dopo = await LeggiAdmin(a, i.Id);
+        Assert.Equal(["h", "sacchi"], dopo.Attrezzature.Select(u => u.UnitaMisura));
+        Assert.Equal(prima.Attrezzature.Select(u => (u.Quantita, u.Importo)), dopo.Attrezzature.Select(u => (u.Quantita, u.Importo)));
+        Assert.Equal(prima.ImportoTotale, dopo.ImportoTotale);
+        var operatore = await a.Operatore.GetFromJsonAsync<InterventoDto>(Op(a.Id, $"interventi/{i.Id}"), Json);
+        Assert.Equal("sacchi", operatore!.Attrezzature[1].UnitaMisura);
+
+        var report = await a.Admin.GetFromJsonAsync<ReportCliente>(
+            Admin(a.Id, $"periodi/{Ieri.Year}/{Ieri.Month}/clienti/{a.Cliente}"), Json);
+        var righe = report!.Indirizzi.SelectMany(s => s.Interventi).SelectMany(x => x.Attrezzature).ToList();
+        Assert.Equal(["h", "sacchi"], righe.Select(u => u.Unita));
+        Assert.Equal(prima.Attrezzature.Select(u => u.Importo), righe.Select(u => u.Importo));
     }
 
     [Fact]
@@ -276,7 +302,7 @@ public class InterventiTests(PostgresFixture pg) : IAsyncLifetime
         // Anagrafiche disattivate: mezzo, attività, attrezzatura, cliente, indirizzo.
         await a.Admin.PutAsJsonAsync(Admin(a.Id, $"mezzi/{a.Furgone}"), new { nome = "Furgone Ducato", costoKm = 0.45m, attivo = false });
         await a.Admin.PutAsJsonAsync(Admin(a.Id, $"tipi-attivita/{a.Potatura}"), new { nome = "Potatura siepi", attivo = false });
-        await a.Admin.PutAsJsonAsync(Admin(a.Id, $"attrezzature/{a.Terriccio}"), new { nome = "Terriccio", tipoCosto = "Unitario", costo = 8m, unitaMisura = "sacco", attivo = false });
+        await a.Admin.PutAsJsonAsync(Admin(a.Id, $"attrezzature/{a.Terriccio}"), new { nome = "Terriccio", tipoCosto = "Unitario", costo = 8m, unitaMisuraId = await _f.UnitaIdAsync(a.Id, "sacco"), attivo = false });
         e = await Post(Intervento(a));
         Assert.Equal("Mezzo disattivato", e.GetProperty("mezzoId")[0].GetString());
         Assert.Equal("Attività disattivata", e.GetProperty("attivita[1].tipoAttivitaId")[0].GetString());

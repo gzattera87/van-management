@@ -12,6 +12,7 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Rapportini.Api.Funzionalita;
 using Rapportini.Domain.Entita;
 using Rapportini.Infrastructure.Persistenza;
 using Testcontainers.PostgreSql;
@@ -160,6 +161,10 @@ public sealed class AppFactory : WebApplicationFactory<Program>
         return await query(scope.ServiceProvider.GetRequiredService<RapportiniDbContext>());
     }
 
+    /// <summary>Id dell'unità di misura con quella sigla nell'azienda.</summary>
+    public Task<int> UnitaIdAsync(int aziendaId, string sigla) => LeggiAsync(db => db.UnitaMisura.IgnoreQueryFilters()
+        .Where(x => x.AziendaId == aziendaId && x.Sigla == sigla).Select(x => x.Id).SingleAsync());
+
     public static Dipendente NuovoDipendente(int aziendaId, string email, RuoloDipendente ruolo = RuoloDipendente.Operatore,
         bool attivo = true, int? utenteId = null) => new()
     {
@@ -184,6 +189,13 @@ public sealed class AppFactory : WebApplicationFactory<Program>
                 NuovoDipendente(a.Id, d.EmailOperatoreA),
                 NuovoDipendente(b.Id, d.EmailAdminB, RuoloDipendente.Amministratore),
                 NuovoDipendente(b.Id, d.EmailOperatoreB));
+            // Come ogni azienda vera, hanno le unità di misura iniziali (senza attività e attrezzature di esempio).
+            foreach (var azienda in new[] { a.Id, b.Id })
+                db.UnitaMisura.AddRange(DatiInizialiAzienda.Unita.Select((u, i) => new UnitaMisura
+                {
+                    AziendaId = azienda, Sigla = u.Sigla, Descrizione = u.Descrizione, Ordine = (short)i,
+                    Sistema = u.Sigla == UnitaMisura.SiglaOre,
+                }));
             await db.SaveChangesAsync();
         });
         return d;

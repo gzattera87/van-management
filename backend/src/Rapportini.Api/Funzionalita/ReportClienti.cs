@@ -125,7 +125,7 @@ public sealed class ReportClienteBuilder(RapportiniDbContext db, IAziendaCorrent
         var interventi = await q
             .Include(i => i.Dipendente).Include(i => i.IndirizzoCliente).Include(i => i.Mezzo)
             .Include(i => i.Attivita).ThenInclude(r => r.TipoAttivita)
-            .Include(i => i.Attrezzature).ThenInclude(u => u.Attrezzatura)
+            .Include(i => i.Attrezzature).ThenInclude(u => u.Attrezzatura!.UnitaMisura)
             .OrderBy(i => i.Data).ThenBy(i => i.Id).AsSplitQuery().ToListAsync(ct);
 
         var sq = Salvati(anno, mese);
@@ -210,7 +210,7 @@ public sealed class ReportClienteBuilder(RapportiniDbContext db, IAziendaCorrent
         i.Attivita.OrderBy(r => r.Ordine).Select(r => new RigaReport(r.TipoAttivita!.Nome, r.Descrizione, r.Minuti,
             r.TariffaApplicata, r.Importo, comprese.Contains(r.TipoAttivitaId))).ToList(),
         i.Attrezzature.OrderBy(u => u.Id).Select(u => new UtilizzoReport(u.Attrezzatura!.Nome, u.Quantita,
-            u.Attrezzatura.UnitaMisura, u.CostoApplicato, u.Importo, contratto?.ComprendeAttrezzature == true)).ToList(),
+            u.Attrezzatura.UnitaMisura!.Sigla, u.CostoApplicato, u.Importo, contratto?.ComprendeAttrezzature == true)).ToList(),
         i.Mezzo is null ? null : new TrasfertaReport(i.Mezzo.Nome, i.KmTrasferta, i.CostoKmApplicato, i.ImportoTrasferta,
             contratto?.ComprendeTrasferte == true),
         i.MinutiTotali, i.ImportoTotale);

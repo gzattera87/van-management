@@ -21,17 +21,34 @@ public class TipoAttivita : IDiAzienda, IConAudit
     public DateTimeOffset ModificatoIl { get; set; }
 }
 
+/// <summary>
+/// Unità di misura di attrezzature e materiali. Quella di sistema (ore) esiste in ogni azienda e non si modifica.
+/// </summary>
+public class UnitaMisura : IDiAzienda, IConAudit
+{
+    public const string SiglaOre = "h";
+
+    public int Id { get; set; }
+    public int AziendaId { get; set; }
+    public string Sigla { get; set; } = "";
+    public string? Descrizione { get; set; }
+    public short Ordine { get; set; }
+    public bool Sistema { get; set; }
+    public bool Attivo { get; set; } = true;
+    public DateTimeOffset CreatoIl { get; set; }
+    public DateTimeOffset ModificatoIl { get; set; }
+}
+
 /// <summary>Attrezzatura o materiale: il calcolo è sempre quantità × costo.</summary>
 public class Attrezzatura : IDiAzienda, IConAudit
 {
-    public const string UnitaOraria = "h";
-
     public int Id { get; set; }
     public int AziendaId { get; set; }
     public string Nome { get; set; } = "";
     public TipoCosto TipoCosto { get; set; }
     public decimal Costo { get; set; }
-    public string UnitaMisura { get; set; } = UnitaOraria;
+    public int UnitaMisuraId { get; set; }
+    public UnitaMisura? UnitaMisura { get; set; }
     public short Ordine { get; set; }
     public bool Attivo { get; set; } = true;
     public DateTimeOffset CreatoIl { get; set; }

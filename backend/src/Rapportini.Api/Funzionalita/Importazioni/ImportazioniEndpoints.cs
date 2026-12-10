@@ -13,21 +13,36 @@ public static class ImportazioniEndpoints
     public static void MapImportazioni(this RouteGroupBuilder g)
     {
         // Rotte letterali: un'anagrafica non prevista non corrisponde a nessuna rotta (404).
-        Mappa(g, new TracciatoClienti());
-        Mappa(g, new TracciatoDipendenti());
-        Mappa(g, new TracciatoTipiAttivita());
-        Mappa(g, new TracciatoAttrezzature());
-        Mappa(g, new TracciatoMezzi());
+        Mappa(g, () => new TracciatoClienti());
+        Mappa(g, () => new TracciatoDipendenti());
+        Mappa(g, () => new TracciatoTipiAttivita());
+        Mappa(g, () => new TracciatoUnitaMisura());
+        Mappa(g, () => new TracciatoAttrezzature());
+        Mappa(g, () => new TracciatoMezzi());
     }
 
-    private static void Mappa<T>(RouteGroupBuilder g, ITracciato<T> t)
+    /// <param name="nuovo">Un tracciato per richiesta: quanto carica <see cref="IModello.PreparaAsync"/> è dell'azienda
+    /// della rotta e non va condiviso.</param>
+    private static void Mappa<T>(RouteGroupBuilder g, Func<ITracciato<T>> nuovo)
     {
-        var s = g.MapGroup("/" + t.Nome);
+        var s = g.MapGroup("/" + nuovo().Nome);
 
-        s.MapGet("/modello", () => Results.File(ModelloExcel.Genera(t), ModelloExcel.ContentType, ModelloExcel.NomeFile(t)));
+        async Task<ITracciato<T>> PreparatoAsync(RapportiniDbContext db, CancellationToken ct)
+        {
+            var t = nuovo();
+            await t.PreparaAsync(db, ct);
+            return t;
+        }
+
+        s.MapGet("/modello", async (RapportiniDbContext db, CancellationToken ct) =>
+        {
+            var t = await PreparatoAsync(db, ct);
+            return Results.File(ModelloExcel.Genera(t), ModelloExcel.ContentType, ModelloExcel.NomeFile(t));
+        });
 
         s.MapPost("/anteprima", async (IFormFile? file, RapportiniDbContext db, CancellationToken ct) =>
         {
+            var t = await PreparatoAsync(db, ct);
             List<ElementoLetto<T>> elementi;
             try
             {
@@ -48,7 +63,8 @@ public static class ImportazioniEndpoints
         {
             var v = await validator.ValidateAsync(req, ct);
             if (!v.IsValid) return Esiti.Validazione(v);
-            return await MotoreImportazione.ConfermaAsync(t, req.Elementi!, new ContestoImportazione(db, ctx, http.RequestServices), ct);
+            var t = await PreparatoAsync(db, ct);
+            return await MotoreImportazione.ConfermaAsync(t,req.Elementi!, new ContestoImportazione(db, ctx, http.RequestServices), ct);
         });
     }
 }

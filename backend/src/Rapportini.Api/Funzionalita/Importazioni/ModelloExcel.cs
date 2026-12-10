@@ -29,7 +29,7 @@ public static class ModelloExcel
             var corpo = dati.Range(2, n, RigheFormattate + 1, n);
             if (col.Formato is not null) corpo.Style.NumberFormat.Format = col.Formato;
 
-            if (col is { Tipo: TipoColonna.Scelta, Scelte: { Count: > 0 } scelte })
+            if ((col.Tipo == TipoColonna.Scelta ? col.Scelte : col.Suggerimenti) is { Count: > 0 } scelte)
             {
                 colonnaElenco++;
                 elenchi.Cell(1, colonnaElenco).Value = col.Intestazione;

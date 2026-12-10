@@ -168,7 +168,50 @@ public class AnagraficheTests(PostgresFixture pg) : IAsyncLifetime
         var r = await d.AdminA().PostAsJsonAsync(Admin(d.AziendaA, "attrezzature"),
             new { nome = "Conferimento verde", tipoCosto = "Unitario", costo = 35.00m });
         Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
-        Assert.True((await Leggi<JsonElement>(r)).GetProperty("errors").TryGetProperty("unitaMisura", out _));
+        Assert.True((await Leggi<JsonElement>(r)).GetProperty("errors").TryGetProperty("unitaMisuraId", out _));
+    }
+
+    private static async Task<string> ErroreUnita(HttpResponseMessage r)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        return (await Leggi<JsonElement>(r)).GetProperty("errors").GetProperty("unitaMisuraId")[0].GetString()!;
+    }
+
+    [Fact]
+    public async Task Attrezzatura_unitaria_con_unita_non_valida_400()
+    {
+        var d = await _f.CreaDueAziendeAsync();
+        var admin = d.AdminA();
+        var disattivata = await _f.UnitaIdAsync(d.AziendaA, "kg");
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync(Admin(d.AziendaA, $"unita-misura/{disattivata}"),
+            new { sigla = "kg", attivo = false })).StatusCode);
+
+        Task<HttpResponseMessage> Crea(int unitaMisuraId) => admin.PostAsJsonAsync(Admin(d.AziendaA, "attrezzature"),
+            new { nome = "Concime", tipoCosto = "Unitario", costo = 3m, unitaMisuraId });
+
+        Assert.Equal("Unità di misura non trovata", await ErroreUnita(await Crea(await _f.UnitaIdAsync(d.AziendaB, "sacco"))));
+        Assert.Equal("Unità di misura non trovata", await ErroreUnita(await Crea(999999)));
+        Assert.Equal("Unità di misura disattivata", await ErroreUnita(await Crea(disattivata)));
+        Assert.Equal("Per un costo a ore scegli il tipo Orario",
+            await ErroreUnita(await Crea(await _f.UnitaIdAsync(d.AziendaA, "h"))));
+        Assert.Equal(0, await _f.LeggiAsync(db => db.Attrezzature.IgnoreQueryFilters().CountAsync(x => x.AziendaId == d.AziendaA)));
+    }
+
+    [Fact]
+    public async Task Unita_disattivata_gia_in_uso_resta_salvabile()
+    {
+        var d = await _f.CreaDueAziendeAsync();
+        var admin = d.AdminA();
+        var sacco = await _f.UnitaIdAsync(d.AziendaA, "sacco");
+        var terriccio = await Leggi<AttrezzaturaDto>(await admin.PostAsJsonAsync(Admin(d.AziendaA, "attrezzature"),
+            new { nome = "Terriccio", tipoCosto = "Unitario", costo = 8m, unitaMisuraId = sacco }));
+        Assert.Equal(HttpStatusCode.OK, (await admin.DeleteAsync(Admin(d.AziendaA, $"unita-misura/{sacco}"))).StatusCode);
+
+        var r = await admin.PutAsJsonAsync(Admin(d.AziendaA, $"attrezzature/{terriccio.Id}"),
+            new { nome = "Terriccio", tipoCosto = "Unitario", costo = 9m, unitaMisuraId = sacco });
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var salvato = await Leggi<AttrezzaturaDto>(r);
+        Assert.Equal((9m, sacco, "sacco"), (salvato.Costo, salvato.UnitaMisuraId, salvato.UnitaMisura));
     }
 
     [Fact]
@@ -178,13 +221,16 @@ public class AnagraficheTests(PostgresFixture pg) : IAsyncLifetime
         var admin = d.AdminA();
 
         var orario = await Leggi<AttrezzaturaDto>(await admin.PostAsJsonAsync(Admin(d.AziendaA, "attrezzature"),
-            new { nome = "Decespugliatore", tipoCosto = "Orario", costo = 5.00m, unitaMisura = "pz" }));
+            new { nome = "Decespugliatore", tipoCosto = "Orario", costo = 5.00m, unitaMisuraId = await _f.UnitaIdAsync(d.AziendaA, "pz") }));
         Assert.Equal("h", orario.UnitaMisura);
+        Assert.Equal(await _f.UnitaIdAsync(d.AziendaA, "h"), orario.UnitaMisuraId);
 
+        var viaggio = await _f.UnitaIdAsync(d.AziendaA, "viaggio");
         var r = await admin.PostAsJsonAsync(Admin(d.AziendaA, "attrezzature"),
-            new { nome = "Conferimento verde", tipoCosto = "Unitario", costo = 35.00m, unitaMisura = "viaggio" });
+            new { nome = "Conferimento verde", tipoCosto = "Unitario", costo = 35.00m, unitaMisuraId = viaggio });
         Assert.Equal(HttpStatusCode.Created, r.StatusCode);
-        Assert.Equal("viaggio", (await Leggi<AttrezzaturaDto>(r)).UnitaMisura);
+        var conferimento = await Leggi<AttrezzaturaDto>(r);
+        Assert.Equal((viaggio, "viaggio"), (conferimento.UnitaMisuraId, conferimento.UnitaMisura));
 
         Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync(Admin(d.AziendaA, "attrezzature"),
             new { nome = "Rastrello", tipoCosto = "Orario", costo = 0m })).StatusCode);
@@ -286,7 +332,7 @@ public class AnagraficheTests(PostgresFixture pg) : IAsyncLifetime
         var d = await _f.CreaDueAziendeAsync();
         var admin = d.AdminA();
         await admin.PostAsJsonAsync(Admin(d.AziendaA, "tipi-attivita"), new { nome = "Progettazione", tariffaOraria = 60m });
-        await admin.PostAsJsonAsync(Admin(d.AziendaA, "attrezzature"), new { nome = "Terriccio", tipoCosto = "Unitario", costo = 8m, unitaMisura = "sacco" });
+        await admin.PostAsJsonAsync(Admin(d.AziendaA, "attrezzature"), new { nome = "Terriccio", tipoCosto = "Unitario", costo = 8m, unitaMisuraId = await _f.UnitaIdAsync(d.AziendaA, "sacco") });
         await admin.PostAsJsonAsync(Admin(d.AziendaA, "mezzi"), new { nome = "Furgone", targa = "AB123CD", costoKm = 0.45m });
 
         var op = d.OperatoreA();
@@ -332,6 +378,8 @@ public class AnagraficheTests(PostgresFixture pg) : IAsyncLifetime
             (HttpMethod.Get, "attrezzature"), (HttpMethod.Post, "attrezzature"), (HttpMethod.Put, "attrezzature/1"),
             (HttpMethod.Delete, "attrezzature/1"), (HttpMethod.Put, "attrezzature/ordine"),
             (HttpMethod.Get, "mezzi"), (HttpMethod.Post, "mezzi"), (HttpMethod.Put, "mezzi/1"), (HttpMethod.Delete, "mezzi/1"),
+            (HttpMethod.Get, "unita-misura"), (HttpMethod.Post, "unita-misura"), (HttpMethod.Put, "unita-misura/1"),
+            (HttpMethod.Delete, "unita-misura/1"), (HttpMethod.Put, "unita-misura/ordine"),
             (HttpMethod.Get, "impostazioni"), (HttpMethod.Put, "impostazioni"),
         };
         foreach (var (metodo, percorso) in chiamate)
@@ -368,6 +416,13 @@ public class AnagraficheTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(TipoCosto.Unitario, conferimento.TipoCosto);
         Assert.Equal("viaggio", conferimento.UnitaMisura);
         Assert.All(attrezzature.Where(a => a.TipoCosto == TipoCosto.Orario), a => Assert.Equal("h", a.UnitaMisura));
+        Assert.Equal("sacco", attrezzature.Single(a => a.Nome == "Terriccio").UnitaMisura);
+
+        // Primo avvio: le unità iniziali nell'ordine previsto, con le ore di sistema.
+        var unita = await anna.GetFromJsonAsync<List<UnitaMisuraDto>>(Admin(az.Id, "unita-misura"), Json);
+        Assert.Equal(["h", "pz", "sacco", "viaggio", "m³", "kg", "l", "m"], unita!.Select(u => u.Sigla));
+        Assert.Equal("h", Assert.Single(unita!, u => u.Sistema).Sigla);
+        Assert.All(unita!, u => Assert.True(u.Attivo));
     }
 
     [Fact]
@@ -378,6 +433,7 @@ public class AnagraficheTests(PostgresFixture pg) : IAsyncLifetime
         var az = Assert.Single(me!.Aziende).Id;
         Assert.Equal(10, await f.LeggiAsync(db => db.TipiAttivita.IgnoreQueryFilters().CountAsync(x => x.AziendaId == az)));
         Assert.Equal(10, await f.LeggiAsync(db => db.Attrezzature.IgnoreQueryFilters().CountAsync(x => x.AziendaId == az)));
+        Assert.Equal(8, await f.LeggiAsync(db => db.UnitaMisura.IgnoreQueryFilters().CountAsync(x => x.AziendaId == az)));
     }
 
     // --- 4.8 Isolamento ---
@@ -390,7 +446,11 @@ public class AnagraficheTests(PostgresFixture pg) : IAsyncLifetime
         await _f.SeedAsync(async db =>
         {
             var t = new TipoAttivita { AziendaId = d.AziendaB, Nome = "Di B" };
-            var a = new Attrezzatura { AziendaId = d.AziendaB, Nome = "Di B", TipoCosto = TipoCosto.Orario, Costo = 1 };
+            var a = new Attrezzatura
+            {
+                AziendaId = d.AziendaB, Nome = "Di B", TipoCosto = TipoCosto.Orario, Costo = 1,
+                UnitaMisuraId = await _f.UnitaIdAsync(d.AziendaB, "h"),
+            };
             var m = new Mezzo { AziendaId = d.AziendaB, Nome = "Di B" };
             db.AddRange(t, a, m);
             await db.SaveChangesAsync();

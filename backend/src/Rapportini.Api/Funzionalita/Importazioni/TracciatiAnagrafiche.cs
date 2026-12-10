@@ -6,7 +6,10 @@ using Rapportini.Infrastructure.Persistenza;
 namespace Rapportini.Api.Funzionalita.Importazioni;
 
 public sealed record DatiTipoAttivita(int Riga, string? Nome, decimal? TariffaOraria);
-public sealed record DatiAttrezzatura(int Riga, string? Nome, TipoCosto TipoCosto, decimal? Costo, string? UnitaMisura);
+public sealed record DatiUnitaMisura(int Riga, string? Sigla, string? Descrizione);
+/// <param name="UnitaMisura">Sigla: quella dell'anagrafica se riconosciuta, altrimenti il testo del file.</param>
+public sealed record DatiAttrezzatura(int Riga, string? Nome, TipoCosto TipoCosto, decimal? Costo, string? UnitaMisura,
+    int? UnitaMisuraId = null);
 public sealed record DatiMezzo(int Riga, string? Nome, string? Targa, decimal? CostoKm);
 
 /// <summary>Costanti e piccole funzioni condivise dai tracciati.</summary>
@@ -75,25 +78,86 @@ public sealed class TracciatoTipiAttivita : ITracciato<DatiTipoAttivita>
     }
 }
 
+public sealed class TracciatoUnitaMisura : ITracciato<DatiUnitaMisura>
+{
+    private static readonly UnitaMisuraValidator Validator = new();
+
+    public string Nome => "unita-misura";
+    public string Foglio => "Unità di misura";
+    public IReadOnlyList<ColonnaModello> Colonne { get; } =
+    [
+        new("Sigla", "Sigla", Obbligatoria: true, Formato: Formati.Testo),
+        new("Descrizione", "Descrizione", Larghezza: 30),
+    ];
+    public IReadOnlyList<string> Istruzioni { get; } =
+    [
+        "Sigla: obbligatoria, al massimo 15 caratteri (es. pz, sacco, m³).",
+        "Descrizione: facoltativa, al massimo 60 caratteri (es. metro cubo).",
+        "L'unità delle ore (h) esiste già in ogni azienda.",
+    ];
+
+    public List<ElementoLetto<DatiUnitaMisura>> Costruisci(IReadOnlyList<RigaLetta> righe)
+        => [.. righe.Select(r => new ElementoLetto<DatiUnitaMisura>(
+            new DatiUnitaMisura(r.Riga, r.Testo("Sigla"), r.Testo("Descrizione")), r.Errori))];
+
+    public int[] Righe(DatiUnitaMisura d) => [d.Riga];
+
+    public List<Motivo> Valida(DatiUnitaMisura d)
+        => Regole.Valida(Validator, new UnitaMisuraRequest(d.Sigla!, d.Descrizione, true), d.Riga, Colonne);
+
+    public IEnumerable<string> Chiavi(DatiUnitaMisura d) => Formati.Chiavi(Formati.Pulito(d.Sigla) is { } s ? "s:" + Formati.Chiave(s) : null);
+
+    public async Task<HashSet<string>> ChiaviEsistentiAsync(RapportiniDbContext db, CancellationToken ct)
+        => [.. (await db.UnitaMisura.Where(x => x.Attivo).Select(x => x.Sigla).ToListAsync(ct)).Select(s => "s:" + Formati.Chiave(s))];
+
+    public string Descrizione(DatiUnitaMisura d)
+        => Formati.Pulito(d.Descrizione) is { } descrizione ? $"{d.Sigla} · {descrizione}" : d.Sigla ?? "";
+
+    public async Task CreaAsync(IReadOnlyList<DatiUnitaMisura> elementi, ContestoImportazione c, CancellationToken ct)
+    {
+        var ordine = await AnagraficheEndpoints.ProssimoOrdineAsync(c.Db.UnitaMisura, ct);
+        foreach (var d in elementi)
+            c.Db.UnitaMisura.Add(new UnitaMisura
+            {
+                Sigla = d.Sigla!.Trim(), Descrizione = Formati.Pulito(d.Descrizione), Attivo = true, Ordine = ordine++,
+            });
+    }
+}
+
 public sealed class TracciatoAttrezzature : ITracciato<DatiAttrezzatura>
 {
     private static readonly AttrezzaturaValidator Validator = new();
 
+    // Unità attive dell'azienda senza le ore, nell'ordine dell'anagrafica (vedi PreparaAsync).
+    private List<UnitaMisura> _unita = [];
+    private int _oreId;
+
+    public async Task PreparaAsync(RapportiniDbContext db, CancellationToken ct)
+    {
+        var attive = await db.UnitaMisura.AsNoTracking().Where(x => x.Attivo)
+            .OrderBy(x => x.Ordine).ThenBy(x => x.Sigla).ToListAsync(ct);
+        _oreId = attive.Single(x => x.Sistema).Id;
+        _unita = [.. attive.Where(x => !x.Sistema)];
+    }
+
+    private UnitaMisura? Trova(string? sigla) => _unita.FirstOrDefault(u => Formati.Chiave(u.Sigla) == Formati.Chiave(sigla));
+
     public string Nome => "attrezzature";
     public string Foglio => "Attrezzature";
-    public IReadOnlyList<ColonnaModello> Colonne { get; } =
+    public IReadOnlyList<ColonnaModello> Colonne =>
     [
         new("Nome", "Nome", Obbligatoria: true, Larghezza: 30),
         new("TipoCosto", "Tipo costo", Obbligatoria: true, Tipo: TipoColonna.Scelta, Scelte: Formati.Nomi<TipoCosto>()),
         new("Costo", "Costo", Obbligatoria: true, Tipo: TipoColonna.Numero, Formato: Formati.Valuta),
-        new("UnitaMisura", "Unità di misura"),
+        new("UnitaMisuraId", "Unità di misura", Suggerimenti: [.. _unita.Select(u => u.Sigla)]),
     ];
     public IReadOnlyList<string> Istruzioni { get; } =
     [
         "Nome: obbligatorio, al massimo 80 caratteri (attrezzatura o materiale).",
         "Tipo costo: Orario (costo per ora di utilizzo) oppure Unitario (costo per pezzo, sacco, viaggio...).",
         "Costo: obbligatorio, in euro per ora o per unità.",
-        "Unità di misura: obbligatoria per i costi unitari (es. pz, sacco), al massimo 15 caratteri; per i costi orari è sempre h.",
+        "Unità di misura: obbligatoria per i costi unitari, da scegliere tra le unità dell'azienda (menu a tendina); " +
+            "se ne manca una, aggiungila prima in Anagrafiche › Unità. Per i costi orari è sempre h.",
     ];
 
     public List<ElementoLetto<DatiAttrezzatura>> Costruisci(IReadOnlyList<RigaLetta> righe) => [.. righe.Select(r =>
@@ -103,14 +167,28 @@ public sealed class TracciatoAttrezzature : ITracciato<DatiAttrezzatura>
         if (r.Testo("TipoCosto") is null && !r.Errori.Any(e => e.Colonna == "TipoCosto"))
             errori.Add(new Motivo(r.Riga, "TipoCosto", "Il tipo costo è obbligatorio: Orario o Unitario"));
         // Il costo orario si misura sempre in ore: l'unità indicata nel file è ignorata, come nell'app.
-        var unita = tipo == TipoCosto.Orario ? Attrezzatura.UnitaOraria : r.Testo("UnitaMisura");
-        return new ElementoLetto<DatiAttrezzatura>(new DatiAttrezzatura(r.Riga, r.Testo("Nome"), tipo, r.Numero("Costo"), unita), errori);
+        var testo = r.Testo("UnitaMisuraId");
+        var trovata = Trova(testo);
+        var (sigla, id) = tipo == TipoCosto.Orario ? (UnitaMisura.SiglaOre, _oreId) : (trovata?.Sigla ?? testo, trovata?.Id);
+        return new ElementoLetto<DatiAttrezzatura>(
+            new DatiAttrezzatura(r.Riga, r.Testo("Nome"), tipo, r.Numero("Costo"), sigla, id), errori);
     })];
 
     public int[] Righe(DatiAttrezzatura d) => [d.Riga];
 
+    // La sigla si risolve di nuovo qui: in conferma i dati arrivano dal client e le unità possono essere cambiate.
     public List<Motivo> Valida(DatiAttrezzatura d)
-        => Regole.Valida(Validator, new AttrezzaturaRequest(d.Nome!, d.TipoCosto, d.Costo, d.UnitaMisura, true), d.Riga, Colonne);
+    {
+        var unita = Trova(d.UnitaMisura);
+        var motivi = Regole.Valida(Validator, new AttrezzaturaRequest(d.Nome!, d.TipoCosto, d.Costo, unita?.Id, true), d.Riga, Colonne);
+        if (d.TipoCosto == TipoCosto.Unitario && unita is null && Formati.Pulito(d.UnitaMisura) is { } sconosciuta)
+        {
+            // Al posto di "obbligatoria": l'unità è indicata ma non esiste.
+            motivi.RemoveAll(m => m.Colonna == "UnitaMisuraId");
+            motivi.Add(new Motivo(d.Riga, "UnitaMisuraId", $"Unità di misura sconosciuta: {sconosciuta}"));
+        }
+        return motivi;
+    }
 
     public IEnumerable<string> Chiavi(DatiAttrezzatura d) => Formati.Chiavi(Formati.Pulito(d.Nome) is { } n ? "n:" + Formati.Chiave(n) : null);
 
@@ -129,7 +207,7 @@ public sealed class TracciatoAttrezzature : ITracciato<DatiAttrezzatura>
                 Nome = d.Nome!.Trim(),
                 TipoCosto = d.TipoCosto,
                 Costo = d.Costo!.Value,
-                UnitaMisura = d.TipoCosto == TipoCosto.Orario ? Attrezzatura.UnitaOraria : d.UnitaMisura!.Trim(),
+                UnitaMisuraId = d.TipoCosto == TipoCosto.Orario ? _oreId : Trova(d.UnitaMisura)!.Id,
                 Attivo = true,
                 Ordine = ordine++,
             });

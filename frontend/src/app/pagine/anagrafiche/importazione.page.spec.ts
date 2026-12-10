@@ -81,6 +81,17 @@ describe('ImportazionePage', () => {
     expect(el().textContent).toContain('Importa tipi di attività');
   });
 
+  it('importa le unità di misura', async () => {
+    await monta('unita-misura');
+    expect(el().textContent).toContain('Importa unità di misura');
+    await caricaAnteprima(anteprima([valido(2)]));
+    servizio.conferma.mockResolvedValue({ creati: 1 });
+    await pagina.importa();
+    expect(servizio.conferma).toHaveBeenCalledWith('unita-misura', [{ riga: 2, nome: 'Mezzo 2' }]);
+    fixture.detectChanges();
+    expect(el().querySelector('[data-testid="esito"]')?.textContent).toContain('1 unità di misura importata');
+  });
+
   it('elementi validi preselezionati: Importa abilitato e conferma solo dei dati scelti', async () => {
     await monta();
     await caricaAnteprima(anteprima([valido(2), valido(3), giaPresente(4)]));

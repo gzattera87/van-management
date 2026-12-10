@@ -10,16 +10,16 @@ import {
 import { AnagraficheService } from '../../core/anagrafiche.service';
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { messaggioErroreApi } from '../../core/errori';
-import { Attrezzatura, Cliente, Dipendente, Mezzo, TipoAttivita } from '../../core/modelli';
+import type { Attrezzatura, Cliente, Dipendente, Mezzo, TipoAttivita, UnitaMisura } from '../../core/modelli';
 import { SessioneService } from '../../core/sessione.service';
-import { EsitoModale, ModaleAttivita, ModaleAttrezzatura, ModaleDipendente, ModaleMezzo } from './modali';
+import { type EsitoModale, ModaleAttivita, ModaleAttrezzatura, ModaleDipendente, ModaleMezzo, ModaleUnitaMisura } from './modali';
 import { ModaleCliente } from './modali-clienti';
 
-type Segmento = 'clienti' | 'dipendenti' | 'attivita' | 'attrezzature' | 'mezzi';
+type Segmento = 'clienti' | 'dipendenti' | 'attivita' | 'unita' | 'attrezzature' | 'mezzi';
 
 const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 3 });
 
-/** Scheda "Anagrafiche" dell'Amministratore: dipendenti, attività, attrezzature e mezzi, con i prezzi. */
+/** Scheda "Anagrafiche" dell'Amministratore: dipendenti, attività, unità di misura, attrezzature e mezzi, con i prezzi. */
 @Component({
   selector: 'app-anagrafiche',
   imports: [
@@ -34,6 +34,7 @@ const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR'
           <ion-segment-button value="clienti" data-testid="segmento-clienti"><ion-label>Clienti</ion-label></ion-segment-button>
           <ion-segment-button value="dipendenti" data-testid="segmento-dipendenti"><ion-label>Dipendenti</ion-label></ion-segment-button>
           <ion-segment-button value="attivita" data-testid="segmento-attivita"><ion-label>Attività</ion-label></ion-segment-button>
+          <ion-segment-button value="unita" data-testid="segmento-unita"><ion-label>Unità</ion-label></ion-segment-button>
           <ion-segment-button value="attrezzature" data-testid="segmento-attrezzature"><ion-label>Attrezzature</ion-label></ion-segment-button>
           <ion-segment-button value="mezzi" data-testid="segmento-mezzi"><ion-label>Mezzi</ion-label></ion-segment-button>
         </ion-segment>
@@ -100,6 +101,21 @@ const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR'
               } @empty { <ion-item lines="none"><ion-label color="medium">Nessuna attività</ion-label></ion-item> }
             </ion-reorder-group>
           }
+          @case ('unita') {
+            <ion-reorder-group [disabled]="!riordinabile()" (ionReorderEnd)="riordina('unita-misura', $event)">
+              @for (u of filtra(unita(), nomeUnita); track u.id) {
+                <ion-item [button]="!u.sistema" (click)="apriUnita(u)" [class.riga-disattiva]="!u.attivo" data-testid="riga">
+                  <ion-label>
+                    <h3>{{ u.sigla }}</h3>
+                    @if (u.descrizione) { <p>{{ u.descrizione }}</p> }
+                  </ion-label>
+                  @if (u.sistema) { <ion-badge slot="end" color="medium" data-testid="badge-sistema">sistema</ion-badge> }
+                  @if (!u.attivo) { <ion-badge slot="end" color="medium">disattivata</ion-badge> }
+                  <ion-reorder slot="end" />
+                </ion-item>
+              } @empty { <ion-item lines="none"><ion-label color="medium">Nessuna unità di misura</ion-label></ion-item> }
+            </ion-reorder-group>
+          }
           @case ('attrezzature') {
             <ion-reorder-group [disabled]="!riordinabile()" (ionReorderEnd)="riordina('attrezzature', $event)">
               @for (a of filtra(attrezzature(), nome); track a.id) {
@@ -156,6 +172,7 @@ export class AnagrafichePage implements ViewWillEnter {
   private attesaRicerca?: ReturnType<typeof setTimeout>;
   readonly dipendenti = signal<Dipendente[]>([]);
   readonly attivita = signal<TipoAttivita[]>([]);
+  readonly unita = signal<UnitaMisura[]>([]);
   readonly attrezzature = signal<Attrezzatura[]>([]);
   readonly mezzi = signal<Mezzo[]>([]);
   /** Il riordino ha senso solo sull'elenco completo: niente ricerca e disattivati inclusi o esclusi in blocco. */
@@ -163,6 +180,7 @@ export class AnagrafichePage implements ViewWillEnter {
 
   readonly nome = (x: { nome: string }) => x.nome;
   readonly nomeDipendente = (d: Dipendente) => `${d.nome} ${d.cognome} ${d.email}`;
+  readonly nomeUnita = (u: UnitaMisura): string => `${u.sigla} ${u.descrizione ?? ''}`;
   readonly nomeMezzo = (m: Mezzo) => `${m.nome} ${m.targa ?? ''}`;
 
   constructor() {
@@ -182,10 +200,11 @@ export class AnagrafichePage implements ViewWillEnter {
 
   async carica() {
     try {
-      const [d, a, t, m] = await Promise.all([
-        this.api.dipendenti(), this.api.tipiAttivita(), this.api.attrezzature(), this.api.mezzi(), this.caricaClienti(),
+      const [d, a, u, t, m] = await Promise.all([
+        this.api.dipendenti(), this.api.tipiAttivita(), this.api.unitaMisura(), this.api.attrezzature(), this.api.mezzi(),
+        this.caricaClienti(),
       ]);
-      this.dipendenti.set(d); this.attivita.set(a); this.attrezzature.set(t); this.mezzi.set(m);
+      this.dipendenti.set(d); this.attivita.set(a); this.unita.set(u); this.attrezzature.set(t); this.mezzi.set(m);
     } catch (e) {
       await this.avvisa(messaggioErroreApi(e));
     }
@@ -231,6 +250,7 @@ export class AnagrafichePage implements ViewWillEnter {
       case 'clienti': return this.apriCliente();
       case 'dipendenti': return this.apriDipendente();
       case 'attivita': return this.apri(ModaleAttivita);
+      case 'unita': return this.apri(ModaleUnitaMisura);
       case 'attrezzature': return this.apri(ModaleAttrezzatura);
       case 'mezzi': return this.apri(ModaleMezzo);
     }
@@ -239,11 +259,21 @@ export class AnagrafichePage implements ViewWillEnter {
   /** Importazione da Excel dell'anagrafica del segmento corrente; al ritorno ionViewWillEnter ricarica gli elenchi. */
   importaDaExcel(): Promise<boolean> {
     const s = this.segmento();
-    return this.router.navigate(['/anagrafiche/importa', s === 'attivita' ? 'tipi-attivita' : s]);
+    const anagrafica = s === 'attivita' ? 'tipi-attivita' : s === 'unita' ? 'unita-misura' : s;
+    return this.router.navigate(['/anagrafiche/importa', anagrafica]);
   }
 
-  async apri(component:typeof ModaleAttivita | typeof ModaleAttrezzatura | typeof ModaleMezzo, dato?: object): Promise<EsitoModale | undefined> {
-    const m = await this.modal.create({ component, componentProps: { dato } });
+  /** L'unità delle ore è di sola lettura. */
+  apriUnita(u: UnitaMisura): Promise<EsitoModale | undefined> | undefined {
+    return u.sistema ? undefined : this.apri(ModaleUnitaMisura, u);
+  }
+
+  async apri(
+    component: typeof ModaleAttivita | typeof ModaleUnitaMisura | typeof ModaleAttrezzatura | typeof ModaleMezzo,
+    dato?: object,
+  ): Promise<EsitoModale | undefined> {
+    const componentProps = component === ModaleAttrezzatura ? { dato, elencoUnita: this.unita() } : { dato };
+    const m = await this.modal.create({ component, componentProps });
     await m.present();
     const { data, role } = await m.onWillDismiss();
     if (role !== 'salvato' && role !== 'eliminato') return undefined;
@@ -265,10 +295,12 @@ export class AnagrafichePage implements ViewWillEnter {
     }
   }
 
-  async riordina(elenco: 'tipi-attivita' | 'attrezzature', ev: ReorderEndCustomEvent) {
-    const sorgente = elenco === 'tipi-attivita' ? this.attivita : this.attrezzature;
-    const visibili = this.filtra<TipoAttivita | Attrezzatura>(sorgente(), this.nome);
-    const nuovi = ev.detail.complete(visibili) as (TipoAttivita | Attrezzatura)[];
+  async riordina(elenco: 'tipi-attivita' | 'unita-misura' | 'attrezzature', ev: ReorderEndCustomEvent): Promise<void> {
+    const visibili: { id: number }[] =
+      elenco === 'tipi-attivita' ? this.filtra(this.attivita(), this.nome)
+      : elenco === 'unita-misura' ? this.filtra(this.unita(), this.nomeUnita)
+      : this.filtra(this.attrezzature(), this.nome);
+    const nuovi = ev.detail.complete(visibili) as { id: number }[];
     try {
       await this.api.riordina(elenco, nuovi.map((x) => x.id));
     } catch (e) {

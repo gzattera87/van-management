@@ -6,9 +6,9 @@ using Rapportini.Infrastructure.Persistenza;
 namespace Rapportini.Api.Funzionalita;
 
 /// <summary>
-/// Attività e attrezzature di esempio per ogni nuova azienda (valori indicativi, l'amministratore li corregge).
-/// Idempotente: non inserisce nulla in un catalogo già popolato.
-/// Le aziende esistenti prima della migration Anagrafiche li ricevono dallo script della migration.
+/// Unità di misura, attività e attrezzature di esempio per ogni nuova azienda (valori indicativi, l'amministratore li
+/// corregge). Idempotente: non inserisce nulla in un catalogo già popolato.
+/// Le aziende esistenti li ricevono dagli script delle migration Anagrafiche e UnitaMisura.
 /// </summary>
 public sealed class DatiInizialiAzienda(RapportiniDbContext db) : IDatiInizialiAzienda
 {
@@ -18,16 +18,23 @@ public sealed class DatiInizialiAzienda(RapportiniDbContext db) : IDatiInizialiA
         "Irrigazione", "Semina e trapianti", "Trattamenti", "Sopralluogo", "Progettazione",
     ];
 
+    /// <summary>In ordine di visualizzazione; quella delle ore è l'unità di sistema.</summary>
+    public static readonly (string Sigla, string? Descrizione)[] Unita =
+    [
+        (UnitaMisura.SiglaOre, "ore"), ("pz", "pezzo"), ("sacco", null), ("viaggio", null), ("m³", "metro cubo"),
+        ("kg", "chilogrammo"), ("l", "litro"), ("m", "metro"),
+    ];
+
     public static readonly (string Nome, TipoCosto Tipo, decimal Costo, string Unita)[] Attrezzature =
     [
-        ("Tosaerba", TipoCosto.Orario, 4.00m, Attrezzatura.UnitaOraria),
-        ("Trattorino rasaerba", TipoCosto.Orario, 10.00m, Attrezzatura.UnitaOraria),
-        ("Decespugliatore", TipoCosto.Orario, 5.00m, Attrezzatura.UnitaOraria),
-        ("Tagliasiepi", TipoCosto.Orario, 4.00m, Attrezzatura.UnitaOraria),
-        ("Motosega", TipoCosto.Orario, 5.00m, Attrezzatura.UnitaOraria),
-        ("Soffiatore", TipoCosto.Orario, 3.00m, Attrezzatura.UnitaOraria),
-        ("Cippatrice", TipoCosto.Orario, 25.00m, Attrezzatura.UnitaOraria),
-        ("Piattaforma aerea", TipoCosto.Orario, 30.00m, Attrezzatura.UnitaOraria),
+        ("Tosaerba", TipoCosto.Orario, 4.00m, UnitaMisura.SiglaOre),
+        ("Trattorino rasaerba", TipoCosto.Orario, 10.00m, UnitaMisura.SiglaOre),
+        ("Decespugliatore", TipoCosto.Orario, 5.00m, UnitaMisura.SiglaOre),
+        ("Tagliasiepi", TipoCosto.Orario, 4.00m, UnitaMisura.SiglaOre),
+        ("Motosega", TipoCosto.Orario, 5.00m, UnitaMisura.SiglaOre),
+        ("Soffiatore", TipoCosto.Orario, 3.00m, UnitaMisura.SiglaOre),
+        ("Cippatrice", TipoCosto.Orario, 25.00m, UnitaMisura.SiglaOre),
+        ("Piattaforma aerea", TipoCosto.Orario, 30.00m, UnitaMisura.SiglaOre),
         ("Conferimento verde", TipoCosto.Unitario, 35.00m, "viaggio"),
         ("Terriccio", TipoCosto.Unitario, 8.00m, "sacco"),
     ];
@@ -40,13 +47,25 @@ public sealed class DatiInizialiAzienda(RapportiniDbContext db) : IDatiInizialiA
                 AziendaId = aziendaId, Nome = nome, Ordine = (short)i,
             }));
 
+        if (!await db.UnitaMisura.IgnoreQueryFilters().AnyAsync(x => x.AziendaId == aziendaId, ct))
+            db.UnitaMisura.AddRange(Unita.Select((u, i) => new UnitaMisura
+            {
+                AziendaId = aziendaId, Sigla = u.Sigla, Descrizione = u.Descrizione, Ordine = (short)i,
+                Sistema = u.Sigla == UnitaMisura.SiglaOre,
+            }));
+        // Le attrezzature hanno bisogno degli Id delle unità.
+        await db.SaveChangesAsync(ct);
+
         if (!await db.Attrezzature.IgnoreQueryFilters().AnyAsync(x => x.AziendaId == aziendaId, ct))
-            db.Attrezzature.AddRange(Attrezzature.Select((a, i) => new Attrezzatura
+        {
+            var unita = await db.UnitaMisura.IgnoreQueryFilters().Where(x => x.AziendaId == aziendaId && x.Attivo)
+                .ToDictionaryAsync(x => x.Sigla, x => x.Id, ct);
+            db.Attrezzature.AddRange(Attrezzature.Where(a => unita.ContainsKey(a.Unita)).Select((a, i) => new Attrezzatura
             {
                 AziendaId = aziendaId, Nome = a.Nome, TipoCosto = a.Tipo, Costo = a.Costo,
-                UnitaMisura = a.Unita, Ordine = (short)i,
+                UnitaMisuraId = unita[a.Unita], Ordine = (short)i,
             }));
-
-        await db.SaveChangesAsync(ct);
+            await db.SaveChangesAsync(ct);
+        }
     }
 }

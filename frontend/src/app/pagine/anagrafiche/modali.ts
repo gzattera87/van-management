@@ -1,12 +1,12 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, type OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   IonButton, IonButtons, IonContent, IonHeader, IonInput, IonItem, IonLabel, IonList, IonNote,
-  IonSegment, IonSegmentButton, IonText, IonTitle, IonToggle, IonToolbar, ModalController,
+  IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonText, IonTitle, IonToggle, IonToolbar, ModalController,
 } from '@ionic/angular';
 import { AnagraficheService } from '../../core/anagrafiche.service';
 import { messaggioErroreApi } from '../../core/errori';
-import { Attrezzatura, Dipendente, Mezzo, Ruolo, TipoAttivita, TipoCosto } from '../../core/modelli';
+import type { Attrezzatura, Dipendente, Mezzo, Ruolo, TipoAttivita, TipoCosto, UnitaMisura } from '../../core/modelli';
 
 /** Esito di una modale: `salvato` (con il nuovo stato) o `eliminato`; `undefined` se annullata. */
 export type EsitoModale = 'salvato' | 'eliminato';
@@ -174,11 +174,57 @@ export class ModaleAttivita extends Modale {
   elimina() { return this.esegui(() => this.api.elimina('tipi-attivita', this.dato!.id), 'eliminato'); }
 }
 
+// --- Unità di misura ---
+
+@Component({
+  selector: 'app-modale-unita-misura',
+  imports: [...IMPORT_COMUNI, IonToggle, IonNote],
+  template: `${intestazione}
+    <ion-content>
+      <ion-list lines="full">
+        <ion-item>
+          <ion-input label="Sigla (pz, sacco, m³…)" labelPlacement="floating" maxlength="15" [(ngModel)]="sigla" data-testid="campo-sigla" />
+        </ion-item>
+        <ion-item>
+          <ion-input label="Descrizione (facoltativa)" labelPlacement="floating" maxlength="60" [(ngModel)]="descrizione"
+            data-testid="campo-descrizione" />
+        </ion-item>
+        @if (dato) {
+          <ion-item><ion-toggle [(ngModel)]="attivo">Attiva</ion-toggle></ion-item>
+          <ion-item lines="none"><ion-note data-testid="avviso-sigla">La sigla cambia anche nei rapportini già registrati.</ion-note></ion-item>
+        }
+      </ion-list>
+      ${erroreTpl}
+      @if (dato) {
+        <div class="ion-padding"><ion-button expand="block" fill="outline" color="danger" (click)="elimina()" data-testid="elimina">Elimina</ion-button></div>
+      }
+    </ion-content>`,
+})
+export class ModaleUnitaMisura extends Modale implements OnInit {
+  dato?: UnitaMisura;
+  titolo(): string { return this.dato ? 'Unità di misura' : 'Nuova unità di misura'; }
+  sigla = ''; descrizione = ''; attivo = true;
+
+  ngOnInit(): void {
+    const d = this.dato;
+    if (d) Object.assign(this, { sigla: d.sigla, descrizione: d.descrizione ?? '', attivo: d.attivo });
+  }
+
+  valido(): boolean { return !!this.sigla.trim(); }
+
+  salva(): Promise<void> {
+    return this.esegui(() => this.api.salvaUnitaMisura(
+      { sigla: this.sigla.trim(), descrizione: this.descrizione.trim() || null, attivo: this.attivo }, this.dato?.id), 'salvato');
+  }
+
+  elimina(): Promise<void> { return this.esegui(() => this.api.elimina('unita-misura', this.dato!.id), 'eliminato'); }
+}
+
 // --- Attrezzatura o materiale ---
 
 @Component({
   selector: 'app-modale-attrezzatura',
-  imports: [...IMPORT_COMUNI, IonSegment, IonSegmentButton, IonLabel, IonToggle],
+  imports: [...IMPORT_COMUNI, IonSegment, IonSegmentButton, IonLabel, IonToggle, IonSelect, IonSelectOption],
   template: `${intestazione}
     <ion-content>
       <ion-list lines="full">
@@ -191,8 +237,12 @@ export class ModaleAttivita extends Modale {
         </ion-item>
         @if (tipoCosto === 'Unitario') {
           <ion-item>
-            <ion-input label="Unità di misura (pz, sacco, m³, viaggio…)" labelPlacement="floating" maxlength="15"
-              [(ngModel)]="unitaMisura" data-testid="campo-unita" />
+            <ion-select label="Unità di misura" labelPlacement="floating" interface="popover" [(ngModel)]="unitaMisuraId"
+              data-testid="campo-unita">
+              @for (u of scelte(); track u.id) {
+                <ion-select-option [value]="u.id">{{ u.sigla }}{{ u.descrizione ? ' · ' + u.descrizione : '' }}</ion-select-option>
+              }
+            </ion-select>
           </ion-item>
         }
         <ion-item>
@@ -209,27 +259,36 @@ export class ModaleAttivita extends Modale {
 })
 export class ModaleAttrezzatura extends Modale {
   dato?: Attrezzatura;
+  /** Anagrafica delle unità nel suo ordine (componentProps). */
+  elencoUnita: UnitaMisura[] = [];
   titolo() { return this.dato ? 'Attrezzatura' : 'Nuova attrezzatura'; }
-  nome = ''; tipoCosto: TipoCosto = 'Orario'; unitaMisura = ''; costo: number | string | null = null; attivo = true;
+  nome = ''; tipoCosto: TipoCosto = 'Orario'; unitaMisuraId: number | null = null; costo: number | string | null = null; attivo = true;
 
   ngOnInit() {
     const d = this.dato;
     if (d) Object.assign(this, {
-      nome: d.nome, tipoCosto: d.tipoCosto, unitaMisura: d.tipoCosto === 'Unitario' ? d.unitaMisura : '',
+      nome: d.nome, tipoCosto: d.tipoCosto, unitaMisuraId: d.tipoCosto === 'Unitario' ? d.unitaMisuraId : null,
       costo: d.costo, attivo: d.attivo,
     });
   }
 
-  unita() { return this.tipoCosto === 'Orario' ? 'h' : this.unitaMisura.trim() || 'unità'; }
+  /** Unità attive senza le ore, più quella già usata anche se disattivata. */
+  scelte(): UnitaMisura[] {
+    return this.elencoUnita.filter((u) => !u.sistema && (u.attivo || u.id === this.dato?.unitaMisuraId));
+  }
+
+  unita(): string {
+    return this.tipoCosto === 'Orario' ? 'h' : (this.scelte().find((u) => u.id === this.unitaMisuraId)?.sigla ?? 'unità');
+  }
 
   valido() {
-    return !!this.nome.trim() && numero(this.costo) !== null && (this.tipoCosto === 'Orario' || !!this.unitaMisura.trim());
+    return !!this.nome.trim() && numero(this.costo) !== null && (this.tipoCosto === 'Orario' || this.unitaMisuraId !== null);
   }
 
   salva() {
     return this.esegui(() => this.api.salvaAttrezzatura({
       nome: this.nome.trim(), tipoCosto: this.tipoCosto, costo: numero(this.costo)!,
-      unitaMisura: this.tipoCosto === 'Orario' ? 'h' : this.unitaMisura.trim(), attivo: this.attivo,
+      unitaMisuraId: this.tipoCosto === 'Orario' ? null : this.unitaMisuraId, attivo: this.attivo,
     }, this.dato?.id), 'salvato');
   }
 

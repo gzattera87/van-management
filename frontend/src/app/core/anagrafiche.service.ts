@@ -4,10 +4,11 @@ import { firstValueFrom } from 'rxjs';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import {
   Attrezzatura, AttrezzaturaInput, Cliente, ClienteInput, ContrattoCanone, ContrattoCanoneInput, Dipendente, DipendenteInput, EsitoRicalcolo, Impostazioni,
-  IndirizzoCliente, IndirizzoInput, Mezzo, MezzoInput, Sede, SedeInput, TipoAttivita, TipoAttivitaInput,
+  IndirizzoCliente, IndirizzoInput, Mezzo, MezzoInput, Sede, SedeInput, TipoAttivita, TipoAttivitaInput, UnitaMisura,
+  UnitaMisuraInput,
 } from './modelli';
 
-export type Elenco = 'tipi-attivita' | 'attrezzature' | 'mezzi';
+export type Elenco = 'tipi-attivita' | 'unita-misura' | 'attrezzature' | 'mezzi';
 
 /** Chiamate all'area amministrativa delle anagrafiche dell'azienda corrente. */
 @Injectable({ providedIn: 'root' })
@@ -29,6 +30,9 @@ export class AnagraficheService {
   tipiAttivita() { return firstValueFrom(this.http.get<TipoAttivita[]>(this.url('tipi-attivita'))); }
   salvaTipoAttivita(x: TipoAttivitaInput, id?: number) { return this.salva<TipoAttivita>('tipi-attivita', x, id); }
 
+  unitaMisura(): Promise<UnitaMisura[]> { return firstValueFrom(this.http.get<UnitaMisura[]>(this.url('unita-misura'))); }
+  salvaUnitaMisura(x: UnitaMisuraInput, id?: number): Promise<UnitaMisura> { return this.salva<UnitaMisura>('unita-misura', x, id); }
+
   attrezzature() { return firstValueFrom(this.http.get<Attrezzatura[]>(this.url('attrezzature'))); }
   salvaAttrezzatura(x: AttrezzaturaInput, id?: number) { return this.salva<Attrezzatura>('attrezzature', x, id); }
 
@@ -41,7 +45,7 @@ export class AnagraficheService {
     return r?.disattivato === true;
   }
 
-  riordina(elenco: 'tipi-attivita' | 'attrezzature', ids: number[]) {
+  riordina(elenco: Exclude<Elenco, 'mezzi'>, ids: number[]): Promise<void> {
     return firstValueFrom(this.http.put<void>(this.url(`${elenco}/ordine`), { ids }));
   }
 

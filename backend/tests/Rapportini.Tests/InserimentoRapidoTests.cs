@@ -70,7 +70,7 @@ public class InserimentoRapidoTests(PostgresFixture pg) : IAsyncLifetime
         var potatura = await Crea("tipi-attivita", new { nome = "Potatura siepi" });
         var progettazione = await Crea("tipi-attivita", new { nome = "Progettazione", tariffaOraria = 60m });
         var decespugliatore = await Crea("attrezzature", new { nome = "Decespugliatore", tipoCosto = "Orario", costo = 5.00m });
-        var terriccio = await Crea("attrezzature", new { nome = "Terriccio", tipoCosto = "Unitario", costo = 8.00m, unitaMisura = "sacco" });
+        var terriccio = await Crea("attrezzature", new { nome = "Terriccio", tipoCosto = "Unitario", costo = 8.00m, unitaMisuraId = await _f.UnitaIdAsync(d.AziendaA, "sacco") });
         var furgone = await Crea("mezzi", new { nome = "Furgone Ducato", costoKm = 0.45m });
 
         var r = await admin.PostAsJsonAsync(Admin(d.AziendaA, "clienti"), new

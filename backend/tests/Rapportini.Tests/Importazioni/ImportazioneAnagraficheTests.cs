@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using Rapportini.Api.Funzionalita;
 using Rapportini.Api.Funzionalita.Importazioni;
@@ -123,7 +124,11 @@ public class ImportazioneAnagraficheTests(PostgresFixture pg) : IAsyncLifetime
         var d = await _f.CreaDueAziendeAsync();
         await _f.SeedAsync(async db =>
         {
-            db.Attrezzature.Add(new Attrezzatura { AziendaId = d.AziendaA, Nome = "decespugliatore ", TipoCosto = TipoCosto.Orario, Costo = 8 });
+            db.Attrezzature.Add(new Attrezzatura
+            {
+                AziendaId = d.AziendaA, Nome = "decespugliatore ", TipoCosto = TipoCosto.Orario, Costo = 8,
+                UnitaMisuraId = await _f.UnitaIdAsync(d.AziendaA, "h"),
+            });
             await db.SaveChangesAsync();
         });
         var admin = d.AdminA();
@@ -153,6 +158,113 @@ public class ImportazioneAnagraficheTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(12, creati!.Count);
         Assert.All(creati, x => Assert.True(x.Attivo));
         Assert.Equal(Enumerable.Range(0, 12).Select(i => (short)i), creati.Select(x => x.Ordine));
+    }
+
+    // --- Unità di misura delle attrezzature ---
+
+    [Fact]
+    public async Task Modello_attrezzature_propone_le_unita_attive_senza_le_ore()
+    {
+        var d = await _f.CreaDueAziendeAsync();
+        await _f.SeedAsync(db => db.UnitaMisura.IgnoreQueryFilters()
+            .Where(x => x.AziendaId == d.AziendaA && x.Sigla != "h" && x.Sigla != "pz" && x.Sigla != "sacco")
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Attivo, false)));
+
+        var r = await d.AdminA().GetAsync(Url(d.AziendaA, "attrezzature", "modello"));
+        using var wb = new XLWorkbook(new MemoryStream(await r.Content.ReadAsByteArrayAsync()));
+        Assert.Equal(["Unità di misura", "pz", "sacco"],
+            wb.Worksheet("Elenchi").Column(2).CellsUsed().Select(c => c.GetString()));
+        Assert.Equal(2, wb.Worksheet("Attrezzature").DataValidations.Count());
+    }
+
+    [Fact]
+    public async Task Sigla_riconosciuta_senza_distinzione_di_maiuscole_e_spazi()
+    {
+        var d = await _f.CreaDueAziendeAsync();
+        var admin = d.AdminA();
+        var a = await admin.LeggiAnteprimaAsync<DatiAttrezzatura>(d.AziendaA, "attrezzature",
+            Crea(Attrezzature, [["Terriccio", "Unitario", 8, " SACCO"]]));
+        var elemento = Assert.Single(a.Elementi);
+        Assert.Equal(StatoElemento.Valido, elemento.Stato);
+        var sacco = await _f.UnitaIdAsync(d.AziendaA, "sacco");
+        Assert.Equal(("sacco", sacco), (elemento.Dati!.UnitaMisura, elemento.Dati.UnitaMisuraId));
+
+        Assert.Equal(HttpStatusCode.OK, (await admin.ConfermaAsync(d.AziendaA, "attrezzature", a.Validi())).StatusCode);
+        Assert.Equal(sacco, await _f.LeggiAsync(db => db.Attrezzature.IgnoreQueryFilters()
+            .Where(x => x.AziendaId == d.AziendaA).Select(x => x.UnitaMisuraId).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task Unita_sconosciuta_o_di_un_altra_azienda_in_errore_e_non_creata()
+    {
+        var d = await _f.CreaDueAziendeAsync();
+        await _f.SeedAsync(async db =>
+        {
+            db.UnitaMisura.Add(new UnitaMisura { AziendaId = d.AziendaB, Sigla = "bancale" });
+            await db.SaveChangesAsync();
+        });
+        var admin = d.AdminA();
+        var a = await admin.LeggiAnteprimaAsync<DatiAttrezzatura>(d.AziendaA, "attrezzature",
+            Crea(Attrezzature, [["Mattoni", "Unitario", 100, "bancale"], ["Noleggio", "Unitario", 10, "h"]]));
+        Assert.Equal(["Riga 2: Unità di misura sconosciuta: bancale"], a.Elementi[0].Errori);
+        Assert.Equal(["Riga 3: Unità di misura sconosciuta: h"], a.Elementi[1].Errori);
+
+        // Anche inviata a mano, con l'Id dell'unità di B, la conferma non la accetta e non crea nulla.
+        var r = await admin.ConfermaAsync(d.AziendaA, "attrezzature",
+            [new DatiAttrezzatura(2, "Mattoni", TipoCosto.Unitario, 100, "bancale", await _f.UnitaIdAsync(d.AziendaB, "bancale"))]);
+        await Problema(r);
+        Assert.Equal(0, await _f.LeggiAsync(db => db.Attrezzature.IgnoreQueryFilters().CountAsync(x => x.AziendaId == d.AziendaA)));
+        Assert.Equal(0, await _f.LeggiAsync(db => db.UnitaMisura.IgnoreQueryFilters()
+            .CountAsync(x => x.AziendaId == d.AziendaA && x.Sigla == "bancale")));
+    }
+
+    [Fact]
+    public async Task Unita_disattivata_dopo_l_anteprima_conferma_400_e_nulla_salvato()
+    {
+        var d = await _f.CreaDueAziendeAsync();
+        var admin = d.AdminA();
+        var a = await admin.LeggiAnteprimaAsync<DatiAttrezzatura>(d.AziendaA, "attrezzature",
+            Crea(Attrezzature, [["Soffiatore", "Orario", 6, null], ["Terriccio", "Unitario", 8, "sacco"]]));
+        Assert.Equal(2, a.Valide);
+        var sacco = await _f.UnitaIdAsync(d.AziendaA, "sacco");
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync($"/api/v1/aziende/{d.AziendaA}/admin/unita-misura/{sacco}",
+            new { sigla = "sacco", attivo = false })).StatusCode);
+
+        var p = await Problema(await admin.ConfermaAsync(d.AziendaA, "attrezzature", a.Validi()));
+        Assert.True(p.GetProperty("errors").TryGetProperty("riga 3", out _));
+        Assert.Equal(0, await _f.LeggiAsync(db => db.Attrezzature.IgnoreQueryFilters().CountAsync(x => x.AziendaId == d.AziendaA)));
+    }
+
+    // --- Importazione delle unità di misura ---
+
+    [Fact]
+    public async Task Unita_di_misura_modello_gia_presenti_e_conferma_in_coda()
+    {
+        var d = await _f.CreaDueAziendeAsync();
+        var admin = d.AdminA();
+
+        var modello = await admin.GetAsync(Url(d.AziendaA, "unita-misura", "modello"));
+        using (var wb = new XLWorkbook(new MemoryStream(await modello.Content.ReadAsByteArrayAsync())))
+        {
+            Assert.Equal(["Sigla", "Descrizione"], wb.Worksheet("Unità di misura").Row(1).CellsUsed().Select(c => c.GetString()));
+            Assert.True(wb.Worksheets.Contains("Istruzioni"));
+        }
+
+        var a = await admin.LeggiAnteprimaAsync<DatiUnitaMisura>(d.AziendaA, "unita-misura", Crea(["Sigla", "Descrizione"],
+            [["Sacco", "altro testo"], [" bancale ", "pallet"], ["rotolo", null], ["BANCALE", null], ["1234567890123456", null]]));
+        Assert.Equal(
+            [StatoElemento.GiaPresente, StatoElemento.Valido, StatoElemento.Valido, StatoElemento.Errore, StatoElemento.Errore],
+            a.Elementi.Select(e => e.Stato));
+
+        var r = await admin.ConfermaAsync(d.AziendaA, "unita-misura", a.Validi());
+        Assert.Equal(2, (await r.Content.ReadFromJsonAsync<EsitoImportazioneDto>())!.Creati);
+        var unita = await admin.GetFromJsonAsync<List<UnitaMisuraDto>>($"/api/v1/aziende/{d.AziendaA}/admin/unita-misura", Json);
+        Assert.Equal([("bancale", "pallet"), ("rotolo", null)], unita!.TakeLast(2).Select(u => (u.Sigla, u.Descrizione)));
+        Assert.All(unita!.TakeLast(2), u => Assert.True(u.Attivo && !u.Sistema));
+        Assert.Null(unita!.Single(u => u.Sigla == "sacco").Descrizione);
+
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await d.OperatoreA().GetAsync(Url(d.AziendaA, "unita-misura", "modello"))).StatusCode);
     }
 
     // --- Mezzi ---

@@ -126,20 +126,18 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                     b.Property<short>("TipoCosto")
                         .HasColumnType("smallint");
 
-                    b.Property<string>("UnitaMisura")
-                        .IsRequired()
-                        .HasMaxLength(15)
-                        .HasColumnType("character varying(15)");
+                    b.Property<int>("UnitaMisuraId")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
                     b.HasAlternateKey("AziendaId", "Id");
 
+                    b.HasIndex("AziendaId", "UnitaMisuraId");
+
                     b.ToTable("Attrezzature", t =>
                         {
                             t.HasCheckConstraint("CK_Attrezzature_Costo", "\"Costo\" >= 0");
-
-                            t.HasCheckConstraint("CK_Attrezzature_UnitaOraria", "\"TipoCosto\" <> 1 OR \"UnitaMisura\" = 'h'");
                         });
                 });
 
@@ -1129,6 +1127,55 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Rapportini.Domain.Entita.UnitaMisura", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Attivo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<int>("AziendaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Descrizione")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<short>("Ordine")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)0);
+
+                    b.Property<string>("Sigla")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<bool>("Sistema")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.HasKey("Id");
+
+                    b.ToTable("UnitaMisura", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_UnitaMisura_Sistema", "NOT \"Sistema\" OR (\"Attivo\" AND \"Sigla\" = 'h')");
+                        });
+                });
+
             modelBuilder.Entity("Rapportini.Domain.Entita.Utente", b =>
                 {
                     b.Property<int>("Id")
@@ -1253,6 +1300,15 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         .HasForeignKey("AziendaId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.UnitaMisura", "UnitaMisura")
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "UnitaMisuraId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("UnitaMisura");
                 });
 
             modelBuilder.Entity("Rapportini.Domain.Entita.Cliente", b =>
@@ -1530,6 +1586,15 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                 });
 
             modelBuilder.Entity("Rapportini.Domain.Entita.TipoAttivita", b =>
+                {
+                    b.HasOne("Rapportini.Domain.Entita.Azienda", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Rapportini.Domain.Entita.UnitaMisura", b =>
                 {
                     b.HasOne("Rapportini.Domain.Entita.Azienda", null)
                         .WithMany()

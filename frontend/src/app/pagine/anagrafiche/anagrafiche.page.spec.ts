@@ -6,11 +6,13 @@ import { vi } from 'vitest';
 import { AnagraficheService } from '../../core/anagrafiche.service';
 
 import { AnagrafichePage } from './anagrafiche.page';
+import { ModaleUnitaMisura } from './modali';
 
 describe('AnagrafichePage: importazione da Excel', () => {
   const api = {
     dipendenti: vi.fn(() => Promise.resolve([])),
     tipiAttivita: vi.fn(() => Promise.resolve([])),
+    unitaMisura: vi.fn(() => Promise.resolve([])),
     attrezzature: vi.fn(() => Promise.resolve([])),
     mezzi: vi.fn(() => Promise.resolve([])),
     clienti: vi.fn(() => Promise.resolve([])),
@@ -47,6 +49,33 @@ describe('AnagrafichePage: importazione da Excel', () => {
     pagina.segmento.set('attivita');
     await pagina.importaDaExcel();
     expect(naviga).toHaveBeenCalledWith(['/anagrafiche/importa', 'tipi-attivita']);
+  });
+
+  it('il segmento Unità elenca le unità: le ore sono di sistema e non si aprono', async () => {
+    const { fixture, pagina } = await monta();
+    const apri = vi.spyOn(pagina, 'apri').mockResolvedValue(undefined);
+    const pz = { id: 2, sigla: 'pz', descrizione: 'pezzo', ordine: 1, sistema: false, attivo: true };
+    pagina.unita.set([{ id: 1, sigla: 'h', descrizione: 'ore', ordine: 0, sistema: true, attivo: true }, pz]);
+    pagina.segmento.set('unita');
+    fixture.detectChanges();
+
+    const righe = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[data-testid="riga"]');
+    expect(righe.length).toBe(2);
+    expect(righe[0].querySelector('[data-testid="badge-sistema"]')).not.toBeNull();
+    expect(righe[1].querySelector('[data-testid="badge-sistema"]')).toBeNull();
+    expect(righe[1].textContent).toContain('pezzo');
+
+    righe[0].click();
+    expect(apri).not.toHaveBeenCalled();
+    righe[1].click();
+    expect(apri).toHaveBeenCalledWith(ModaleUnitaMisura, pz);
+  });
+
+  it('dal segmento Unità apre anagrafiche/importa/unita-misura', async () => {
+    const { pagina, naviga } = await monta();
+    pagina.segmento.set('unita');
+    await pagina.importaDaExcel();
+    expect(naviga).toHaveBeenCalledWith(['/anagrafiche/importa', 'unita-misura']);
   });
 
   it("al ritorno dall'importazione la lista è ricaricata", async () => {

@@ -68,4 +68,21 @@ public class ModelloExcelTests
         using var tipi = Apri(new TracciatoTipiAttivita());
         Assert.Equal("#,##0.00", tipi.Worksheet("Tipi di attività").Cell(2, 2).Style.NumberFormat.Format);
     }
+
+    private sealed class ModelloConSuggerimenti : IModello
+    {
+        public string Nome => "prova";
+        public string Foglio => "Prova";
+        public IReadOnlyList<ColonnaModello> Colonne { get; } = [new("Unita", "Unità", Suggerimenti: ["pz", "sacco"])];
+        public IReadOnlyList<string> Istruzioni { get; } = [];
+    }
+
+    [Fact]
+    public void Colonna_di_testo_con_suggerimenti_ha_la_tendina_con_solo_avviso()
+    {
+        using var wb = Apri(new ModelloConSuggerimenti());
+        var (valori, stile) = Tendina(wb, wb.Worksheet("Prova"), "Unità");
+        Assert.Equal(["pz", "sacco"], valori);
+        Assert.Equal(XLErrorStyle.Warning, stile);
+    }
 }

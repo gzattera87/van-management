@@ -52,16 +52,32 @@ export interface TipoAttivita {
 }
 export type TipoAttivitaInput = Pick<TipoAttivita, 'nome' | 'tariffaOraria' | 'attivo'>;
 
+export interface UnitaMisura {
+  id: number;
+  sigla: string;
+  descrizione: string | null;
+  ordine: number;
+  /** L'unità delle ore: c'è in ogni azienda e non si modifica. */
+  sistema: boolean;
+  attivo: boolean;
+}
+export type UnitaMisuraInput = Pick<UnitaMisura, 'sigla' | 'descrizione' | 'attivo'>;
+
 export interface Attrezzatura {
   id: number;
   nome: string;
   tipoCosto: TipoCosto;
   costo: number;
+  unitaMisuraId: number;
+  /** Sigla dell'unità `unitaMisuraId`. */
   unitaMisura: string;
   ordine: number;
   attivo: boolean;
 }
-export type AttrezzaturaInput = Pick<Attrezzatura, 'nome' | 'tipoCosto' | 'costo' | 'unitaMisura' | 'attivo'>;
+export type AttrezzaturaInput = Pick<Attrezzatura, 'nome' | 'tipoCosto' | 'costo' | 'attivo'> & {
+  /** Ignorata per il costo orario. */
+  unitaMisuraId: number | null;
+};
 
 export interface Mezzo {
   id: number;

@@ -554,7 +554,7 @@ public static class InterventiEndpoints
         .Include(i => i.Dipendente).Include(i => i.Cliente).Include(i => i.IndirizzoCliente).Include(i => i.Mezzo)
         .Include(i => i.Proposte)
         .Include(i => i.Attivita.OrderBy(r => r.Ordine)).ThenInclude(r => r.TipoAttivita)
-        .Include(i => i.Attrezzature.OrderBy(u => u.Id)).ThenInclude(u => u.Attrezzatura)
+        .Include(i => i.Attrezzature.OrderBy(u => u.Id)).ThenInclude(u => u.Attrezzatura!.UnitaMisura)
         .AsSplitQuery();
 
     private static List<string> Avvisi(int minutiGiorno, bool assente)
@@ -582,7 +582,7 @@ public static class InterventiEndpoints
         i.IndirizzoClienteId, i.IndirizzoCliente!.IndirizzoCompleto, i.IndirizzoCliente.Etichetta, i.MezzoId, i.Mezzo?.Nome,
         i.KmManuali, i.Note, i.MinutiTotali,
         i.Attivita.Select(r => new RigaAttivitaDto(r.TipoAttivitaId, r.TipoAttivita!.Nome, r.Minuti, r.Descrizione)).ToList(),
-        i.Attrezzature.Select(u => new UtilizzoDto(u.AttrezzaturaId, u.Attrezzatura!.Nome, u.Attrezzatura.UnitaMisura, u.Quantita)).ToList(),
+        i.Attrezzature.Select(u => new UtilizzoDto(u.AttrezzaturaId, u.Attrezzatura!.Nome, u.Attrezzatura.UnitaMisura!.Sigla, u.Quantita)).ToList(),
         avvisi, i.Proposte.OrderBy(p => p.Id).Select(p => p.DestinatarioId).ToList());
 
     private static InterventoAdminDto DtoAdmin(Intervento i, List<string> avvisi) => new(i.Id, i.Data, i.DipendenteId,
@@ -592,7 +592,7 @@ public static class InterventiEndpoints
         i.ImportoTrasferta, i.ImportoTotale, i.CreatoDaId, i.ModificatoDaId, i.ModificatoIl,
         i.Attivita.Select(r => new RigaAttivitaAdminDto(r.TipoAttivitaId, r.TipoAttivita!.Nome, r.Minuti, r.Descrizione,
             r.TariffaApplicata, r.Importo)).ToList(),
-        i.Attrezzature.Select(u => new UtilizzoAdminDto(u.AttrezzaturaId, u.Attrezzatura!.Nome, u.Attrezzatura.UnitaMisura,
+        i.Attrezzature.Select(u => new UtilizzoAdminDto(u.AttrezzaturaId, u.Attrezzatura!.Nome, u.Attrezzatura.UnitaMisura!.Sigla,
             u.Quantita, u.TipoCostoApplicato, u.CostoApplicato, u.Importo)).ToList(),
         avvisi);
 }
