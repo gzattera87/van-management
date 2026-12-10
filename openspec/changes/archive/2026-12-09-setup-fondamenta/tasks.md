@@ -1,10 +1,10 @@
 ## 1. Infrastruttura e account
 
-- [ ] 1.1 Creare progetto Firebase (Auth con provider Google ed Email/Password, Hosting)
-- [ ] 1.2 Collegare il progetto GCP, abilitare Cloud Run, Artifact Registry, Secret Manager; budget alert 1 €
-- [ ] 1.3 Creare progetto Neon `green-sheets` (regione EU), database `neondb`, salvare connection string pooled e diretta
+- [x] 1.1 Creare progetto Firebase (Auth con provider Google ed Email/Password, Hosting)
+- [x] 1.2 Collegare il progetto GCP, abilitare Cloud Run, Artifact Registry, Secret Manager; budget alert 1 €
+- [x] 1.3 Creare progetto Neon `green-sheets` (regione EU), database `neondb`, salvare connection string pooled e diretta
 - [x] 1.4 Creare repository GitHub monorepo con `/backend`, `/frontend`, `/openspec`
-- [ ] 1.5 Workload Identity Federation per il deploy da GitHub (come gestione-casa)
+- [x] 1.5 Workload Identity Federation per il deploy da GitHub (come gestione-casa)
 
 ## 2. Backend — base
 
