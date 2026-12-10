@@ -57,6 +57,9 @@ const formatoData = new Intl.DateTimeFormat('it-IT', { day: '2-digit', month: '2
 /** yyyy-MM-dd → "05/12/2026". */
 export const dataIt = (s: string) => formatoData.format(daIso(s));
 
+/** "08:00:00" → "8:00". */
+export const oraBreve = (s: string) => s.slice(0, 5).replace(/^0/, '');
+
 /** Data e ora locali come "09/12 alle 07:42" (età dei dati offline). */
 export function giornoEOra(d: Date): string {
   const due = (n: number) => String(n).padStart(2, '0');

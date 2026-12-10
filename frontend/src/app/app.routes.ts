@@ -20,6 +20,7 @@ export const routes: Routes = [
       { path: 'oggi/nuovo', loadComponent: intervento },
       { path: 'oggi/:id', loadComponent: intervento },
       { path: 'storico', loadComponent: () => import('./pagine/storico/storico.page').then((m) => m.StoricoPage) },
+      { path: 'pianificazione', canActivate: [soloAmministratore], loadComponent: () => import('./pagine/pianificazione/pianificazione.page').then((m) => m.PianificazionePage) },
       { path: 'mese', canActivate: [soloAmministratore], loadComponent: () => import('./pagine/mese/mese.page').then((m) => m.MesePage) },
       { path: 'mese/interventi', canActivate: [soloAmministratore], loadComponent: () => import('./pagine/mese/mese-interventi.page').then((m) => m.MeseInterventiPage) },
       { path: 'mese/intervento/:id', canActivate: [soloAmministratore], data: { admin: true }, loadComponent: intervento },

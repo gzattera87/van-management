@@ -6,6 +6,7 @@ import {
 } from '@ionic/angular';
 import { AnagraficheService } from '../../core/anagrafiche.service';
 import { messaggioErroreApi } from '../../core/errori';
+import { PianificazioneService } from '../../core/pianificazione.service';
 import type { Attrezzatura, Dipendente, Mezzo, Ruolo, TipoAttivita, TipoCosto, UnitaMisura } from '../../core/modelli';
 
 /** Esito di una modale: `salvato` (con il nuovo stato) o `eliminato`; `undefined` se annullata. */
@@ -95,11 +96,34 @@ const erroreTpl = `@if (errore()) { <ion-text color="danger"><p class="ion-paddi
           <ion-button expand="block" fill="outline" [color]="dato.attivo ? 'danger' : 'primary'" (click)="impostaAttivo()" data-testid="attiva-disattiva">
             {{ dato.attivo ? 'Disattiva' : 'Riattiva' }}
           </ion-button>
+          @if (dato.registraOre) {
+            <ion-button expand="block" fill="clear" color="medium" (click)="revocaCalendario()" [disabled]="inCorso() || revocato()"
+              data-testid="revoca-calendario">
+              {{ revocato() ? 'Link del calendario revocato' : 'Revoca il link del calendario' }}
+            </ion-button>
+          }
         </div>
       }
     </ion-content>`,
 })
 export class ModaleDipendente extends Modale {
+  private readonly pianificazione = inject(PianificazioneService);
+  readonly revocato = signal(false);
+
+  /** Il feed di quel dipendente risponde 404 finché non ne genera uno nuovo; la scheda resta aperta. */
+  async revocaCalendario() {
+    this.errore.set('');
+    this.inCorso.set(true);
+    try {
+      await this.pianificazione.revocaCalendario(this.dato!.id);
+      this.revocato.set(true);
+    } catch (e) {
+      this.errore.set(messaggioErroreApi(e));
+    } finally {
+      this.inCorso.set(false);
+    }
+  }
+
   /** Impostato da ModalController (componentProps). */
   dato?: Dipendente;
   titolo() { return this.dato ? 'Dipendente' : 'Nuovo dipendente'; }

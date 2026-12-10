@@ -23,6 +23,8 @@ public class Dipendente : IDiAzienda, IConAudit
     public bool PromemoriaAttivi { get; set; } = true;
     /// <summary>Data (locale dell'azienda) dell'ultimo promemoria giornaliero: al massimo uno al giorno.</summary>
     public DateOnly? UltimoPromemoriaIl { get; set; }
+    /// <summary>Segreto del feed iCalendar personale; null = nessun link attivo.</summary>
+    public string? TokenCalendario { get; set; }
     public int? ModificatoDaId { get; set; }
     public DateTimeOffset CreatoIl { get; set; }
     public DateTimeOffset ModificatoIl { get; set; }

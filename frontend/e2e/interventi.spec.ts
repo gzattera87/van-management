@@ -112,6 +112,7 @@ async function simulaApi(page: Page, opzioni: { iniziali?: ReturnType<typeof daR
       });
       return r.fulfill({ json: { giorni, minutiTotali: giorni.reduce((s, g) => s + g.minuti, 0) } });
     }
+    if (percorso === 'agenda') return r.fulfill({ json: [] });
     return r.fulfill({ status: 404, json: {} });
   });
   return { archivio, richieste };

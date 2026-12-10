@@ -9,6 +9,7 @@ import {
   IonSegmentButton, IonSelect, IonSelectOption, IonText, IonTextarea, IonTitle, IonToolbar, NavController,
   ToastController, ViewWillEnter,
 } from '@ionic/angular';
+import { AgendaService } from '../../core/agenda.service';
 import { BozzaIntervento, BozzaInterventoService } from '../../core/bozza-intervento.service';
 import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
@@ -18,7 +19,7 @@ import { erroreDiRete, messaggioErroreApi } from '../../core/errori';
 import { durata, etichettaGiorno, oggiIso } from '../../core/formati';
 import { AdminInterventiService, InterventiService, ProposteService } from '../../core/interventi.service';
 import {
-  AVVISO_ASSENZA, AVVISO_OLTRE_10_ORE, ClienteOperatore, Intervento, InterventoInput, IndirizzoOperatore, Proposta, Suggerimenti,
+  AgendaVoce, AVVISO_ASSENZA, AVVISO_OLTRE_10_ORE, ClienteOperatore, Intervento, InterventoInput, IndirizzoOperatore, Proposta, Suggerimenti,
 } from '../../core/modelli';
 import { NotificheService } from '../../core/notifiche.service';
 import { IndirizzoVicino, PosizioneService } from '../../core/posizione.service';
@@ -56,7 +57,8 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
  * dai recenti), "Come l'ultima volta", attività con chip e stepper della durata, attrezzature, mezzo, colleghi presenti
  * e una sezione "Altro" con note e km manuali. Salva sempre visibile in fondo; il nuovo intervento resta in bozza.
  * Con la rotta `/mese/intervento/:id` (data `admin`) l'Amministratore corregge l'intervento di un dipendente;
- * con `?proposta=<id>` si conferma una proposta di un collega modificandone le durate.
+ * con `?proposta=<id>` si conferma una proposta di un collega modificandone le durate; con `?lavoro=<id>` si registra
+ * un lavoro pianificato, precompilato e collegato (la bozza non si usa né si tocca).
  */
 @Component({
   selector: 'app-intervento',
@@ -92,6 +94,9 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
       <ion-list lines="full">
         @if (proposta(); as p) {
           <ion-item lines="none"><ion-note data-testid="nota-proposta">Proposta di {{ p.mittente }}: correggi le durate e conferma</ion-note></ion-item>
+        }
+        @if (lavoro()) {
+          <ion-item lines="none"><ion-note data-testid="nota-lavoro">Dal lavoro pianificato: controlla e salva</ion-note></ion-item>
         }
         @if (chiaveCoda()) {
           <ion-item lines="none">
@@ -300,6 +305,7 @@ export class InterventoPage implements ViewWillEnter {
   private readonly api = inject(InterventiService);
   private readonly adminApi = inject(AdminInterventiService);
   private readonly proposteApi = inject(ProposteService);
+  private readonly agenda = inject(AgendaService);
   private readonly notifiche = inject(NotificheService);
   private readonly cataloghiSrv = inject(CataloghiService);
   private readonly clientiSrv = inject(ClientiService);
@@ -326,6 +332,10 @@ export class InterventoPage implements ViewWillEnter {
   readonly chiaveCoda = signal<string | null>(null);
   /** Messaggio del server se l'intervento in coda è stato rifiutato ("Da correggere"). */
   readonly erroreCoda = signal<string | null>(null);
+  /** Lavoro pianificato da cui si registra (`?lavoro=<id>`). */
+  readonly lavoro = signal<AgendaVoce | null>(null);
+  /** Collegamento da inviare con il nuovo intervento, anche quando torna dalla coda. */
+  private lavoroId: number | null = null;
   readonly data = signal(oggiIso());
   readonly clienteId = signal<number | null>(null);
   readonly indirizzoId = signal<number | null>(null);
@@ -364,7 +374,7 @@ export class InterventoPage implements ViewWillEnter {
 
   readonly clienti = computed<ClienteOperatore[]>(() => {
     const elenco = this.clientiSrv.clienti() ?? [];
-    const o = this.originale() ?? this.proposta();
+    const o = this.originale() ?? this.proposta() ?? this.lavoro();
     if (!o || elenco.some((c) => c.id === o.clienteId)) return elenco;
     return [...elenco, {
       id: o.clienteId, nome: o.clienteNome,
@@ -468,6 +478,7 @@ export class InterventoPage implements ViewWillEnter {
     if (!id && data && data <= this.oggi) this.data.set(data);
     const propostaId = Number(q.get('proposta') ?? 0);
     const chiave = !id && !this.admin() ? q.get('coda') : null;
+    const lavoroId = !id && !this.admin() ? Number(q.get('lavoro') ?? 0) : 0;
     this.chiaveCoda.set(chiave);
 
     try {
@@ -475,6 +486,7 @@ export class InterventoPage implements ViewWillEnter {
       if (id) this.applica(this.admin() ? await this.adminApi.leggi(id) : await this.api.leggi(id));
       else if (chiave) await this.applicaCoda(chiave);
       else if (propostaId) await this.applicaProposta(propostaId);
+      else if (lavoroId) await this.applicaLavoro(lavoroId);
       else await this.preparaNuovo();
     } catch (e) {
       this.errore.set(messaggio(e));
@@ -485,6 +497,8 @@ export class InterventoPage implements ViewWillEnter {
     this.bozzaAttiva.set(false);
     this.originale.set(null);
     this.proposta.set(null);
+    this.lavoro.set(null);
+    this.lavoroId = null;
     this.chiaveCoda.set(null);
     this.erroreCoda.set(null);
     this.data.set(this.oggi);
@@ -511,12 +525,7 @@ export class InterventoPage implements ViewWillEnter {
    */
   private async preparaNuovo() {
     this.proponi();
-    try {
-      this.suggerimenti.set(await this.api.suggerimenti());
-      this.proponiMezzoDaStorico();
-    } catch {
-      this.suggerimenti.set(null); // offline: si lavora senza suggerimenti
-    }
+    await this.caricaSuggerimenti();
     this.iniziale = JSON.stringify(this.statoBozza());
 
     const bozza = await this.bozzaSrv.leggi();
@@ -528,6 +537,39 @@ export class InterventoPage implements ViewWillEnter {
       if (this.data() === this.oggi) void this.proponiVicino();
     }
     this.bozzaAttiva.set(true);
+  }
+
+  private async caricaSuggerimenti() {
+    try {
+      this.suggerimenti.set(await this.api.suggerimenti());
+      this.proponiMezzoDaStorico();
+    } catch {
+      this.suggerimenti.set(null); // offline: si lavora senza suggerimenti
+    }
+  }
+
+  /**
+   * Lavoro pianificato (dall'agenda, anche senza rete): cliente, indirizzo, attività e durate previste; senza durata
+   * resta da inserire. Le attività nel frattempo disattivate si omettono.
+   */
+  private async applicaLavoro(id: number) {
+    const v = (await this.agenda.elenco(this.data())).voci.find((x) => x.lavoroId === id);
+    if (!v) throw new Error('Lavoro pianificato non più disponibile');
+    this.proponi();
+    this.lavoro.set(v);
+    this.lavoroId = id;
+    this.clienteId.set(v.clienteId);
+    this.indirizzoId.set(v.indirizzoClienteId);
+    const disponibili = v.attivita.filter((a) => this.cataloghi()?.attivita.some((c) => c.id === a.tipoAttivitaId));
+    if (disponibili.length) {
+      this.righe.set(disponibili.map((a) => ({ tipoAttivitaId: a.tipoAttivitaId, minuti: a.minuti ?? 0, descrizione: a.descrizione ?? '' })));
+      this.rigaIniziale = false;
+    }
+    const tolte = v.attivita.length - disponibili.length;
+    await this.caricaSuggerimenti();
+    // Dopo i suggerimenti: l'effetto sull'indirizzo azzera l'avviso quando l'indirizzo cambia.
+    this.vociTolte.set(tolte === 0 ? '' : tolte === 1 ? '1 attività non più disponibile è stata tolta'
+      : `${tolte} attività non più disponibili sono state tolte`);
   }
 
   /** Una riga di attività e l'ultimo mezzo usato su questo dispositivo. */
@@ -599,6 +641,7 @@ export class InterventoPage implements ViewWillEnter {
     const e = await this.coda.leggi(chiave);
     if (!e) throw new Error('Intervento non più in coda: potrebbe essere già stato inviato');
     const p = e.payload;
+    this.lavoroId = p.lavoroPianificatoId ?? null;
     this.erroreCoda.set(e.stato === 'DaCorreggere' ? e.errore : null);
     this.data.set(p.data);
     this.clienteId.set(p.clienteId);
@@ -781,6 +824,7 @@ export class InterventoPage implements ViewWillEnter {
       attrezzature: this.utilizzi().map((u) => ({ attrezzaturaId: u.attrezzaturaId, quantita: this.quantita(u)! })),
       // L'amministratore che corregge non tocca le proposte del dipendente.
       ...(this.admin() ? {} : { colleghiIds: this.colleghiIds() }),
+      ...(this.lavoroId === null ? {} : { lavoroPianificatoId: this.lavoroId }),
     };
   }
 
@@ -805,7 +849,7 @@ export class InterventoPage implements ViewWillEnter {
         : id && this.admin() ? await this.adminApi.modifica(id, this.richiesta())
           : id ? await this.api.modifica(id, this.richiesta()) : await this.creaOAccoda();
       const nuovo = this.nuovo();
-      if (nuovo) {
+      if (nuovo && !this.lavoro()) {
         this.bozzaAttiva.set(false);
         await this.bozzaSrv.scarta();
       }

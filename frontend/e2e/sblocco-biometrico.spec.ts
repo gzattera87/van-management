@@ -70,6 +70,7 @@ async function prepara(page: Page) {
     // L'invio fallisce sempre: gli interventi creati offline restano in coda.
     if (percorso === 'interventi' && r.request().method() === 'POST') return r.fulfill({ status: 500, json: {} });
     if (['interventi', 'proposte', 'assenze'].includes(percorso)) return r.fulfill({ json: [] });
+    if (percorso === 'agenda') return r.fulfill({ json: [] });
     return r.fulfill({ status: 404, json: {} });
   });
 }

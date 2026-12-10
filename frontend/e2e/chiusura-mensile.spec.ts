@@ -123,6 +123,7 @@ async function simulaChiusura(page: Page) {
       s.fatturazione = fatturazione({ ...f, totaleFatturato: s.imponibile + iva() });
       return r.fulfill({ json: riga() });
     }
+    if (percorso === 'agenda') return r.fulfill({ json: [] });
     return r.fulfill({ status: 404, json: {} });
   });
   return { stato: s, richieste };
@@ -201,6 +202,7 @@ test('Operatore: mese chiuso alle modifiche in Oggi e Storico', async ({ page })
     if (percorso === 'assenze') return r.fulfill({ json: [] });
     if (percorso === 'cataloghi') return r.fulfill({ json: { attivita: [], attrezzature: [], mezzi: [], passoMinuti: 15 } });
     if (percorso === 'clienti') return r.fulfill({ json: [] });
+    if (percorso === 'agenda') return r.fulfill({ json: [] });
     return r.fulfill({ status: 404, json: {} });
   });
 

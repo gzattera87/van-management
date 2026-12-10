@@ -245,6 +245,8 @@ export interface InterventoInput {
   attrezzature: { attrezzaturaId: number; quantita: number }[];
   /** Colleghi presenti, che ricevono una proposta; assente = proposte invariate (in modifica). */
   colleghiIds?: number[];
+  /** Lavoro pianificato svolto da questo intervento; conta solo alla creazione. */
+  lavoroPianificatoId?: number | null;
   /** UUID generato sul dispositivo: un nuovo intervento inviato due volte con la stessa chiave non si duplica. */
   chiaveClient?: string;
 }
@@ -544,3 +546,69 @@ export interface CanoneReport {
   comprendeAttrezzature: boolean;
   attivitaComprese: string[];
 }
+
+// --- Pianificazione dei lavori (senza prezzi) ---
+
+export type StatoAssegnazione = 'DaFare' | 'Svolto' | 'NonSvolto';
+export type StatoLavoro = 'Pianificato' | 'Annullato';
+
+export interface AttivitaPrevista { tipoAttivitaId: number; nome: string; minuti: number | null; descrizione: string | null }
+
+export interface AssegnazioneLavoro {
+  dipendenteId: number;
+  nome: string;
+  cognome: string;
+  stato: StatoAssegnazione;
+  /** Assenza a giornata intera nella data del lavoro. */
+  assente: boolean;
+  interventoId: number | null;
+}
+
+export interface LavoroPianificato {
+  id: number;
+  /** yyyy-MM-dd */
+  data: string;
+  /** HH:mm:ss; null = giornata intera. */
+  oraInizio: string | null;
+  clienteId: number;
+  clienteNome: string;
+  indirizzoClienteId: number;
+  indirizzo: string;
+  indirizzoEtichetta: string | null;
+  note: string | null;
+  stato: StatoLavoro;
+  minutiPrevisti: number | null;
+  attivita: AttivitaPrevista[];
+  dipendenti: AssegnazioneLavoro[];
+}
+
+export interface LavoroPianificatoInput {
+  data: string;
+  oraInizio: string | null;
+  clienteId: number;
+  indirizzoClienteId: number;
+  dipendentiIds: number[];
+  attivita: { tipoAttivitaId: number; minuti: number | null; descrizione: string | null }[];
+  note: string | null;
+}
+
+/** Un proprio lavoro nell'agenda. */
+export interface AgendaVoce {
+  lavoroId: number;
+  data: string;
+  oraInizio: string | null;
+  clienteId: number;
+  clienteNome: string;
+  indirizzoClienteId: number;
+  indirizzo: string;
+  indirizzoEtichetta: string | null;
+  indirizzoCompleto: string;
+  attivita: AttivitaPrevista[];
+  note: string | null;
+  colleghi: string[];
+  stato: StatoAssegnazione;
+  interventoId: number | null;
+}
+
+/** Link del proprio feed iCalendar. */
+export interface LinkCalendario { url: string; webcalUrl: string; googleUrl: string }

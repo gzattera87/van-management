@@ -25,6 +25,48 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "unaccent");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Rapportini.Domain.Entita.AssegnazioneLavoro", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AziendaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<int>("DipendenteId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("InterventoId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LavoroPianificatoId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InterventoId")
+                        .IsUnique()
+                        .HasFilter("\"InterventoId\" IS NOT NULL");
+
+                    b.HasIndex("AziendaId", "DipendenteId");
+
+                    b.HasIndex("AziendaId", "LavoroPianificatoId");
+
+                    b.HasIndex("LavoroPianificatoId", "DipendenteId")
+                        .IsUnique();
+
+                    b.ToTable("LavoriPianificatiDipendenti", (string)null);
+                });
+
             modelBuilder.Entity("Rapportini.Domain.Entita.Assenza", b =>
                 {
                     b.Property<int>("Id")
@@ -84,6 +126,48 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                             t.HasCheckConstraint("CK_Assenze_Minuti", "(\"GiornataIntera\" AND \"Minuti\" IS NULL) OR (NOT \"GiornataIntera\" AND \"Minuti\" > 0)");
 
                             t.HasCheckConstraint("CK_Assenze_Tipo", "\"Tipo\" BETWEEN 1 AND 6");
+                        });
+                });
+
+            modelBuilder.Entity("Rapportini.Domain.Entita.AttivitaPrevista", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Descrizione")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("LavoroPianificatoId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Minuti")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<short>("Ordine")
+                        .HasColumnType("smallint");
+
+                    b.Property<int>("TipoAttivitaId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LavoroPianificatoId");
+
+                    b.HasIndex("TipoAttivitaId");
+
+                    b.ToTable("LavoriPianificatiAttivita", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_LavoriPianificatiAttivita_Minuti", "\"Minuti\" IS NULL OR \"Minuti\" > 0");
                         });
                 });
 
@@ -476,6 +560,10 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                     b.Property<short>("Ruolo")
                         .HasColumnType("smallint");
 
+                    b.Property<string>("TokenCalendario")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<DateOnly?>("UltimoPromemoriaIl")
                         .HasColumnType("date");
 
@@ -485,6 +573,10 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ModificatoDaId");
+
+                    b.HasIndex("TokenCalendario")
+                        .IsUnique()
+                        .HasFilter("\"TokenCalendario\" IS NOT NULL");
 
                     b.HasIndex("UtenteId");
 
@@ -740,6 +832,71 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                             t.HasCheckConstraint("CK_Interventi_Importi", "\"ImportoManodopera\" >= 0 AND \"ImportoAttrezzature\" >= 0 AND \"ImportoTrasferta\" >= 0 AND \"ImportoTotale\" >= 0");
 
                             t.HasCheckConstraint("CK_Interventi_KmManuali", "\"KmManuali\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Rapportini.Domain.Entita.LavoroPianificato", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AziendaId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ClienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CreatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateOnly>("Data")
+                        .HasColumnType("date");
+
+                    b.Property<int>("IndirizzoClienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ModificatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<TimeOnly?>("OraInizio")
+                        .HasColumnType("time");
+
+                    b.Property<int>("Sequenza")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<short>("Stato")
+                        .HasColumnType("smallint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatoDaId");
+
+                    b.HasIndex("ModificatoDaId");
+
+                    b.HasIndex("AziendaId", "ClienteId");
+
+                    b.HasIndex("AziendaId", "Data");
+
+                    b.HasIndex("AziendaId", "ClienteId", "IndirizzoClienteId");
+
+                    b.ToTable("LavoriPianificati", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_LavoriPianificati_Sequenza", "\"Sequenza\" >= 0");
                         });
                 });
 
@@ -1263,6 +1420,38 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Rapportini.Domain.Entita.AssegnazioneLavoro", b =>
+                {
+                    b.HasOne("Rapportini.Domain.Entita.Azienda", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.Intervento", null)
+                        .WithMany()
+                        .HasForeignKey("InterventoId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Rapportini.Domain.Entita.Dipendente", "Dipendente")
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "DipendenteId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.LavoroPianificato", "Lavoro")
+                        .WithMany("Assegnazioni")
+                        .HasForeignKey("AziendaId", "LavoroPianificatoId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Dipendente");
+
+                    b.Navigation("Lavoro");
+                });
+
             modelBuilder.Entity("Rapportini.Domain.Entita.Assenza", b =>
                 {
                     b.HasOne("Rapportini.Domain.Entita.Azienda", null)
@@ -1291,6 +1480,23 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         .IsRequired();
 
                     b.Navigation("Dipendente");
+                });
+
+            modelBuilder.Entity("Rapportini.Domain.Entita.AttivitaPrevista", b =>
+                {
+                    b.HasOne("Rapportini.Domain.Entita.LavoroPianificato", null)
+                        .WithMany("Attivita")
+                        .HasForeignKey("LavoroPianificatoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.TipoAttivita", "TipoAttivita")
+                        .WithMany()
+                        .HasForeignKey("TipoAttivitaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("TipoAttivita");
                 });
 
             modelBuilder.Entity("Rapportini.Domain.Entita.Attrezzatura", b =>
@@ -1467,6 +1673,45 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                     b.Navigation("Mezzo");
                 });
 
+            modelBuilder.Entity("Rapportini.Domain.Entita.LavoroPianificato", b =>
+                {
+                    b.HasOne("Rapportini.Domain.Entita.Azienda", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("CreatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("ModificatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.Cliente", "Cliente")
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "ClienteId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.IndirizzoCliente", "IndirizzoCliente")
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "ClienteId", "IndirizzoClienteId")
+                        .HasPrincipalKey("AziendaId", "ClienteId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Cliente");
+
+                    b.Navigation("IndirizzoCliente");
+                });
+
             modelBuilder.Entity("Rapportini.Domain.Entita.Mezzo", b =>
                 {
                     b.HasOne("Rapportini.Domain.Entita.Azienda", null)
@@ -1637,6 +1882,13 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                     b.Navigation("Attrezzature");
 
                     b.Navigation("Proposte");
+                });
+
+            modelBuilder.Entity("Rapportini.Domain.Entita.LavoroPianificato", b =>
+                {
+                    b.Navigation("Assegnazioni");
+
+                    b.Navigation("Attivita");
                 });
 
             modelBuilder.Entity("Rapportini.Domain.Entita.PeriodoMensile", b =>

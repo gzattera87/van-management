@@ -72,6 +72,7 @@ async function simulaApi(page: Page, opzioni: { rifiuta?: string } = {}) {
       archivio.push(nuovo);
       return r.fulfill({ status: 201, json: nuovo });
     }
+    if (percorso === 'agenda') return r.fulfill({ json: [] });
     return r.fulfill({ status: 404, json: {} });
   });
   return { archivio, post };

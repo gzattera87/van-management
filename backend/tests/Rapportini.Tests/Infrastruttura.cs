@@ -208,6 +208,8 @@ public sealed class FcmFinto : Rapportini.Infrastructure.Notifiche.IClientFcm
     private readonly List<Rapportini.Infrastructure.Notifiche.MessaggioPush> _inviati = [];
     /// <summary>Token a cui FCM risponde "non registrato".</summary>
     public HashSet<string> NonRegistrati { get; } = [];
+    /// <summary>FCM irraggiungibile: ogni invio fallisce.</summary>
+    public bool Guasto { get; set; }
 
     public List<Rapportini.Infrastructure.Notifiche.MessaggioPush> Inviati { get { lock (_lock) return [.. _inviati]; } }
     public List<Rapportini.Infrastructure.Notifiche.MessaggioPush> A(string token) => Inviati.Where(m => m.Token == token).ToList();
@@ -216,6 +218,7 @@ public sealed class FcmFinto : Rapportini.Infrastructure.Notifiche.IClientFcm
     public Task<IReadOnlyList<Rapportini.Infrastructure.Notifiche.EsitoInvio>> InviaAsync(
         IReadOnlyList<Rapportini.Infrastructure.Notifiche.MessaggioPush> messaggi, CancellationToken ct)
     {
+        if (Guasto) throw new HttpRequestException("FCM non raggiungibile");
         var esiti = new List<Rapportini.Infrastructure.Notifiche.EsitoInvio>();
         lock (_lock)
             foreach (var m in messaggi)

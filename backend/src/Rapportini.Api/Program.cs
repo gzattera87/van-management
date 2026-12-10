@@ -29,6 +29,7 @@ builder.Services.AddScoped<IStatoPeriodo, StatoPeriodoDb>();
 builder.Services.AddScoped<ListinoProvider>();
 builder.Services.AddSingleton<CalcolatoreImporti>();
 builder.Services.AddScoped<ValidatoreIntervento>();
+builder.Services.AddScoped<ValidatoreLavoro>();
 builder.Services.AddScoped<VerificaMeseService>();
 builder.Services.AddScoped<ReportClienteBuilder>();
 builder.Services.AddScoped<ProspettoOreBuilder>();
@@ -115,9 +116,16 @@ admin.MapGroup("/prospetto-ore").MapProspettoOre();
 admin.MapGroup("/dashboard").MapDashboard();
 admin.MapGroup("/importazioni").MapImportazioni();
 azienda.MapGroup("/preferenze").MapPreferenze();
+admin.MapGroup("/lavori-pianificati").MapLavoriPianificati();
+azienda.MapGroup("/agenda").MapAgenda();
+azienda.MapGroup("/calendario").MapCalendario();
+admin.MapGroup("/dipendenti").MapRevocaCalendario();
 
 // Endpoint interni: solo Cloud Scheduler (OIDC), fuori da /api e dai middleware dell'utente.
 app.MapGroup("/internal/promemoria").RequireAuthorization(Policy.Scheduler).MapPromemoriaInterni();
+
+// Feed iCalendar: i calendari non mandano header di autenticazione, il segreto è nell'URL (fuori da /api).
+app.MapFeedCalendario();
 
 app.Run();
 

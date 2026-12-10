@@ -334,6 +334,20 @@ Il backend calcola i km sede → cliente con la **Geocoding API** (indirizzo →
    `Geocoding API: stato REQUEST_DENIED` (API non abilitata o non consentita dalla chiave);
    un 403 dalla Routes API ha di solito la stessa causa. Uso: **Google Maps Platform › Metriche**.
 
+## 12-quater. Calendario dei dipendenti (change `add-planner`)
+
+Ogni dipendente si iscrive al proprio feed `GET /calendario/<token>.ics`, servito da Cloud Run senza
+login: il segreto è nel link. Non servono API Google, chiavi o costi.
+
+- Il backend compone il link da `Calendario:UrlBase`; il workflow `backend.yml` passa
+  `Calendario__UrlBase` con l'URL del servizio Cloud Run. Se manca (primo deploy in assoluto) usa
+  schema e host della richiesta: dietro Cloud Run il link uscirebbe in `http`, quindi dopo il primo
+  deploy rilancia il workflow.
+- Cambiando l'URL pubblico dell'API i calendari già iscritti smettono di aggiornarsi: i dipendenti
+  devono iscriversi di nuovo dal proprio profilo.
+- **Prova**: nell'app apri *Collega al calendario*, copia il link e aprilo nel browser: deve scaricare
+  un file che inizia con `BEGIN:VCALENDAR`.
+
 ## 13. Verifica finale
 
 - [ ] `firebase projects:list` mostra il progetto; `gcloud config get project` è lo stesso ID

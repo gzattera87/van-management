@@ -42,13 +42,20 @@ describe('ShellPage', () => {
 
   it('Amministratore che registra ore: tutte le schede', async () => {
     const { schede } = await monta(me([azienda(1, 'Amministratore')]));
-    expect(schede).toEqual(['oggi', 'storico', 'mese', 'dashboard', 'anagrafiche', 'impostazioni']);
+    expect(schede).toEqual(['oggi', 'storico', 'pianificazione', 'mese', 'dashboard', 'anagrafiche', 'impostazioni']);
   });
 
   it('Amministratore che non lavora sul campo: niente Oggi, parte da Mese', async () => {
-    const { schede } = await monta(me([azienda(1, 'Amministratore', false)]));
+    const { schede, el } = await monta(me([azienda(1, 'Amministratore', false)]));
     expect(schede).not.toContain('oggi');
+    expect(schede).toContain('pianificazione');
+    expect(el.querySelector('[data-testid="menu-calendario"]')).toBeNull();
     expect(TestBed.inject(AziendaCorrenteService).tabIniziale()).toBe('mese');
+  });
+
+  it('chi registra ore può collegare il calendario', async () => {
+    const { el } = await monta(me([azienda(1, 'Operatore')]));
+    expect(el.querySelector('[data-testid="menu-calendario"]')).not.toBeNull();
   });
 
   it('un\'azienda sola: nessun selettore', async () => {

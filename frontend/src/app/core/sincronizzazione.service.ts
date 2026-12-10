@@ -1,4 +1,5 @@
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
+import { AgendaService } from './agenda.service';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import { CataloghiService } from './cataloghi.service';
 import { ClientiService } from './clienti.service';
@@ -10,7 +11,7 @@ import { InterventiService } from './interventi.service';
 const SINCRONIZZATO_IL = 'sincronizzatoIl';
 
 /**
- * Tiene aggiornate le copie locali dell'azienda corrente (cataloghi, clienti, interventi delle ultime 4 settimane) e
+ * Tiene aggiornate le copie locali dell'azienda corrente (cataloghi, clienti, interventi delle ultime 4 settimane, agenda) e
  * invia la coda: all'avvio, al ritorno della rete e al cambio di azienda. `datiDel` è l'ora dell'ultima
  * sincronizzazione completa, mostrata nella barra offline.
  */
@@ -23,6 +24,7 @@ export class SincronizzazioneService {
   private readonly clienti = inject(ClientiService);
   private readonly interventi = inject(InterventiService);
   private readonly dbLocale = inject(DbLocaleService);
+  private readonly agenda = inject(AgendaService);
   private readonly _datiDel = signal<Date | null>(null);
   private readonly avviato = signal(false);
 
@@ -61,7 +63,11 @@ export class SincronizzazioneService {
   async aggiorna(aziendaId = this.azienda.aziendaId()): Promise<void> {
     if (aziendaId === null || aziendaId !== this.azienda.aziendaId()) return;
     try {
-      await Promise.all([this.cataloghi.carica(), this.clienti.carica(), this.interventi.aggiornaCache()]);
+      await Promise.all([
+        this.cataloghi.carica(), this.clienti.carica(), this.interventi.aggiornaCache(),
+        // L'agenda ha la propria ora dei dati: se non si legge non invalida il resto.
+        this.azienda.registraOre() ? this.agenda.aggiornaCache().catch(() => undefined) : undefined,
+      ]);
     } catch {
       return; // offline o errore del server: restano i dati dell'ultima sincronizzazione
     }

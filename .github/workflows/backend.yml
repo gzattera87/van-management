@@ -66,7 +66,8 @@ jobs:
 
       - name: Deploy su Cloud Run
         run: |
-          # Audience dei token OIDC di Cloud Scheduler: l'URL del servizio (già esistente dopo il primo deploy).
+          # URL del servizio (già esistente dopo il primo deploy): audience dei token OIDC di Cloud Scheduler e radice
+          # dei link ai calendari dei dipendenti.
           API_URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)' 2>/dev/null || true)
           gcloud run deploy "$SERVICE" \
             --image "$IMAGE" --region "$REGION" --platform managed \
@@ -74,5 +75,5 @@ jobs:
             --service-account "rapportini-api@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
             --min-instances 0 --max-instances 2 \
             --cpu-boost \
-            --set-env-vars "Firebase__ProjectId=${{ vars.FIREBASE_PROJECT_ID }},Cors__Origins__0=${{ vars.CORS_ORIGINS }},Scheduler__Audience=$API_URL,Scheduler__ServiceAccount=scheduler-invoker@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com,Notifiche__UrlApp=${{ vars.CORS_ORIGINS }}" \
+            --set-env-vars "Firebase__ProjectId=${{ vars.FIREBASE_PROJECT_ID }},Cors__Origins__0=${{ vars.CORS_ORIGINS }},Scheduler__Audience=$API_URL,Scheduler__ServiceAccount=scheduler-invoker@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com,Notifiche__UrlApp=${{ vars.CORS_ORIGINS }},Calendario__UrlBase=$API_URL" \
             --set-secrets "ConnectionStrings__Rapportini=rapportini-db-pooled:latest,Bootstrap__AdminEmail=rapportini-bootstrap-email:latest,Google__MapsApiKey=rapportini-maps-key:latest"

@@ -142,6 +142,18 @@ public static class TestiNotifiche
         var (h, m) => $"{h} h {m:00}",
     };
 
+    /// <summary>"Nuovo lavoro: Giulia Verdi · gio 12/12 8:00".</summary>
+    public static string LavoroAssegnato(string cliente, DateOnly data, TimeOnly? ora) => $"Nuovo lavoro: {cliente} · {Quando(data, ora)}";
+    public static string LavoroSpostato(string cliente, DateOnly data, TimeOnly? ora) => $"Lavoro spostato: {cliente} · {Quando(data, ora)}";
+    public static string LavoroAnnullato(string cliente, DateOnly data) => $"Lavoro annullato: {cliente} · {Quando(data, null)}";
+
+    private static string Quando(DateOnly data, TimeOnly? ora)
+    {
+        var it = CultureInfo.GetCultureInfo("it-IT");
+        var giorno = data.ToString("ddd dd/MM", it);
+        return ora is { } o ? $"{giorno} {o.ToString("H:mm", it)}" : giorno;
+    }
+
     public static string LinkNuovoIntervento(int aziendaId) => $"/oggi/nuovo?azienda={aziendaId}";
     public static string LinkOggi(int aziendaId, DateOnly data) => $"/oggi?azienda={aziendaId}&data={data:yyyy-MM-dd}";
     public static string LinkMese(int aziendaId) => $"/mese?azienda={aziendaId}";

@@ -48,6 +48,7 @@ async function simulaApi(page: Page) {
       assenze.splice(assenze.findIndex((a) => a.id === Number(id[1])), 1);
       return r.fulfill({ status: 204 });
     }
+    if (percorso === 'agenda') return r.fulfill({ json: [] });
     return r.fulfill({ status: 404, json: {} });
   });
   return { scritture };
@@ -153,6 +154,7 @@ test('Amministratore: tab Ore della scheda Mese ed export per le paghe', async (
         },
       });
     }
+    if (percorso === 'agenda') return r.fulfill({ json: [] });
     return r.fulfill({ status: 404, json: {} });
   });
 

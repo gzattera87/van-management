@@ -3,28 +3,33 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { ActivatedRoute, Router } from '@angular/router';
 import { addIcons } from 'ionicons';
 import {
-  add, alertCircleOutline, airplaneOutline, chevronBack, chevronForward, cloudUploadOutline, constructOutline, ellipsisVertical,
-  lockClosedOutline, peopleOutline,
+  add, alertCircleOutline, airplaneOutline, calendarOutline, chevronBack, chevronForward, cloudUploadOutline, constructOutline,
+  ellipsisVertical, lockClosedOutline, peopleOutline,
 } from 'ionicons/icons';
 import {
   ActionSheetController, AlertController, IonBadge, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle,
   IonCardTitle, IonContent, IonFab, IonFabButton, IonFabList, IonHeader, IonIcon, IonLabel, IonNote, IonText, IonTitle,
   IonToolbar, ModalController, ToastController, ViewWillEnter,
 } from '@ionic/angular';
+import { AgendaService, GIORNI_AGENDA } from '../../core/agenda.service';
 import { AssenzeService, COLORI_ASSENZA, descriviAssenza } from '../../core/assenze.service';
+import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
 import { CodaService, ElementoCodaAzienda, vistaElemento } from '../../core/coda.service';
 import { messaggioErroreApi } from '../../core/errori';
-import { durata, etichettaGiorno, numeroIt, oggiIso, spostaGiorni } from '../../core/formati';
+import { scaricaFile } from '../../core/file';
+import { durata, etichettaGiorno, giornoEOra, numeroIt, oggiIso, oraBreve, spostaGiorni } from '../../core/formati';
 import { InterventiService, ProposteService } from '../../core/interventi.service';
-import { Assenza, AVVISO_OLTRE_10_ORE, Intervento, Proposta } from '../../core/modelli';
+import { AgendaVoce, Assenza, AVVISO_OLTRE_10_ORE, Intervento, Proposta } from '../../core/modelli';
 import { StatoMeseService } from '../../core/periodi.service';
 import { ModaleAssenza } from './modale-assenza';
 
 /**
  * Scheda "Oggi": assenze e proposte dei colleghi in testa, interventi della giornata scelta con il totale ore, il menu
- * "+" per aggiungere un intervento o un'assenza e il menu per copiare un'altra giornata.
+ * "+" per aggiungere un intervento o un'assenza e il menu per copiare un'altra giornata. I lavori pianificati della
+ * giornata si registrano con "Registra"; oggi si vedono anche quelli dei prossimi giorni. Un giorno futuro (dal link di
+ * una notifica) mostra solo i lavori pianificati.
  */
 @Component({
   selector: 'app-oggi',
@@ -38,6 +43,10 @@ import { ModaleAssenza } from './modale-assenza';
     ion-card { margin-bottom: 8px; }
     ul { margin: 4px 0 0; padding-left: 18px; }
     .proposta { border-left: 4px solid var(--ion-color-tertiary); }
+    .lavoro { border-left: 4px solid var(--ion-color-primary); }
+    .lavoro ion-card-title { font-size: 1.1rem; }
+    .lavoro ion-badge { float: right; }
+    h2.sezione { font-size: 1rem; margin: 12px 16px 0; }
     .azioni { display: flex; gap: 4px; margin-top: 8px; }
     .assenza { border-left: 6px solid; }
     .assenza ion-card-title { font-size: 1.1rem; }
@@ -58,13 +67,52 @@ import { ModaleAssenza } from './modale-assenza';
         </ion-buttons>
         <ion-title class="ion-text-center" data-testid="giorno">{{ etichetta() }}</ion-title>
         <ion-buttons slot="end">
-          <ion-button (click)="sposta(1)" [disabled]="eOggi()" aria-label="Giorno successivo" data-testid="giorno-successivo"><ion-icon slot="icon-only" name="chevron-forward" /></ion-button>
+          <ion-button (click)="sposta(1)" [disabled]="eOggi() || futuro()" aria-label="Giorno successivo" data-testid="giorno-successivo"><ion-icon slot="icon-only" name="chevron-forward" /></ion-button>
           <ion-button (click)="menu()" aria-label="Altre azioni" data-testid="menu-giornata"><ion-icon slot="icon-only" name="ellipsis-vertical" /></ion-button>
         </ion-buttons>
       </ion-toolbar>
     </ion-header>
 
     <ion-content>
+      @if (lavori().length) {
+        <h2 class="sezione">Lavori pianificati</h2>
+        @for (v of lavori(); track v.lavoroId) {
+          <ion-card class="lavoro" data-testid="card-lavoro">
+            <ion-card-header>
+              @if (v.stato === 'Svolto') {
+                <ion-badge color="success" data-testid="lavoro-svolto">Svolto</ion-badge>
+              } @else if (lavoriInCoda().has(v.lavoroId)) {
+                <ion-badge color="warning">Da inviare</ion-badge>
+              }
+              <ion-card-title>{{ intestazione(v) }}</ion-card-title>
+              <ion-card-subtitle>{{ v.indirizzoCompleto }}</ion-card-subtitle>
+            </ion-card-header>
+            <ion-card-content>
+              <p>{{ riassunto(v) }}</p>
+              @if (v.note) { <p>{{ v.note }}</p> }
+              <div class="azioni">
+                @if (registrabile(v)) {
+                  <ion-button size="small" (click)="registra(v)" data-testid="registra-lavoro">Registra</ion-button>
+                }
+                <ion-button size="small" fill="outline" (click)="aggiungiAlCalendario(v)" data-testid="aggiungi-calendario">
+                  <ion-icon slot="start" name="calendar-outline" />Aggiungi al calendario
+                </ion-button>
+              </div>
+            </ion-card-content>
+          </ion-card>
+        }
+      } @else if (futuro() && caricato()) {
+        <p class="ion-padding ion-text-center"><ion-note>Nessun lavoro pianificato in questa giornata</ion-note></p>
+      }
+      @if (agendaDel(); as d) {
+        <p class="ion-text-center" data-testid="agenda-offline"><ion-note>Lavori pianificati: dati del {{ giornoEOra(d) }}</ion-note></p>
+      }
+      @if (futuro()) {
+        <div class="ion-text-center">
+          <ion-button fill="clear" (click)="tornaAOggi()" data-testid="torna-a-oggi">Torna a oggi</ion-button>
+        </div>
+      }
+
       @for (a of assenze(); track a.id) {
         <ion-card class="assenza" [style.border-left-color]="colori[a.tipo]" [button]="modificabile()" (click)="apriAssenza(a)" data-testid="card-assenza">
           <ion-card-header>
@@ -98,10 +146,12 @@ import { ModaleAssenza } from './modale-assenza';
         </ion-card>
       }
 
-      <div class="totale">
-        <strong data-testid="totale-ore">{{ totale() }}</strong>
-        <ion-note> · {{ numero() }} {{ numero() === 1 ? 'intervento' : 'interventi' }}</ion-note>
-      </div>
+      @if (!futuro()) {
+        <div class="totale">
+          <strong data-testid="totale-ore">{{ totale() }}</strong>
+          <ion-note> · {{ numero() }} {{ numero() === 1 ? 'intervento' : 'interventi' }}</ion-note>
+        </div>
+      }
       @if (oltre10()) {
         <ion-text color="warning"><p class="ion-text-center" data-testid="avviso-10-ore"><ion-icon name="alert-circle-outline" /> Più di 10 ore oggi: controlla</p></ion-text>
       }
@@ -154,12 +204,36 @@ import { ModaleAssenza } from './modale-assenza';
           </ion-card-content>
         </ion-card>
       } @empty {
-        @if (caricato() && !assenteTuttoIlGiorno() && !inCoda().length) {
+        @if (caricato() && !futuro() && !assenteTuttoIlGiorno() && !inCoda().length) {
           <p class="ion-padding ion-text-center" data-testid="giornata-vuota"><ion-note>Nessun intervento in questa giornata</ion-note></p>
         }
       }
 
-      @if (!modificabile()) {
+      @if (prossimi().length) {
+        <h2 class="sezione">Prossimi lavori</h2>
+        @for (v of prossimi(); track v.lavoroId) {
+          <ion-card class="lavoro" data-testid="card-prossimo">
+            <ion-card-header>
+              <ion-card-subtitle>{{ etichettaGiorno(v.data) }}</ion-card-subtitle>
+              <ion-card-title>{{ intestazione(v) }}</ion-card-title>
+              <ion-card-subtitle>{{ v.indirizzoCompleto }}</ion-card-subtitle>
+            </ion-card-header>
+            <ion-card-content>
+              <p>{{ riassunto(v) }}</p>
+              @if (v.note) { <p>{{ v.note }}</p> }
+              <div class="azioni">
+                <ion-button size="small" fill="outline" (click)="aggiungiAlCalendario(v)" data-testid="aggiungi-calendario">
+                  <ion-icon slot="start" name="calendar-outline" />Aggiungi al calendario
+                </ion-button>
+              </div>
+            </ion-card-content>
+          </ion-card>
+        }
+      }
+
+      @if (futuro()) {
+        <!-- niente da registrare in un giorno futuro -->
+      } @else if (!modificabile()) {
         <p class="ion-text-center" data-testid="mese-chiuso"><ion-note><ion-icon name="lock-closed-outline" /> Mese chiuso alle modifiche</ion-note></p>
       } @else {
         <ion-fab slot="fixed" vertical="bottom" horizontal="end">
@@ -190,6 +264,8 @@ export class OggiPage implements ViewWillEnter {
   private readonly modal = inject(ModalController);
   private readonly clienti = inject(ClientiService);
   private readonly coda = inject(CodaService);
+  private readonly agenda = inject(AgendaService);
+  private readonly azienda = inject(AziendaCorrenteService);
 
   readonly colori = COLORI_ASSENZA;
   readonly data = signal(oggiIso());
@@ -199,12 +275,22 @@ export class OggiPage implements ViewWillEnter {
   readonly assenteTuttoIlGiorno = computed(() => this.assenze().some((a) => a.giornataIntera));
   /** Proposte dei colleghi in attesa per la giornata. */
   readonly proposte = signal<Proposta[]>([]);
+  /** Propri lavori pianificati della giornata mostrata e, solo oggi, dei giorni successivi. */
+  readonly lavori = signal<AgendaVoce[]>([]);
+  readonly prossimi = signal<AgendaVoce[]>([]);
+  /** Ora della copia locale dell'agenda, quando manca la rete. */
+  readonly agendaDel = signal<Date | null>(null);
+  /** Lavori con un intervento ancora in coda: non si registrano di nuovo. */
+  readonly lavoriInCoda = computed(() => new Set(this.coda.elementi().map((e) => e.payload.lavoroPianificatoId)));
+  readonly giornoEOra = giornoEOra;
+  readonly etichettaGiorno = etichettaGiorno;
   readonly caricato = signal(false);
   readonly inCorso = signal(false);
   /** Il mese della giornata accetta nuovi interventi e modifiche (per il ruolo corrente). */
   readonly modificabile = signal(true);
   readonly etichetta = computed(() => etichettaGiorno(this.data()));
-  readonly eOggi = computed(() => this.data() >= oggiIso());
+  readonly eOggi = computed(() => this.data() === oggiIso());
+  readonly futuro = computed(() => this.data() > oggiIso());
   /** Interventi della giornata ancora sul dispositivo (coda dell'azienda corrente), con i nomi dalle copie locali. */
   readonly inCoda = computed(() => this.coda.elementi()
     .filter((e) => e.payload.data === this.data())
@@ -220,7 +306,7 @@ export class OggiPage implements ViewWillEnter {
   constructor() {
     addIcons({
       add, chevronBack, chevronForward, alertCircleOutline, lockClosedOutline, ellipsisVertical, peopleOutline, airplaneOutline,
-      constructOutline, cloudUploadOutline,
+      constructOutline, cloudUploadOutline, calendarOutline,
     });
     // Interventi della coda accettati dal server: si rilegge la giornata (ora sono interventi del server).
     let primo = true;
@@ -231,16 +317,19 @@ export class OggiPage implements ViewWillEnter {
     });
   }
 
-  /** `?data=` arriva dallo Storico o dal modulo dopo il salvataggio. */
+  /** `?data=` arriva dallo Storico, dal modulo dopo il salvataggio o da una notifica (anche per un giorno futuro). */
   ionViewWillEnter() {
     const d = this.route.snapshot.queryParamMap.get('data');
-    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) this.data.set(d > oggiIso() ? oggiIso() : d);
+    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) this.data.set(d);
     void this.carica();
   }
 
+  /** Da un giorno futuro "precedente" riporta a oggi. */
   async sposta(giorni: number) {
-    await this.vaiA(spostaGiorni(this.data(), giorni));
+    await this.vaiA(this.futuro() ? oggiIso() : spostaGiorni(this.data(), giorni));
   }
+
+  tornaAOggi() { return this.vaiA(oggiIso()); }
 
   private async vaiA(data: string) {
     this.data.set(data);
@@ -252,6 +341,7 @@ export class OggiPage implements ViewWillEnter {
     const data = this.data();
     void this.caricaProposte(data);
     void this.caricaAssenze(data);
+    void this.caricaAgenda(data);
     // Nomi per le card della coda: senza rete arrivano dalle copie locali.
     if (!this.cataloghi.cataloghi()) void this.cataloghi.carica().catch(() => undefined);
     if (!this.clienti.clienti()) void this.clienti.carica().catch(() => undefined);
@@ -284,6 +374,51 @@ export class OggiPage implements ViewWillEnter {
       if (data === this.data()) this.assenze.set(elenco);
     } catch {
       if (data === this.data()) this.assenze.set([]);
+    }
+  }
+
+  /** Come le proposte: un errore non impedisce di vedere gli interventi. */
+  private async caricaAgenda(data: string) {
+    const oggi = oggiIso();
+    let voci: AgendaVoce[] = [];
+    let datiDel: Date | null = null;
+    if (this.azienda.registraOre()) {
+      try {
+        ({ voci, datiDel } = await this.agenda.elenco(data, data === oggi ? spostaGiorni(oggi, GIORNI_AGENDA) : data));
+      } catch { /* senza agenda */ }
+    }
+    if (data !== this.data()) return;
+    this.lavori.set(voci.filter((v) => v.data === data));
+    this.prossimi.set(data === oggi ? voci.filter((v) => v.data > oggi) : []);
+    this.agendaDel.set(datiDel);
+  }
+
+  // --- Lavori pianificati ---
+
+  /** "8:00 · Giulia Verdi · Villa". */
+  intestazione(v: AgendaVoce) {
+    return [v.oraInizio ? oraBreve(v.oraInizio) : null, v.clienteNome, v.indirizzoEtichetta].filter(Boolean).join(' · ');
+  }
+
+  /** "Potatura siepi 3 h · con Marco". */
+  riassunto(v: AgendaVoce) {
+    const attivita = v.attivita.map((a) => (a.minuti ? `${a.nome} ${durata(a.minuti)}` : a.nome)).join(', ');
+    return [attivita, v.colleghi.length ? `con ${v.colleghi.join(', ')}` : ''].filter(Boolean).join(' · ');
+  }
+
+  registrabile(v: AgendaVoce) {
+    return !this.futuro() && this.modificabile() && v.stato !== 'Svolto' && !this.lavoriInCoda().has(v.lavoroId);
+  }
+
+  registra(v: AgendaVoce) {
+    return this.router.navigate(['/oggi', 'nuovo'], { queryParams: { lavoro: v.lavoroId, data: v.data } });
+  }
+
+  async aggiungiAlCalendario(v: AgendaVoce) {
+    try {
+      scaricaFile(await this.agenda.ics(v.lavoroId));
+    } catch (e) {
+      await this.avvisa(messaggioErroreApi(e), 'danger');
     }
   }
 
@@ -378,9 +513,9 @@ export class OggiPage implements ViewWillEnter {
 
   async menu() {
     const buttons: { text: string; role?: string; data?: string; htmlAttributes?: Record<string, string> }[] = [];
-    if (this.modificabile())
+    if (this.modificabile() && !this.futuro())
       buttons.push({ text: 'Copia un altro giorno…', data: 'altro', htmlAttributes: { 'data-testid': 'copia-altro-giorno' } });
-    if (!this.eOggi() && this.interventi().length)
+    if (!this.eOggi() && !this.futuro() && this.interventi().length)
       buttons.push({ text: 'Copia su oggi', data: 'oggi', htmlAttributes: { 'data-testid': 'copia-su-oggi' } });
     buttons.push({ text: 'Annulla', role: 'cancel' });
     const s = await this.actionSheet.create({ header: this.etichetta(), buttons });

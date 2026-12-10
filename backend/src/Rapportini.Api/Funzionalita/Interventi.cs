@@ -22,10 +22,11 @@ public record UtilizzoRequest(int AttrezzaturaId, decimal Quantita);
 /// e vengono ignorati: li calcola il server. <see cref="ColleghiIds"/>: colleghi presenti, che ricevono una proposta;
 /// null = proposte invariate (in modifica). <see cref="ChiaveClient"/>: chiave generata dal dispositivo per rendere
 /// idempotente la creazione (coda offline); considerata solo nella creazione dell'operatore.
+/// <see cref="LavoroPianificatoId"/>: lavoro pianificato che l'intervento svolge; considerato solo in creazione.
 /// </summary>
 public record InterventoRequest(int? DipendenteId, DateOnly Data, int ClienteId, int IndirizzoClienteId, int? MezzoId,
     decimal? KmManuali, string? Note, List<RigaAttivitaRequest>? Attivita, List<UtilizzoRequest>? Attrezzature,
-    List<int>? ColleghiIds = null, Guid? ChiaveClient = null);
+    List<int>? ColleghiIds = null, Guid? ChiaveClient = null, int? LavoroPianificatoId = null);
 
 // Vista operatore: nessuna tariffa, costo, km addebitato né importo.
 public record RigaAttivitaDto(int TipoAttivitaId, string Nome, int Minuti, string? Descrizione);
@@ -219,6 +220,8 @@ public static class InterventiEndpoints
     public const int NumeroSuggerimenti = 6;
     public const int GiorniFrequenti = 60;
     public const string ChiaveGiaUsata = "Chiave dell'intervento già usata";
+    public const string LavoroNonAssegnato = "Lavoro non assegnato a questo dipendente";
+    public const string LavoroGiaRegistrato = "Lavoro già registrato";
 
     /// <summary>/aziende/{aziendaId}/interventi: i propri interventi, senza importi.</summary>
     public static void MapInterventiOperatore(this RouteGroupBuilder g)
@@ -396,7 +399,8 @@ public static class InterventiEndpoints
 
     /// <summary>Dipendenze del salvataggio, raccolte per non ripeterle in ogni endpoint.</summary>
     public sealed record Servizi(RapportiniDbContext Db, ContestoRichiesta Ctx, ValidatoreIntervento Validatore,
-        IStatoPeriodo Periodo, ListinoProvider Listino, CalcolatoreImporti Calcolatore, ServizioNotifiche Notifiche);
+        IStatoPeriodo Periodo, ListinoProvider Listino, CalcolatoreImporti Calcolatore, ServizioNotifiche Notifiche,
+        TimeProvider Clock);
 
     // --- Suggerimenti ---
 
@@ -448,6 +452,19 @@ public static class InterventiEndpoints
             return (Esiti.Conflitto(bloccoOrigine), null);
         if (await s.Validatore.VerificaAsync(req, dipendenteId, esistente, ct) is { } errore) return (errore, null);
         if (await s.Periodo.MotivoBloccoAsync(req.Data, s.Ctx.Ruolo, ct) is { } blocco) return (Esiti.Conflitto(blocco), null);
+
+        // Il collegamento al lavoro pianificato nasce solo alla creazione.
+        int? assegnazioneId = null;
+        if (esistente is null && req.LavoroPianificatoId is { } lavoroId)
+        {
+            var a = await s.Db.LavoriPianificatiDipendenti.AsNoTracking()
+                .Where(x => x.LavoroPianificatoId == lavoroId && x.DipendenteId == dipendenteId
+                            && x.Lavoro!.Stato == StatoLavoroPianificato.Pianificato)
+                .Select(x => new { x.Id, x.InterventoId }).FirstOrDefaultAsync(ct);
+            if (a is null) return (Esiti.Campo("lavoroPianificatoId", LavoroNonAssegnato), null);
+            if (a.InterventoId is not null) return (Esiti.Conflitto(LavoroGiaRegistrato), null);
+            assegnazioneId = a.Id;
+        }
 
         var righe = req.Attivita!;
         // La stessa attrezzatura indicata più volte diventa un solo utilizzo con le quantità sommate.
@@ -513,7 +530,21 @@ public static class InterventiEndpoints
         }
 
         if (esistente is null) s.Db.Interventi.Add(i);
-        await s.Db.SaveChangesAsync(ct);
+        // Intervento e collegamento al lavoro insieme (o nella transazione già aperta da chi chiama).
+        await using (var tx = assegnazioneId is not null && s.Db.Database.CurrentTransaction is null
+                         ? await s.Db.Database.BeginTransactionAsync(ct) : null)
+        {
+            await s.Db.SaveChangesAsync(ct);
+            if (assegnazioneId is not null)
+            {
+                // UPDATE condizionato: di due registrazioni concorrenti dello stesso lavoro ne passa una sola.
+                var adesso = s.Clock.GetUtcNow();
+                var collegate = await s.Db.LavoriPianificatiDipendenti.Where(x => x.Id == assegnazioneId && x.InterventoId == null)
+                    .ExecuteUpdateAsync(u => u.SetProperty(x => x.InterventoId, i.Id).SetProperty(x => x.ModificatoIl, adesso), ct);
+                if (collegate == 0) return (Esiti.Conflitto(LavoroGiaRegistrato), null);
+            }
+            if (tx is not null) await tx.CommitAsync(ct);
+        }
         var salvato = await ConDettagli(s.Db).FirstAsync(x => x.Id == i.Id, ct);
         // Notifica ai colleghi appena indicati: un invio non riuscito non annulla il salvataggio.
         await NotificheProposte.InviaAsync(s.Db, s.Notifiche, salvato, nuoviDestinatari, ct);

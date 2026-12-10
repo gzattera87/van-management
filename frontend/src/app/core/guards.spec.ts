@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, UrlTree, provideRouter } from '@angular/router';
+import { routes } from '../app.routes';
 import { AuthService } from './auth.service';
 import { authGuard, aziendaDaLink, soloAmministratore } from './guards';
 import { Me } from './modelli';
@@ -57,6 +58,27 @@ describe('guard', () => {
     expect(await link('/oggi')).toBe(true);
     expect(router.serializeUrl((await link('/oggi/nuovo?azienda=99')) as UrlTree)).toBe('/oggi/nuovo');
     expect(az.aziendaId()).toBe(2);
+  });
+
+  it('link di una notifica di un lavoro: apre Oggi nell\'azienda indicata alla data del lavoro', async () => {
+    config(true, profilo([
+      { id: 1, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Operatore', registraOre: true },
+      { id: 2, ragioneSociale: 'B', dipendenteId: 2, ruolo: 'Operatore', registraOre: true },
+    ]));
+    const az = TestBed.inject(AziendaCorrenteService);
+    await az.imposta(1);
+    const r = (await TestBed.runInInjectionContext(() =>
+      aziendaDaLink({} as never, { url: '/oggi?azienda=2&data=2027-01-05' } as never))) as UrlTree;
+    expect(TestBed.inject(Router).serializeUrl(r)).toBe('/oggi?data=2027-01-05');
+    expect(az.aziendaId()).toBe(2);
+  });
+
+  it('la Pianificazione è riservata all\'Amministratore, anche se non registra ore', async () => {
+    const rotta = routes.flatMap((r) => r.children ?? []).find((r) => r.path === 'pianificazione')!;
+    expect(rotta.canActivate).toEqual([soloAmministratore]);
+    config(true, profilo([{ id: 1, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Amministratore', registraOre: false }]));
+    await TestBed.inject(AziendaCorrenteService).imposta(1);
+    expect(esegui(soloAmministratore)).toBe(true);
   });
 
   it('operatore su pagina amministrativa torna a Oggi', async () => {

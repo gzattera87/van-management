@@ -126,6 +126,14 @@ describe('CodaService', () => {
     expect(await leggi(1)).toEqual([]);
   });
 
+  it('conserva il lavoro pianificato nella richiesta inviata più tardi', async () => {
+    await coda.accoda({ ...input, lavoroPianificatoId: 7 }, 'dal-lavoro');
+    const r = await prossima();
+    expect(r.request.body).toMatchObject({ chiaveClient: 'dal-lavoro', lavoroPianificatoId: 7 });
+    r.flush({}, { status: 201, statusText: 'Created' });
+    await vi.waitFor(() => expect(messaggi).toEqual(['1 intervento inviato']));
+  });
+
   it('modifica e scarto solo sul dispositivo; la modifica rimette "Da inviare"', async () => {
     await inCoda(1, 'a', 1);
     const db = await TestBed.inject(DbLocaleService).db(1);

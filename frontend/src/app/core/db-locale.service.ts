@@ -1,9 +1,9 @@
 import { Injectable } from '@angular/core';
 import { DBSchema, IDBPDatabase, deleteDB, openDB } from 'idb';
-import { Intervento, InterventoInput } from './modelli';
+import { AgendaVoce, Intervento, InterventoInput } from './modelli';
 
 /** Versione dello schema locale: a ogni cambio di store o indici si aggiunge un passo in `migra`. */
-export const VERSIONE_DB = 1;
+export const VERSIONE_DB = 2;
 const PREFISSO_DB = 'rapportini-';
 
 export const nomeDb = (aziendaId: number) => `${PREFISSO_DB}${aziendaId}`;
@@ -21,6 +21,15 @@ export interface GiornoInterventi {
   /** yyyy-MM-dd, chiave dello store. */
   data: string;
   interventi: Intervento[];
+}
+
+/** I propri lavori pianificati di una giornata come li ha restituiti il server l'ultima volta. */
+export interface GiornoAgenda {
+  /** yyyy-MM-dd, chiave dello store. */
+  data: string;
+  voci: AgendaVoce[];
+  /** ISO 8601. */
+  aggiornatoIl: string;
 }
 
 export type StatoCoda = 'DaInviare' | 'InInvio' | 'DaCorreggere';
@@ -43,6 +52,7 @@ export interface SchemaLocale extends DBSchema {
   clienti: { key: string; value: Memorizzato<unknown> };
   interventi: { key: string; value: GiornoInterventi };
   coda: { key: string; value: ElementoCoda; indexes: { creatoIl: string } };
+  agenda: { key: string; value: GiornoAgenda };
   /** Valori sparsi, es. `sincronizzatoIl` (ora dell'ultima sincronizzazione completa). */
   meta: { key: string; value: string };
 }
@@ -60,6 +70,7 @@ function migra(db: DbLocale, vecchia: number, aziendaId: number) {
     // Prima di IndexedDB cataloghi e clienti stavano in localStorage: lo spazio si libera.
     for (const p of ['cataloghi', 'clienti']) localStorage.removeItem(`${p}:${aziendaId}`);
   }
+  if (vecchia < 2) db.createObjectStore('agenda', { keyPath: 'data' });
 }
 
 /**

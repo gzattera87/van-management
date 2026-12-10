@@ -27,7 +27,7 @@ test('Operatore: solo Oggi e Storico, nessun selettore', async ({ page }) => {
 test('Amministratore: tutte le schede', async ({ page }) => {
   await accedi(page, [azienda(1, 'Amministratore')]);
   await expect(page.getByTestId('scheda-oggi')).toBeVisible();
-  expect(await schede(page)).toEqual(['oggi', 'storico', 'mese', 'dashboard', 'anagrafiche', 'impostazioni']);
+  expect(await schede(page)).toEqual(['oggi', 'storico', 'pianificazione', 'mese', 'dashboard', 'anagrafiche', 'impostazioni']);
 });
 
 test('Amministratore che non lavora sul campo: apre Mese, senza Oggi', async ({ page }) => {
@@ -45,7 +45,7 @@ test('Operatore su pagina amministrativa torna a Oggi', async ({ page }) => {
 test('Più aziende: selettore visibile e schede secondo il ruolo nell\'azienda scelta', async ({ page }) => {
   await accedi(page, [azienda(1, 'Amministratore'), azienda(2, 'Operatore')]);
   await expect(page.getByTestId('selettore-azienda')).toBeVisible();
-  expect(await schede(page)).toHaveLength(6);
+  expect(await schede(page)).toHaveLength(7);
 
   await page.getByTestId('selettore-azienda').click();
   await page.getByRole('radio', { name: 'Azienda 2' }).click();
