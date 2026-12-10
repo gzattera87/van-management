@@ -10,5 +10,5 @@ export const environment = {
   },
   // Chiave pubblica VAPID: console Firebase → Impostazioni progetto → Cloud Messaging → Certificati push web.
   // Vuota = notifiche non disponibili.
-  vapidKey: '',
+  vapidKey: 'BOjkY8kXYaRlXtO5Wug_OWd6W4l4EJwiTY7XpvyyPAGejCt07iscgkPYQFJjRmHFwcwDwFcVJUtev6HJuaAKTGQ',
 };
