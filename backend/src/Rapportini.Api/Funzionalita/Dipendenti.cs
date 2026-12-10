@@ -99,7 +99,7 @@ public static class DipendentiEndpoints
             d.CostoOrario, d.CostoInternoOrario, d.Attivo, d.UtenteId != null);
     private static readonly Func<Dipendente, DipendenteDto> DtoDi = Dto.Compile();
 
-    private static void Applica(Dipendente d, DipendenteRequest req)
+    internal static void Applica(Dipendente d, DipendenteRequest req)
     {
         d.Nome = req.Nome.Trim();
         d.Cognome = req.Cognome.Trim();
@@ -131,7 +131,7 @@ public static class DipendentiEndpoints
     /// Se esiste già un account con l'email del dipendente lo collega subito, invece di attendere il suo prossimo login;
     /// salvo che quell'account sia già collegato a un altro dipendente della stessa azienda.
     /// </summary>
-    private static async Task CollegaAsync(Dipendente d, RapportiniDbContext db, CancellationToken ct)
+    internal static async Task CollegaAsync(Dipendente d, RapportiniDbContext db, CancellationToken ct)
     {
         var utenteId = await db.Utenti.Where(u => u.Email.ToLower() == d.Email)
             .OrderBy(u => u.Id).Select(u => (int?)u.Id).FirstOrDefaultAsync(ct);

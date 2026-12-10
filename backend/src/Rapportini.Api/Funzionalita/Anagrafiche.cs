@@ -190,7 +190,7 @@ public static class AnagraficheEndpoints
         return nuovo ? Results.Created((string?)null, dto()) : Results.Ok(dto());
     }
 
-    private static async Task<short> ProssimoOrdineAsync<T>(DbSet<T> set, CancellationToken ct) where T : class
+    internal static async Task<short> ProssimoOrdineAsync<T>(DbSet<T> set, CancellationToken ct) where T : class
         => (short)((await set.MaxAsync(x => (short?)EF.Property<short>(x, "Ordine"), ct) ?? -1) + 1);
 
     // --- Eliminazione e riordino ---

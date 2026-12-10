@@ -466,7 +466,7 @@ public static class ClientiEndpoints
         => db.IndirizziClienti.Where(i => i.ClienteId == ind.ClienteId && i.Id != ind.Id && i.Attivo)
             .OrderByDescending(i => i.Predefinito).ThenBy(i => i.Id).ToListAsync(ct);
 
-    private static IndirizzoCliente NuovoIndirizzo(IndirizzoRequest req)
+    internal static IndirizzoCliente NuovoIndirizzo(IndirizzoRequest req)
     {
         var ind = new IndirizzoCliente { Attivo = true };
         CopiaIndirizzo(ind, req);
@@ -483,7 +483,7 @@ public static class ClientiEndpoints
         ind.NoteAccesso = Vuoto(req.NoteAccesso);
     }
 
-    private static void Applica(Cliente c, ClienteRequest req, ContestoRichiesta ctx)
+    internal static void Applica(Cliente c, ClienteRequest req, ContestoRichiesta ctx)
     {
         c.Tipo = req.Tipo;
         c.Nome = req.Nome.Trim();

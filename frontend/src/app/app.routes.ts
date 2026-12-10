@@ -26,6 +26,7 @@ export const routes: Routes = [
       { path: 'mese/cliente/:clienteId', canActivate: [soloAmministratore], loadComponent: () => import('./pagine/mese/report-cliente.page').then((m) => m.ReportClientePage) },
       { path: 'dashboard', canActivate: [soloAmministratore], loadComponent: () => import('./pagine/dashboard/dashboard.page').then((m) => m.DashboardPage) },
       { path: 'anagrafiche', canActivate: [soloAmministratore], loadComponent: () => import('./pagine/anagrafiche/anagrafiche.page').then((m) => m.AnagrafichePage) },
+      { path: 'anagrafiche/importa/:anagrafica', canActivate: [soloAmministratore], loadComponent: () => import('./pagine/anagrafiche/importazione.page').then((m) => m.ImportazionePage) },
       { path: 'impostazioni', canActivate: [soloAmministratore], loadComponent: () => import('./pagine/impostazioni/impostazioni.page').then((m) => m.ImpostazioniPage) },
       { path: 'piattaforma', canActivate: [soloGestore], loadComponent: () => import('./pagine/piattaforma/piattaforma.page').then((m) => m.PiattaformaPage) },
     ],

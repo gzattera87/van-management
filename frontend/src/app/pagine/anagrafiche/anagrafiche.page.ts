@@ -1,9 +1,9 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { addIcons } from 'ionicons';
-import { add } from 'ionicons/icons';
+import { add, cloudUploadOutline } from 'ionicons/icons';
 import {
-  IonBadge, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonNote,
+  IonBadge, IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonNote,
   IonReorder, IonReorderGroup, IonSearchbar, IonSegment, IonSegmentButton, IonToggle, IonToolbar,
   ModalController, ReorderEndCustomEvent, ToastController, ViewWillEnter,
 } from '@ionic/angular';
@@ -24,7 +24,7 @@ const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR'
   selector: 'app-anagrafiche',
   imports: [
     IonHeader, IonToolbar, IonSegment, IonSegmentButton, IonLabel, IonSearchbar, IonContent, IonList, IonItem,
-    IonNote, IonBadge, IonToggle, IonReorderGroup, IonReorder, IonFab, IonFabButton, IonIcon,
+    IonNote, IonBadge, IonToggle, IonReorderGroup, IonReorder, IonFab, IonFabButton, IonIcon, IonButtons, IonButton,
   ],
   styles: `.riga-disattiva { opacity: 0.55; }`,
   template: `
@@ -40,6 +40,11 @@ const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR'
       </ion-toolbar>
       <ion-toolbar>
         <ion-searchbar placeholder="Cerca" [value]="cerca()" (ionInput)="cerca.set($event.detail.value ?? '')" data-testid="cerca" />
+        <ion-buttons slot="end">
+          <ion-button (click)="importaDaExcel()" title="Importa da Excel" aria-label="Importa da Excel" data-testid="importa-excel">
+            <ion-icon slot="icon-only" name="cloud-upload-outline" />
+          </ion-button>
+        </ion-buttons>
       </ion-toolbar>
     </ion-header>
 
@@ -161,7 +166,7 @@ export class AnagrafichePage implements ViewWillEnter {
   readonly nomeMezzo = (m: Mezzo) => `${m.nome} ${m.targa ?? ''}`;
 
   constructor() {
-    addIcons({ add });
+    addIcons({ add, cloudUploadOutline });
     // Ricerca e filtri dei clienti: si rilegge dal server, con una breve attesa mentre si scrive.
     let primo = true;
     effect(() => {
@@ -231,7 +236,13 @@ export class AnagrafichePage implements ViewWillEnter {
     }
   }
 
-  async apri(component: typeof ModaleAttivita | typeof ModaleAttrezzatura | typeof ModaleMezzo, dato?: object): Promise<EsitoModale | undefined> {
+  /** Importazione da Excel dell'anagrafica del segmento corrente; al ritorno ionViewWillEnter ricarica gli elenchi. */
+  importaDaExcel() {
+    const s = this.segmento();
+    return this.router.navigate(['/anagrafiche/importa', s === 'attivita' ? 'tipi-attivita' : s]);
+  }
+
+  async apri(component:typeof ModaleAttivita | typeof ModaleAttrezzatura | typeof ModaleMezzo, dato?: object): Promise<EsitoModale | undefined> {
     const m = await this.modal.create({ component, componentProps: { dato } });
     await m.present();
     const { data, role } = await m.onWillDismiss();

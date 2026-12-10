@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Rapportini.Api.Auth;
 using Rapportini.Api.Funzionalita;
+using Rapportini.Api.Funzionalita.Importazioni;
 using Rapportini.Domain.Calcolo;
 using Rapportini.Domain.Contesto;
 using Rapportini.Infrastructure.Calcolo;
@@ -111,6 +112,7 @@ azienda.MapGroup("/assenze").MapAssenzeOperatore();
 admin.MapGroup("/assenze").MapAssenzeAdmin();
 admin.MapGroup("/prospetto-ore").MapProspettoOre();
 admin.MapGroup("/dashboard").MapDashboard();
+admin.MapGroup("/importazioni").MapImportazioni();
 azienda.MapGroup("/preferenze").MapPreferenze();
 
 // Endpoint interni: solo Cloud Scheduler (OIDC), fuori da /api e dai middleware dell'utente.
