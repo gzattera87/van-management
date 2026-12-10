@@ -89,8 +89,8 @@ export class NotificheService {
   async guidaIos(): Promise<void> {
     const a = await this.alert.create({
       header: 'Aggiungi alla schermata Home',
-      message: 'Su iPhone i promemoria arrivano solo se Rapportini è sulla schermata Home. In Safari tocca Condividi '
-        + '(il quadrato con la freccia), scegli «Aggiungi alla schermata Home», poi apri Rapportini dall\'icona e '
+      message: 'Su iPhone i promemoria arrivano solo se green-sheets è sulla schermata Home. In Safari tocca Condividi '
+        + '(il quadrato con la freccia), scegli «Aggiungi alla schermata Home», poi apri green-sheets dall\'icona e '
         + 'attiva i promemoria dal menu.',
       buttons: [{ text: 'Ho capito', role: 'cancel' }],
     });
