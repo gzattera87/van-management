@@ -1,7 +1,9 @@
 # offline Specification
 
 ## Purpose
-TBD - created by archiving change add-offline. Update Purpose after archive.
+Usare l'app senza rete, ad esempio in un giardino senza copertura: consultare gli ultimi dati
+sincronizzati e registrare interventi in una coda sul dispositivo, separata per azienda, che viene
+inviata al ritorno della rete senza perdite né duplicati.
 
 ## Requirements
 
