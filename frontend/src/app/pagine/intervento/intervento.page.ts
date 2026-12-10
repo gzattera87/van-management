@@ -95,8 +95,20 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
         @if (proposta(); as p) {
           <ion-item lines="none"><ion-note data-testid="nota-proposta">Proposta di {{ p.mittente }}: correggi le durate e conferma</ion-note></ion-item>
         }
-        @if (lavoro()) {
-          <ion-item lines="none"><ion-note data-testid="nota-lavoro">Dal lavoro pianificato: controlla e salva</ion-note></ion-item>
+        @if (collegamento(); as c) {
+          <ion-item lines="none">
+            @if (clienteId() !== null && clienteId() !== c.clienteId) {
+              <ion-note color="warning" data-testid="nota-lavoro">Cliente diverso dal lavoro pianificato: l'intervento non verrà collegato</ion-note>
+            } @else {
+              <ion-note data-testid="nota-lavoro">{{ lavoro() ? 'Dal lavoro pianificato: controlla e salva' : 'Collegato a un lavoro pianificato' }}</ion-note>
+            }
+            @if (chiaveCoda() || errore()) {
+              <ion-button slot="end" fill="clear" (click)="togliCollegamento()" data-testid="togli-collegamento">Togli il collegamento</ion-button>
+            }
+          </ion-item>
+          @if (indirizzoNonAttivo()) {
+            <ion-item lines="none"><ion-note color="warning" data-testid="indirizzo-non-attivo">L'indirizzo del lavoro non è più attivo: controlla quello scelto</ion-note></ion-item>
+          }
         }
         @if (chiaveCoda()) {
           <ion-item lines="none">
@@ -334,8 +346,9 @@ export class InterventoPage implements ViewWillEnter {
   readonly erroreCoda = signal<string | null>(null);
   /** Lavoro pianificato da cui si registra (`?lavoro=<id>`). */
   readonly lavoro = signal<AgendaVoce | null>(null);
-  /** Collegamento da inviare con il nuovo intervento, anche quando torna dalla coda. */
-  private lavoroId: number | null = null;
+  /** Collegamento da inviare con il nuovo intervento (anche quando torna dalla coda): vale solo per quel cliente. */
+  readonly collegamento = signal<{ lavoroId: number; clienteId: number } | null>(null);
+  readonly indirizzoNonAttivo = signal(false);
   readonly data = signal(oggiIso());
   readonly clienteId = signal<number | null>(null);
   readonly indirizzoId = signal<number | null>(null);
@@ -498,7 +511,8 @@ export class InterventoPage implements ViewWillEnter {
     this.originale.set(null);
     this.proposta.set(null);
     this.lavoro.set(null);
-    this.lavoroId = null;
+    this.collegamento.set(null);
+    this.indirizzoNonAttivo.set(false);
     this.chiaveCoda.set(null);
     this.erroreCoda.set(null);
     this.data.set(this.oggi);
@@ -557,9 +571,14 @@ export class InterventoPage implements ViewWillEnter {
     if (!v) throw new Error('Lavoro pianificato non più disponibile');
     this.proponi();
     this.lavoro.set(v);
-    this.lavoroId = id;
+    this.collegamento.set({ lavoroId: id, clienteId: v.clienteId });
     this.clienteId.set(v.clienteId);
     this.indirizzoId.set(v.indirizzoClienteId);
+    const attivo = this.clientiSrv.clienti()?.find((c) => c.id === v.clienteId);
+    if (attivo && !attivo.indirizzi.some((i) => i.id === v.indirizzoClienteId)) {
+      this.scegliCliente(attivo);
+      this.indirizzoNonAttivo.set(true);
+    }
     const disponibili = v.attivita.filter((a) => this.cataloghi()?.attivita.some((c) => c.id === a.tipoAttivitaId));
     if (disponibili.length) {
       this.righe.set(disponibili.map((a) => ({ tipoAttivitaId: a.tipoAttivitaId, minuti: a.minuti ?? 0, descrizione: a.descrizione ?? '' })));
@@ -641,7 +660,7 @@ export class InterventoPage implements ViewWillEnter {
     const e = await this.coda.leggi(chiave);
     if (!e) throw new Error('Intervento non più in coda: potrebbe essere già stato inviato');
     const p = e.payload;
-    this.lavoroId = p.lavoroPianificatoId ?? null;
+    this.collegamento.set(p.lavoroPianificatoId ? { lavoroId: p.lavoroPianificatoId, clienteId: p.clienteId } : null);
     this.erroreCoda.set(e.stato === 'DaCorreggere' ? e.errore : null);
     this.data.set(p.data);
     this.clienteId.set(p.clienteId);
@@ -824,8 +843,19 @@ export class InterventoPage implements ViewWillEnter {
       attrezzature: this.utilizzi().map((u) => ({ attrezzaturaId: u.attrezzaturaId, quantita: this.quantita(u)! })),
       // L'amministratore che corregge non tocca le proposte del dipendente.
       ...(this.admin() ? {} : { colleghiIds: this.colleghiIds() }),
-      ...(this.lavoroId === null ? {} : { lavoroPianificatoId: this.lavoroId }),
+      ...this.richiestaCollegamento(),
     };
+  }
+
+  private richiestaCollegamento() {
+    const c = this.collegamento();
+    return c && c.clienteId === this.clienteId() ? { lavoroPianificatoId: c.lavoroId } : {};
+  }
+
+  /** L'intervento diventa un intervento normale: serve quando il lavoro non è più collegabile. */
+  togliCollegamento() {
+    this.collegamento.set(null);
+    this.errore.set('');
   }
 
   private righeRichiesta() {
@@ -849,7 +879,8 @@ export class InterventoPage implements ViewWillEnter {
         : id && this.admin() ? await this.adminApi.modifica(id, this.richiesta())
           : id ? await this.api.modifica(id, this.richiesta()) : await this.creaOAccoda();
       const nuovo = this.nuovo();
-      if (nuovo && !this.lavoro()) {
+      // Si scarta solo la bozza di questo modulo: da un lavoro pianificato quella salvata è di un altro intervento.
+      if (nuovo && this.bozzaAttiva()) {
         this.bozzaAttiva.set(false);
         await this.bozzaSrv.scarta();
       }

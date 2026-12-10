@@ -112,6 +112,40 @@ describe('InterventoPage: registrazione da un lavoro pianificato', () => {
     expect(coda.modifica).toHaveBeenCalledWith('k', expect.objectContaining({ lavoroPianificatoId: 7 }));
   });
 
+  it('cambiando cliente il collegamento non si invia', async () => {
+    const p = await monta({ lavoro: '7', data: oggi });
+    p.mezzo.set('nessuno');
+    p.righe.update((r) => r.map((x) => ({ ...x, minuti: 60 })));
+    p.clienteId.set(99);
+    p.indirizzoId.set(1);
+    await p.salva();
+    expect(api.crea).toHaveBeenCalledWith(expect.not.objectContaining({ lavoroPianificatoId: expect.anything() }));
+  });
+
+  it('di un elemento in coda rifiutato si può togliere il collegamento', async () => {
+    coda.leggi.mockResolvedValue({
+      chiave: 'k', stato: 'DaCorreggere', errore: 'Lavoro non assegnato a questo dipendente',
+      payload: {
+        data: oggi, clienteId: 12, indirizzoClienteId: 41, mezzoId: null, kmManuali: null, note: null, attrezzature: [],
+        attivita: [{ tipoAttivitaId: 1, minuti: 60, descrizione: null }], lavoroPianificatoId: 7, chiaveClient: 'k',
+      },
+    });
+    const p = await monta({ coda: 'k' });
+    p.togliCollegamento();
+    await p.salva();
+    expect(coda.modifica).toHaveBeenCalledWith('k', expect.not.objectContaining({ lavoroPianificatoId: expect.anything() }));
+  });
+
+  it('un lavoro non più disponibile non fa perdere la bozza salvata', async () => {
+    const p = await monta({ lavoro: '999', data: oggi });
+    p.clienteId.set(12);
+    p.indirizzoId.set(41);
+    p.mezzo.set('nessuno');
+    p.righe.set([{ tipoAttivitaId: 1, minuti: 60, descrizione: '' }]);
+    await p.salva();
+    expect(bozza.scarta).not.toHaveBeenCalled();
+  });
+
   it('un intervento qualunque non invia il collegamento', async () => {
     const p = await monta({});
     p.clienteId.set(12);

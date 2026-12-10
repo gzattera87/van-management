@@ -414,6 +414,125 @@ public class PianificazioneTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(StatoAssegnazione.DaFare, Stato(await Lavoro(x, soloMarco.Id), x.MarcoId));
     }
 
+    [Fact]
+    public async Task Il_collegamento_vale_solo_per_il_cliente_del_lavoro_e_si_scioglie_in_modifica()
+    {
+        var x = await PreparaAsync();
+        var l = await Pianifica(x, Richiesta(x, Oggi));
+        var interventi = Op(x.AziendaA, "interventi");
+        var altrove = Intervento(x, l.Id);
+        altrove["clienteId"] = x.Condominio;
+        altrove["indirizzoClienteId"] = x.CondominioInd;
+
+        await Rifiutata(await x.Luca.PostAsJsonAsync(interventi, altrove), "lavoroPianificatoId");
+
+        var id = await Registra(x.Luca, interventi, Intervento(x, l.Id));
+        Assert.Equal(HttpStatusCode.OK, (await x.Luca.PutAsJsonAsync($"{interventi}/{id}", Intervento(x, null))).StatusCode);
+        Assert.Equal(StatoAssegnazione.Svolto, Stato(await Lavoro(x, l.Id), x.LucaId));
+        Assert.Equal(HttpStatusCode.OK, (await x.Luca.PutAsJsonAsync($"{interventi}/{id}", altrove)).StatusCode);
+        Assert.Equal(StatoAssegnazione.DaFare, Stato(await Lavoro(x, l.Id), x.LucaId));
+
+        // Spostato dall'Amministratore a un altro dipendente: il lavoro di Luca torna da fare.
+        var secondo = await Registra(x.Luca, interventi, Intervento(x, l.Id));
+        var r = await x.Admin.PutAsJsonAsync(Admin(x.AziendaA, $"interventi/{secondo}"), Intervento(x, null, dipendenteId: x.MarcoId));
+        Assert.True(r.StatusCode == HttpStatusCode.OK, await r.Content.ReadAsStringAsync());
+        var dopo = await Lavoro(x, l.Id);
+        Assert.Equal(StatoAssegnazione.DaFare, Stato(dopo, x.LucaId));
+        Assert.Equal(StatoAssegnazione.DaFare, Stato(dopo, x.MarcoId));
+    }
+
+    [Fact]
+    public async Task La_conferma_di_una_proposta_collega_lo_stesso_lavoro()
+    {
+        var x = await PreparaAsync();
+        var l = await Pianifica(x, Richiesta(x, Oggi));
+        var corpo = Intervento(x, l.Id);
+        corpo["colleghiIds"] = new[] { x.MarcoId };
+        await Registra(x.Luca, Op(x.AziendaA, "interventi"), corpo);
+        var proposta = (await x.Marco.GetFromJsonAsync<List<PropostaDto>>(Op(x.AziendaA, "proposte"), Json))!.Single();
+
+        var r = await x.Marco.PostAsync(Op(x.AziendaA, $"proposte/{proposta.Id}/conferma"), null);
+
+        Assert.True(r.StatusCode == HttpStatusCode.Created, await r.Content.ReadAsStringAsync());
+        Assert.Equal(StatoAssegnazione.Svolto, Stato(await Lavoro(x, l.Id), x.MarcoId));
+    }
+
+    /// <summary>
+    /// Avvia la richiesta mentre un'altra transazione tiene bloccato il lavoro, applica le modifiche concorrenti e
+    /// conferma: la richiesta deve aspettare e decidere sui dati nuovi.
+    /// </summary>
+    private async Task<HttpResponseMessage> Concorrente(int lavoroId, string blocco, Func<Task<HttpResponseMessage>> richiesta,
+        Func<Rapportini.Infrastructure.Persistenza.RapportiniDbContext, Task> modifiche)
+    {
+        Task<HttpResponseMessage> inCorso = null!;
+        await _f.SeedAsync(async db =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var sql = "SELECT 1 FROM \"LavoriPianificati\" WHERE \"Id\" = {0} " + blocco;
+            await db.Database.ExecuteSqlRawAsync(sql, lavoroId);
+            await modifiche(db);
+            inCorso = richiesta();
+            await Task.Delay(1000);
+            Assert.False(inCorso.IsCompleted);
+            await tx.CommitAsync();
+        });
+        return await inCorso;
+    }
+
+    [Fact]
+    public async Task Registrazione_e_annullamento_concorrenti_non_si_sovrappongono()
+    {
+        var x = await PreparaAsync();
+        var l = await Pianifica(x, Richiesta(x, Oggi));
+
+        var r = await Concorrente(l.Id, "FOR UPDATE", () => x.Luca.PostAsJsonAsync(Op(x.AziendaA, "interventi"), Intervento(x, l.Id)),
+            db => db.LavoriPianificati.IgnoreQueryFilters().Where(v => v.Id == l.Id)
+                .ExecuteUpdateAsync(u => u.SetProperty(v => v.Stato, StatoLavoroPianificato.Annullato)));
+
+        await Rifiutata(r, "lavoroPianificatoId");
+    }
+
+    [Fact]
+    public async Task Chi_registra_durante_la_modifica_non_viene_tolto_dal_lavoro()
+    {
+        var x = await PreparaAsync();
+        var l = await Pianifica(x, Richiesta(x, Oggi));
+        var intervento = await Registra(x.Marco, Op(x.AziendaA, "interventi"), Intervento(x, null));
+
+        var r = await Concorrente(l.Id, "FOR SHARE",
+            () => x.Admin.PutAsJsonAsync(Admin(x.AziendaA, $"lavori-pianificati/{l.Id}"), Richiesta(x, Oggi, dipendenti: [x.LucaId])),
+            db => db.LavoriPianificatiDipendenti.IgnoreQueryFilters()
+                .Where(a => a.LavoroPianificatoId == l.Id && a.DipendenteId == x.MarcoId)
+                .ExecuteUpdateAsync(u => u.SetProperty(a => a.InterventoId, intervento)));
+
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+        Assert.Equal(StatoAssegnazione.Svolto, Stato(await Lavoro(x, l.Id), x.MarcoId));
+    }
+
+    [Fact]
+    public async Task Reinvio_arrivato_durante_il_primo_invio_restituisce_l_intervento_salvato()
+    {
+        var x = await PreparaAsync();
+        var l = await Pianifica(x, Richiesta(x, Oggi));
+        var primo = await Registra(x.Luca, Op(x.AziendaA, "interventi"), Intervento(x, null));
+        var chiave = Guid.NewGuid();
+
+        var r = await Concorrente(l.Id, "FOR UPDATE",
+            () => x.Luca.PostAsJsonAsync(Op(x.AziendaA, "interventi"), Intervento(x, l.Id, chiave: chiave)),
+            async db =>
+            {
+                await db.Interventi.IgnoreQueryFilters().Where(i => i.Id == primo)
+                    .ExecuteUpdateAsync(u => u.SetProperty(i => i.ChiaveClient, chiave));
+                await db.LavoriPianificatiDipendenti.IgnoreQueryFilters()
+                    .Where(a => a.LavoroPianificatoId == l.Id && a.DipendenteId == x.LucaId)
+                    .ExecuteUpdateAsync(u => u.SetProperty(a => a.InterventoId, primo));
+            });
+
+        // La richiesta ha già superato il primo controllo della chiave quando il "primo invio" si completa.
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        Assert.Equal(primo, (await Leggi<JsonElement>(r)).GetProperty("id").GetInt32());
+    }
+
     // --- Calendario ---
 
     private static async Task<LinkCalendarioDto> Link(HttpClient c, int azienda)

@@ -135,9 +135,12 @@ const normalizza = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, 
 
       @if (lavoro) {
         <div class="ion-padding">
-          <ion-button expand="block" fill="outline" (click)="duplica()" [disabled]="inCorso()" data-testid="duplica-lavoro">
+          <ion-button expand="block" fill="outline" (click)="duplica()" [disabled]="inCorso() || modificato()" data-testid="duplica-lavoro">
             <ion-icon slot="start" name="copy-outline" />Duplica
           </ion-button>
+          @if (modificato()) {
+            <p class="ion-text-center"><ion-note>Salva le modifiche prima di duplicare</ion-note></p>
+          }
           @if (!annullato()) {
             <ion-button expand="block" fill="outline" color="warning" (click)="annullaLavoro()" [disabled]="inCorso()" data-testid="annulla-lavoro">
               Annulla lavoro
@@ -178,6 +181,9 @@ export class ModaleLavoro implements OnInit {
   private readonly dipendenti = signal<PersonaGriglia[]>([]);
   private readonly originale = signal<LavoroPianificato | null>(null);
 
+  /** Il modulo com'era all'apertura: "Duplica" copia il lavoro salvato, non le modifiche in corso. */
+  private readonly iniziale = signal('');
+  readonly modificato = computed(() => !!this.originale() && JSON.stringify(this.richiesta()) !== this.iniziale());
   readonly annullato = computed(() => this.originale()?.stato === 'Annullato');
   readonly titolo = computed(() => (this.originale() ? 'Lavoro' : 'Nuovo lavoro'));
   private readonly passo = computed(() => this.cataloghiSrv.cataloghi()?.passoMinuti ?? 15);
@@ -186,11 +192,17 @@ export class ModaleLavoro implements OnInit {
   readonly clienti = computed<ClienteOperatore[]>(() => {
     const elenco = this.clientiSrv.clienti() ?? [];
     const l = this.originale();
-    if (!l || elenco.some((c) => c.id === l.clienteId)) return elenco;
-    return [...elenco, {
-      id: l.clienteId, nome: l.clienteNome,
-      indirizzi: [{ id: l.indirizzoClienteId, etichetta: l.indirizzoEtichetta, indirizzoCompleto: l.indirizzo, latitudine: null, longitudine: null, noteAccesso: null, predefinito: true }],
-    }];
+    if (!l) return elenco;
+    const attuale = elenco.find((c) => c.id === l.clienteId);
+    if (attuale?.indirizzi.some((i) => i.id === l.indirizzoClienteId)) return elenco;
+    // Anche l'indirizzo del lavoro resta visibile e selezionabile se nel frattempo disattivato.
+    const indirizzo = {
+      id: l.indirizzoClienteId, etichetta: [l.indirizzoEtichetta, 'non più attivo'].filter(Boolean).join(' · '),
+      indirizzoCompleto: l.indirizzo, latitudine: null, longitudine: null, noteAccesso: null, predefinito: false,
+    };
+    return attuale
+      ? elenco.map((c) => (c === attuale ? { ...c, indirizzi: [...c.indirizzi, indirizzo] } : c))
+      : [...elenco, { id: l.clienteId, nome: l.clienteNome, indirizzi: [indirizzo] }];
   });
   readonly cliente = computed(() => this.clienti().find((c) => c.id === this.clienteId()) ?? null);
   readonly clientiTrovati = computed(() => {
@@ -229,6 +241,7 @@ export class ModaleLavoro implements OnInit {
       this.dipendentiIds.set(l.dipendenti.map((d) => d.dipendenteId));
       this.righe.set(l.attivita.map((a) => ({ tipoAttivitaId: a.tipoAttivitaId, minuti: a.minuti ?? 0, descrizione: a.descrizione ?? '' })));
       this.note.set(l.note ?? '');
+      this.iniziale.set(JSON.stringify(this.richiesta()));
     } else {
       this.data.set(this.dataIniziale);
       if (this.dipendenteIniziale !== null) this.dipendentiIds.set([this.dipendenteIniziale]);

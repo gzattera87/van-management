@@ -148,6 +148,22 @@ per quel dipendente.
 - **WHEN** il dipendente ha già un intervento collegato a quel lavoro e ne salva un secondo con lo stesso `lavoroPianificatoId`
 - **THEN** il sistema risponde 409
 
+#### Scenario: Cliente diverso da quello del lavoro
+- **WHEN** un intervento viene salvato con il `lavoroPianificatoId` di un lavoro di un altro cliente
+- **THEN** il sistema risponde 400; il modulo non invia il collegamento se il dipendente cambia cliente
+
+#### Scenario: Intervento spostato in modifica
+- **WHEN** un intervento collegato viene modificato passando a un altro dipendente o cliente
+- **THEN** il collegamento si scioglie e il lavoro torna Da fare (o Non svolto) per il dipendente di prima
+
+#### Scenario: Conferma di una proposta del lavoro di squadra
+- **WHEN** Marco conferma la proposta di un intervento che Luca ha registrato da un lavoro assegnato a entrambi
+- **THEN** l'intervento di Marco è collegato allo stesso lavoro, che risulta Svolto anche per Marco
+
+#### Scenario: Intervento in coda con un collegamento rifiutato
+- **WHEN** un intervento registrato offline viene rifiutato perché il lavoro non è più collegabile
+- **THEN** il dipendente può togliere il collegamento e inviarlo come intervento normale
+
 #### Scenario: Intervento eliminato
 - **WHEN** Luca elimina l'intervento collegato al lavoro
 - **THEN** il lavoro torna Da fare (o Non svolto se la data è passata) per Luca

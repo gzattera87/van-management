@@ -195,12 +195,17 @@ export class PianificazionePage implements ViewWillEnter {
     }
   }
 
+  /** Numero dell'ultima richiesta: le risposte (e gli errori) delle precedenti si ignorano. */
+  private ultima = 0;
+
   async carica() {
     const lunedi = this.lunedi();
+    const n = ++this.ultima;
     try {
       const lavori = await this.api.elenco(lunedi, spostaGiorni(lunedi, 6), { dipendenteId: this.dipendenteId(), clienteId: this.clienteId() });
-      if (lunedi === this.lunedi()) this.lavori.set(lavori);
+      if (n === this.ultima) this.lavori.set(lavori);
     } catch (e) {
+      if (n !== this.ultima) return;
       this.lavori.set([]);
       await this.avvisa(messaggioErroreApi(e), 'danger');
     }

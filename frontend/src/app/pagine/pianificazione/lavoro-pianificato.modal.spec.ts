@@ -125,6 +125,24 @@ describe('ModaleLavoro', () => {
     expect(api.duplica).toHaveBeenCalledWith(3, '2026-12-24');
   });
 
+  it('un indirizzo non più attivo resta quello mostrato e salvato', async () => {
+    const { m } = await monta({ lavoro: { ...lavoro, indirizzoClienteId: 39, indirizzo: 'Via vecchia' } });
+    expect(m.cliente()!.indirizzi.map((i) => i.id)).toEqual([40, 41, 39]);
+    expect(m.cliente()!.indirizzi[2].etichetta).toBe('non più attivo');
+    expect(m.richiesta().indirizzoClienteId).toBe(39);
+    expect(m.modificato()).toBe(false);
+  });
+
+  it('con modifiche non salvate non si duplica', async () => {
+    const { fixture, m } = await monta({ lavoro });
+    const duplica = () => (fixture.nativeElement as HTMLElement).querySelector('[data-testid="duplica-lavoro"]') as HTMLElement & { disabled: boolean };
+    expect(duplica().disabled).toBe(false);
+    m.ora.set('09:00');
+    fixture.detectChanges();
+    expect(m.modificato()).toBe(true);
+    expect(duplica().disabled).toBe(true);
+  });
+
   it('un lavoro annullato non si salva né si riannulla', async () => {
     const { fixture } = await monta({ lavoro: { ...lavoro, stato: 'Annullato' } });
     const el = fixture.nativeElement as HTMLElement;

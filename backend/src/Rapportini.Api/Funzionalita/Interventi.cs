@@ -222,6 +222,7 @@ public static class InterventiEndpoints
     public const string ChiaveGiaUsata = "Chiave dell'intervento già usata";
     public const string LavoroNonAssegnato = "Lavoro non assegnato a questo dipendente";
     public const string LavoroGiaRegistrato = "Lavoro già registrato";
+    public const string LavoroAltroCliente = "Il cliente è diverso da quello del lavoro pianificato";
 
     /// <summary>/aziende/{aziendaId}/interventi: i propri interventi, senza importi.</summary>
     public static void MapInterventiOperatore(this RouteGroupBuilder g)
@@ -453,16 +454,30 @@ public static class InterventiEndpoints
         if (await s.Validatore.VerificaAsync(req, dipendenteId, esistente, ct) is { } errore) return (errore, null);
         if (await s.Periodo.MotivoBloccoAsync(req.Data, s.Ctx.Ruolo, ct) is { } blocco) return (Esiti.Conflitto(blocco), null);
 
-        // Il collegamento al lavoro pianificato nasce solo alla creazione.
+        // Il collegamento al lavoro pianificato nasce solo alla creazione e si scioglie se in modifica l'intervento passa a
+        // un altro dipendente o cliente.
+        var collega = esistente is null && req.LavoroPianificatoId is not null;
+        var scollega = esistente is not null && (esistente.DipendenteId != dipendenteId || esistente.ClienteId != req.ClienteId);
+        // Intervento e collegamento insieme (o nella transazione già aperta da chi chiama).
+        await using var tx = (collega || scollega) && s.Db.Database.CurrentTransaction is null
+            ? await s.Db.Database.BeginTransactionAsync(ct) : null;
         int? assegnazioneId = null;
-        if (esistente is null && req.LavoroPianificatoId is { } lavoroId)
+        if (collega)
         {
+            var lavoroId = req.LavoroPianificatoId!.Value;
+            await LavoriPianificatiEndpoints.BloccaAsync(s.Db, s.Ctx.AziendaId, lavoroId, condiviso: true, ct);
             var a = await s.Db.LavoriPianificatiDipendenti.AsNoTracking()
                 .Where(x => x.LavoroPianificatoId == lavoroId && x.DipendenteId == dipendenteId
                             && x.Lavoro!.Stato == StatoLavoroPianificato.Pianificato)
-                .Select(x => new { x.Id, x.InterventoId }).FirstOrDefaultAsync(ct);
+                .Select(x => new { x.Id, x.InterventoId, x.Lavoro!.ClienteId }).FirstOrDefaultAsync(ct);
             if (a is null) return (Esiti.Campo("lavoroPianificatoId", LavoroNonAssegnato), null);
-            if (a.InterventoId is not null) return (Esiti.Conflitto(LavoroGiaRegistrato), null);
+            if (a.InterventoId is not null)
+            {
+                // Reinvio arrivato mentre il primo invio era ancora in corso: si risponde con l'intervento già salvato.
+                var gia = chiaveClient is { } chiave ? await GiaInviatoAsync(chiave, s, ct) : null;
+                return (gia ?? Esiti.Conflitto(LavoroGiaRegistrato), null);
+            }
+            if (a.ClienteId != req.ClienteId) return (Esiti.Campo("lavoroPianificatoId", LavoroAltroCliente), null);
             assegnazioneId = a.Id;
         }
 
@@ -530,21 +545,19 @@ public static class InterventiEndpoints
         }
 
         if (esistente is null) s.Db.Interventi.Add(i);
-        // Intervento e collegamento al lavoro insieme (o nella transazione già aperta da chi chiama).
-        await using (var tx = assegnazioneId is not null && s.Db.Database.CurrentTransaction is null
-                         ? await s.Db.Database.BeginTransactionAsync(ct) : null)
+        await s.Db.SaveChangesAsync(ct);
+        var adesso = s.Clock.GetUtcNow();
+        if (assegnazioneId is not null)
         {
-            await s.Db.SaveChangesAsync(ct);
-            if (assegnazioneId is not null)
-            {
-                // UPDATE condizionato: di due registrazioni concorrenti dello stesso lavoro ne passa una sola.
-                var adesso = s.Clock.GetUtcNow();
-                var collegate = await s.Db.LavoriPianificatiDipendenti.Where(x => x.Id == assegnazioneId && x.InterventoId == null)
-                    .ExecuteUpdateAsync(u => u.SetProperty(x => x.InterventoId, i.Id).SetProperty(x => x.ModificatoIl, adesso), ct);
-                if (collegate == 0) return (Esiti.Conflitto(LavoroGiaRegistrato), null);
-            }
-            if (tx is not null) await tx.CommitAsync(ct);
+            // UPDATE condizionato: di due registrazioni concorrenti dello stesso lavoro ne passa una sola.
+            var collegate = await s.Db.LavoriPianificatiDipendenti.Where(x => x.Id == assegnazioneId && x.InterventoId == null)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.InterventoId, i.Id).SetProperty(x => x.ModificatoIl, adesso), ct);
+            if (collegate == 0) return (Esiti.Conflitto(LavoroGiaRegistrato), null);
         }
+        if (scollega)
+            await s.Db.LavoriPianificatiDipendenti.Where(x => x.InterventoId == i.Id)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.InterventoId, (int?)null).SetProperty(x => x.ModificatoIl, adesso), ct);
+        if (tx is not null) await tx.CommitAsync(ct);
         var salvato = await ConDettagli(s.Db).FirstAsync(x => x.Id == i.Id, ct);
         // Notifica ai colleghi appena indicati: un invio non riuscito non annulla il salvataggio.
         await NotificheProposte.InviaAsync(s.Db, s.Notifiche, salvato, nuoviDestinatari, ct);

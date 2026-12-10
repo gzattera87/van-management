@@ -150,6 +150,8 @@ public static class LavoriPianificatiEndpoints
 
         g.MapPut("/{id:int}", async (int id, LavoroPianificatoRequest req, [AsParameters] Servizi s, CancellationToken ct) =>
         {
+            await using var tx = await s.Db.Database.BeginTransactionAsync(ct);
+            await BloccaAsync(s.Db, s.Ctx.AziendaId, id, condiviso: false, ct);
             var l = await PerModificaAsync(s.Db, id, ct);
             if (l is null) return Results.NotFound();
             if (l.Stato == StatoLavoroPianificato.Annullato) return Esiti.Conflitto(LavoroAnnullato);
@@ -166,6 +168,7 @@ public static class LavoriPianificatiEndpoints
             foreach (var dip in voluti.Where(v => l.Assegnazioni.All(a => a.DipendenteId != v)))
                 l.Assegnazioni.Add(new AssegnazioneLavoro { AziendaId = l.AziendaId, DipendenteId = dip });
             await s.Db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
 
             var dto = await LeggiAsync(id, s, ct);
             await NotificaAsync(prima, Istantanea(l, dto.ClienteNome), s, ct);
@@ -186,6 +189,8 @@ public static class LavoriPianificatiEndpoints
 
         g.MapPost("/{id:int}/annulla", async (int id, [AsParameters] Servizi s, CancellationToken ct) =>
         {
+            await using var tx = await s.Db.Database.BeginTransactionAsync(ct);
+            await BloccaAsync(s.Db, s.Ctx.AziendaId, id, condiviso: false, ct);
             var l = await PerModificaAsync(s.Db, id, ct);
             if (l is null) return Results.NotFound();
             if (l.Stato == StatoLavoroPianificato.Annullato) return Results.Ok(await LeggiAsync(id, s, ct));
@@ -195,12 +200,15 @@ public static class LavoriPianificatiEndpoints
             l.Sequenza++;
             l.ModificatoDaId = s.Ctx.DipendenteId;
             await s.Db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             await NotificaAsync(prima, null, s, ct);
             return Results.Ok(await LeggiAsync(id, s, ct));
         });
 
         g.MapDelete("/{id:int}", async (int id, [AsParameters] Servizi s, CancellationToken ct) =>
         {
+            await using var tx = await s.Db.Database.BeginTransactionAsync(ct);
+            await BloccaAsync(s.Db, s.Ctx.AziendaId, id, condiviso: false, ct);
             var l = await PerModificaAsync(s.Db, id, ct);
             if (l is null) return Results.NotFound();
             if (l.Assegnazioni.Any(a => a.InterventoId != null)) return Esiti.Conflitto(ConInterventi);
@@ -209,6 +217,7 @@ public static class LavoriPianificatiEndpoints
             var prima = l.Stato == StatoLavoroPianificato.Pianificato ? Istantanea(l, l.Cliente!.Nome) : null;
             s.Db.LavoriPianificati.Remove(l);
             await s.Db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             await NotificaAsync(prima, null, s, ct);
             return Results.NoContent();
         });
@@ -280,6 +289,15 @@ public static class LavoriPianificatiEndpoints
     /// <summary>Per data e ora; i lavori di giornata intera precedono quelli con ora.</summary>
     internal static List<LavoroPianificato> Ordinati(IEnumerable<LavoroPianificato> lavori)
         => lavori.OrderBy(l => l.Data).ThenBy(l => l.OraInizio.HasValue).ThenBy(l => l.OraInizio).ThenBy(l => l.Id).ToList();
+
+    /// <summary>
+    /// Blocca la riga del lavoro fino alla fine della transazione: condiviso per chi registra l'intervento, esclusivo per
+    /// chi modifica, annulla o elimina il lavoro. Così nessuno dei due decide su dati che l'altro sta cambiando.
+    /// </summary>
+    internal static Task BloccaAsync(RapportiniDbContext db, int aziendaId, int id, bool condiviso, CancellationToken ct)
+        => condiviso
+            ? db.Database.ExecuteSqlAsync($"""SELECT 1 FROM "LavoriPianificati" WHERE "Id" = {id} AND "AziendaId" = {aziendaId} FOR SHARE""", ct)
+            : db.Database.ExecuteSqlAsync($"""SELECT 1 FROM "LavoriPianificati" WHERE "Id" = {id} AND "AziendaId" = {aziendaId} FOR UPDATE""", ct);
 
     private static Task<LavoroPianificato?> PerModificaAsync(RapportiniDbContext db, int id, CancellationToken ct)
         => db.LavoriPianificati.Include(l => l.Cliente).Include(l => l.Assegnazioni).Include(l => l.Attivita).AsSplitQuery()

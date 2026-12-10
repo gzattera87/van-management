@@ -59,7 +59,15 @@ public static class ProposteEndpoints
 
             var righe = req?.Attivita ?? o.Attivita.OrderBy(r => r.Ordine)
                 .Select(r => new RigaAttivitaRequest(r.TipoAttivitaId, r.Minuti, r.Descrizione)).ToList();
-            var richiesta = new InterventoRequest(null, o.Data, o.ClienteId, o.IndirizzoClienteId, null, null, null, righe, []);
+            // Se l'intervento d'origine viene da un lavoro pianificato e il destinatario deve ancora registrarlo, si collega.
+            var lavoroId = await s.Db.LavoriPianificatiDipendenti.Where(a => a.InterventoId == o.Id)
+                .Select(a => (int?)a.LavoroPianificatoId).FirstOrDefaultAsync(ct);
+            if (lavoroId is not null && !await s.Db.LavoriPianificatiDipendenti.AnyAsync(a => a.LavoroPianificatoId == lavoroId
+                    && a.DipendenteId == s.Ctx.DipendenteId && a.InterventoId == null
+                    && a.Lavoro!.Stato == StatoLavoroPianificato.Pianificato && a.Lavoro.ClienteId == o.ClienteId, ct))
+                lavoroId = null;
+            var richiesta = new InterventoRequest(null, o.Data, o.ClienteId, o.IndirizzoClienteId, null, null, null, righe, [],
+                LavoroPianificatoId: lavoroId);
             var v = await validator.ValidateAsync(richiesta, ct);
             if (!v.IsValid) return Esiti.Validazione(v);
 
