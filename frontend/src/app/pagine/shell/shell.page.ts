@@ -10,17 +10,15 @@ import {
   IonListHeader, IonMenuButton, IonNote, IonSelect, MenuController, IonSelectOption, IonTabBar, IonTabButton, IonTabs,
   IonTitle, IonToggle, IonToolbar, ToastController,
 } from '@ionic/angular';
-import { AuthService } from '../../core/auth.service';
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
-import { CataloghiService } from '../../core/cataloghi.service';
-import { ClientiService } from '../../core/clienti.service';
 import { CodaService } from '../../core/coda.service';
 import { ConnessioneService } from '../../core/connessione.service';
-import { DbLocaleService } from '../../core/db-locale.service';
 import { giornoEOra } from '../../core/formati';
 import { NotificheService } from '../../core/notifiche.service';
+import { SbloccoService } from '../../core/sblocco.service';
 import { SessioneService } from '../../core/sessione.service';
 import { SincronizzazioneService } from '../../core/sincronizzazione.service';
+import { UscitaService, avvisoNonInviati } from '../../core/uscita.service';
 
 interface Scheda { tab: string; etichetta: string; icona: string }
 
@@ -55,6 +53,13 @@ interface Scheda { tab: string; etichetta: string; icona: string }
             <ion-item button routerLink="/piattaforma" data-testid="menu-piattaforma"><ion-label>Piattaforma</ion-label></ion-item>
           }
           <ion-item button (click)="esci()" data-testid="menu-esci"><ion-label>Esci</ion-label></ion-item>
+          @if (sblocco.disponibile()) {
+            <ion-item>
+              <ion-toggle [checked]="sblocco.attivo()" (ionChange)="impostaSblocco($event)" data-testid="menu-sblocco">
+                Sblocco con impronta o volto
+              </ion-toggle>
+            </ion-item>
+          }
         </ion-list>
         @if (azienda.registraOre() || notifiche.stato() !== 'non-supportate') {
           <ion-list data-testid="menu-promemoria">
@@ -138,12 +143,10 @@ export class ShellPage {
   readonly connessione = inject(ConnessioneService);
   readonly coda = inject(CodaService);
   readonly notifiche = inject(NotificheService);
-  private readonly auth = inject(AuthService);
+  readonly sblocco = inject(SbloccoService);
+  private readonly uscita = inject(UscitaService);
   private readonly toast = inject(ToastController);
-  private readonly cataloghi = inject(CataloghiService);
-  private readonly clienti = inject(ClientiService);
   private readonly sincronizzazione = inject(SincronizzazioneService);
-  private readonly dbLocale = inject(DbLocaleService);
   private readonly router = inject(Router);
   private readonly alert = inject(AlertController);
   private readonly menu = inject(MenuController);
@@ -216,6 +219,27 @@ export class ShellPage {
     await this.router.navigateByUrl('/' + this.azienda.tabIniziale(), { replaceUrl: true });
   }
 
+  /** Interruttore dello sblocco biometrico: se l'attivazione è annullata torna spento. */
+  async impostaSblocco(evento: CustomEvent<{ checked: boolean }>): Promise<void> {
+    const interruttore = evento.target as HTMLIonToggleElement;
+    if (!evento.detail.checked) {
+      this.sblocco.disattiva();
+      return;
+    }
+    if (!(await this.sblocco.attiva())) {
+      interruttore.checked = false;
+      return;
+    }
+    await (
+      await this.toast.create({
+        message: 'Sblocco con impronta attivo su questo dispositivo',
+        duration: 3000,
+        color: 'success',
+        position: 'top',
+      })
+    ).present();
+  }
+
   /** "Invia ora": la coda subito, poi le copie locali. */
   async inviaOra() {
     this.invioInCorso.set(true);
@@ -229,11 +253,11 @@ export class ShellPage {
 
   /** Con interventi non inviati (in qualunque azienda) si chiede conferma: uscendo, la coda va persa. */
   async esci() {
-    const n = await this.coda.contaTutti();
+    const n = await this.uscita.contaNonInviati();
     if (n > 0) {
       const a = await this.alert.create({
         header: 'Uscire?',
-        message: n === 1 ? '1 intervento non ancora inviato andrà perso' : `${n} interventi non ancora inviati andranno persi`,
+        message: avvisoNonInviati(n),
         buttons: [
           { text: 'Annulla', role: 'cancel', htmlAttributes: { 'data-testid': 'annulla-uscita' } },
           { text: 'Esci comunque', role: 'destructive', htmlAttributes: { 'data-testid': 'esci-comunque' } },
@@ -245,18 +269,6 @@ export class ShellPage {
         return;
       }
     }
-    const aziende = this.azienda.aziende().map((x) => x.id);
-    this.sincronizzazione.ferma();
-    this.coda.svuota();
-    // Prima di uscire (serve ancora il token di accesso): il dispositivo non riceve più le notifiche di questo account.
-    await this.notifiche.rimuoviDispositivo();
-    await this.auth.esci();
-    this.sessione.svuota();
-    this.cataloghi.svuota();
-    this.clienti.svuota();
-    // Cache e code di tutte le aziende: non devono passare a un altro account sullo stesso dispositivo.
-    await this.dbLocale.eliminaTutto(aziende);
-    await this.azienda.imposta(null);
-    await this.router.navigateByUrl('/login', { replaceUrl: true });
+    await this.uscita.esegui();
   }
 }

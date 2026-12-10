@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideIonicAngular } from '@ionic/angular';
@@ -15,7 +16,10 @@ const me = (aziende: AziendaMe[], gestore = false): Me =>
 async function monta(profilo: Me) {
   await TestBed.configureTestingModule({
     imports: [ShellPage],
-    providers: [provideRouter([]), provideIonicAngular(), { provide: AuthService, useValue: {} }],
+    providers: [
+      provideRouter([]), provideIonicAngular(),
+      { provide: AuthService, useValue: { utente: signal(null), pronto: Promise.resolve() } },
+    ],
   }).compileComponents();
   TestBed.inject(SessioneService).me.set(profilo);
   await TestBed.inject(AziendaCorrenteService).inizializza(profilo);

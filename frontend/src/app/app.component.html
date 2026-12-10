@@ -1,3 +1,7 @@
-<ion-app>
+<!-- Sotto la schermata di blocco l'app resta com'è, ma senza focus, tastiera e lettori di schermo. -->
+<ion-app [inert]="sblocco.bloccato()">
   <ion-router-outlet></ion-router-outlet>
 </ion-app>
+@if (sblocco.bloccato()) {
+  <app-blocco />
+}
