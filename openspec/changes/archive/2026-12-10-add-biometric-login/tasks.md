@@ -22,7 +22,7 @@ Nessun task di Backend: il change non tocca API, database né migration (vedi de
 
 - [x] 4.1 Creare `pagine/blocco/blocco.component.ts` (pannello fisso a tutto schermo, "App bloccata", "Sblocca", "Esci dall'account", messaggio "Sblocco non riuscito: riprova", conferma inline "N interventi non ancora inviati andranno persi" con "Annulla"/"Esci comunque"; `data-testid` su pulsanti e messaggi) con tentativo automatico all'apparire; verificare con Vitest del componente: "Annulla" lascia la schermata bloccata, "Esci comunque" chiama `UscitaService.esegui()`
 - [x] 4.2 Montare il componente in `app.component.html` fuori da `ion-app` e impostare `[inert]` su `ion-app` mentre è bloccato (design §4); verificare a mano con `ionic serve` che sotto il blocco non si possa navigare con Tab e che lo stato di un intervento in compilazione resti dopo lo sblocco
-- [ ] 4.3 Aggiungere nel menu di `pagine/shell/shell.page.ts` l'`ion-toggle` "Sblocco con impronta o volto" (`data-testid="menu-sblocco"`), visibile solo se `disponibile()`, con ritorno a spento in caso di annullamento e toast di conferma; verificare a mano su un telefono Android reale (HTTPS) attivazione, riapertura e sblocco
+- [x] 4.3 Aggiungere nel menu di `pagine/shell/shell.page.ts` l'`ion-toggle` "Sblocco con impronta o volto" (`data-testid="menu-sblocco"`), visibile solo se `disponibile()`, con ritorno a spento in caso di annullamento e toast di conferma; verificare a mano su un telefono Android reale (HTTPS) attivazione, riapertura e sblocco
 
 ## 5. Test end-to-end
 
