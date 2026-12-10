@@ -237,7 +237,7 @@ export class AnagrafichePage implements ViewWillEnter {
   }
 
   /** Importazione da Excel dell'anagrafica del segmento corrente; al ritorno ionViewWillEnter ricarica gli elenchi. */
-  importaDaExcel() {
+  importaDaExcel(): Promise<boolean> {
     const s = this.segmento();
     return this.router.navigate(['/anagrafiche/importa', s === 'attivita' ? 'tipi-attivita' : s]);
   }

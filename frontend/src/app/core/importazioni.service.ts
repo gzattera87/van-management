@@ -13,7 +13,11 @@ export type Anagrafica = 'clienti' | 'dipendenti' | 'tipi-attivita' | 'attrezzat
 export const ANAGRAFICHE: Record<Anagrafica, { titolo: string; plurale: string; singolare: string }> = {
   clienti: { titolo: 'clienti', plurale: 'clienti importati', singolare: 'cliente importato' },
   dipendenti: { titolo: 'dipendenti', plurale: 'dipendenti importati', singolare: 'dipendente importato' },
-  'tipi-attivita': { titolo: 'tipi di attività', plurale: 'tipi di attività importati', singolare: 'tipo di attività importato' },
+  'tipi-attivita': {
+    titolo: 'tipi di attività',
+    plurale: 'tipi di attività importati',
+    singolare: 'tipo di attività importato',
+  },
   attrezzature: { titolo: 'attrezzature', plurale: 'attrezzature importate', singolare: 'attrezzatura importata' },
   mezzi: { titolo: 'mezzi', plurale: 'mezzi importati', singolare: 'mezzo importato' },
 };
@@ -40,20 +44,28 @@ export interface AnteprimaImportazione<T = unknown> {
   giaPresenti: number;
 }
 
-export interface EsitoImportazione { creati: number }
+export interface EsitoImportazione {
+  creati: number;
+}
 
 /** Importazione delle anagrafiche da modello Excel: modello, anteprima senza effetti, conferma tutto-o-niente. */
 @Injectable({ providedIn: 'root' })
 export class ImportazioniService {
   private readonly http = inject(HttpClient);
   private readonly azienda = inject(AziendaCorrenteService);
-  private url(a: Anagrafica, azione: string) { return this.azienda.url(`admin/importazioni/${a}/${azione}`); }
+  private url(a: Anagrafica, azione: string) {
+    return this.azienda.url(`admin/importazioni/${a}/${azione}`);
+  }
 
   /** Scarica il modello (con il token: niente link diretto) e lo salva come `modello-{anagrafica}.xlsx`. */
   async scaricaModello(a: Anagrafica): Promise<void> {
     const r: HttpResponse<Blob> = await firstValueFrom(
-      this.http.get(this.url(a, 'modello'), { observe: 'response', responseType: 'blob' }));
-    scaricaFile({ blob: r.body!, nome: nomeDaContentDisposition(r.headers.get('Content-Disposition'), `modello-${a}.xlsx`) });
+      this.http.get(this.url(a, 'modello'), { observe: 'response', responseType: 'blob' }),
+    );
+    scaricaFile({
+      blob: r.body!,
+      nome: nomeDaContentDisposition(r.headers.get('Content-Disposition'), `modello-${a}.xlsx`),
+    });
   }
 
   anteprima<T = unknown>(a: Anagrafica, file: File): Promise<AnteprimaImportazione<T>> {

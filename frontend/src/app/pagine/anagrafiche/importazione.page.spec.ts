@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
-import type { ComponentFixture} from '@angular/core/testing';
+import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { provideIonicAngular } from '@ionic/angular';
@@ -8,16 +8,24 @@ import { vi } from 'vitest';
 
 import { AnagraficheService } from '../../core/anagrafiche.service';
 import { ConnessioneService } from '../../core/connessione.service';
-import type { AnteprimaImportazione, ElementoAnteprima} from '../../core/importazioni.service';
+import type { AnteprimaImportazione, ElementoAnteprima } from '../../core/importazioni.service';
 import { ImportazioniService } from '../../core/importazioni.service';
 
 import { ImportazionePage } from './importazione.page';
 
 const valido = (riga: number): ElementoAnteprima => ({
-  righe: [riga], stato: 'Valido', errori: [], descrizione: `Mezzo ${riga}`, dati: { riga, nome: `Mezzo ${riga}` },
+  righe: [riga],
+  stato: 'Valido',
+  errori: [],
+  descrizione: `Mezzo ${riga}`,
+  dati: { riga, nome: `Mezzo ${riga}` },
 });
 const inErrore = (riga: number): ElementoAnteprima => ({
-  righe: [riga], stato: 'Errore', errori: [`Riga ${riga}: Ripetuto alla riga 2`], descrizione: `Mezzo ${riga}`, dati: null,
+  righe: [riga],
+  stato: 'Errore',
+  errori: [`Riga ${riga}: Ripetuto alla riga 2`],
+  descrizione: `Mezzo ${riga}`,
+  dati: null,
 });
 const giaPresente = (riga: number): ElementoAnteprima => ({ ...valido(riga), stato: 'GiaPresente' });
 
@@ -41,7 +49,8 @@ describe('ImportazionePage', () => {
     await TestBed.configureTestingModule({
       imports: [ImportazionePage],
       providers: [
-        provideRouter([]), provideIonicAngular(),
+        provideRouter([]),
+        provideIonicAngular(),
         { provide: ImportazioniService, useValue: servizio },
         { provide: AnagraficheService, useValue: anagrafiche },
         { provide: ConnessioneService, useValue: { online } },
@@ -67,7 +76,7 @@ describe('ImportazionePage', () => {
     vi.clearAllMocks();
   });
 
-  it('titolo dall\'anagrafica della rotta', async () => {
+  it("titolo dall'anagrafica della rotta", async () => {
     await monta('tipi-attivita');
     expect(el().textContent).toContain('Importa tipi di attività');
   });
@@ -126,16 +135,19 @@ describe('ImportazionePage', () => {
 
   it('file rifiutato: messaggio del server, nessuna anteprima', async () => {
     await monta();
-    servizio.anteprima.mockRejectedValue(new HttpErrorResponse({
-      status: 400, error: { errors: { file: ['Colonne mancanti nella prima riga: Cognome, Email.'] } },
-    }));
+    servizio.anteprima.mockRejectedValue(
+      new HttpErrorResponse({
+        status: 400,
+        error: { errors: { file: ['Colonne mancanti nella prima riga: Cognome, Email.'] } },
+      }),
+    );
     await pagina.carica(new File(['x'], 'x.xlsx'));
     fixture.detectChanges();
     expect(pagina.anteprima()).toBeNull();
     expect(el().querySelector('[data-testid="errore"]')?.textContent).toContain('Cognome, Email');
   });
 
-  describe('clienti: distanze dopo l\'importazione', () => {
+  describe("clienti: distanze dopo l'importazione", () => {
     async function importaClienti() {
       await monta('clienti');
       await caricaAnteprima(anteprima([valido(2)]));

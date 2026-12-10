@@ -29,7 +29,9 @@ describe('ImportazioniService', () => {
   it('scarica il modello come blob con il nome del server', async () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
     let scaricato = '';
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { scaricato = this.download; });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      scaricato = this.download;
+    });
     const p = s.scaricaModello('mezzi');
     const r = http.expectOne(`${base}/mezzi/modello`);
     expect(r.request.method).toBe('GET');

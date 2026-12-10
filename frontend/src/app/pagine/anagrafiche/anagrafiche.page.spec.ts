@@ -49,7 +49,7 @@ describe('AnagrafichePage: importazione da Excel', () => {
     expect(naviga).toHaveBeenCalledWith(['/anagrafiche/importa', 'tipi-attivita']);
   });
 
-  it('al ritorno dall\'importazione la lista è ricaricata', async () => {
+  it("al ritorno dall'importazione la lista è ricaricata", async () => {
     const { pagina } = await monta();
     pagina.ionViewWillEnter();
     await vi.waitFor(() => expect(api.mezzi).toHaveBeenCalledTimes(1));

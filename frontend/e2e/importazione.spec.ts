@@ -15,12 +15,17 @@ test('Amministratore importa i mezzi da Excel: errore, correzione e conferma', a
   const pickup = { riga: 3, nome: 'Pickup', targa: 'XY987ZW', costoKm: null };
 
   await page.addInitScript(() => localStorage.setItem('e2e-utente', '1'));
-  await page.route('**/api/v1/me', (r) => r.fulfill({
-    json: {
-      id: 1, email: 'admin@test.it', nomeVisualizzato: null, gestorePiattaforma: false,
-      aziende: [{ id: 1, ragioneSociale: 'Verde srl', dipendenteId: 10, ruolo: 'Amministratore', registraOre: true }],
-    },
-  }));
+  await page.route('**/api/v1/me', (r) =>
+    r.fulfill({
+      json: {
+        id: 1,
+        email: 'admin@test.it',
+        nomeVisualizzato: null,
+        gestorePiattaforma: false,
+        aziende: [{ id: 1, ragioneSociale: 'Verde srl', dipendenteId: 10, ruolo: 'Amministratore', registraOre: true }],
+      },
+    }),
+  );
   await page.route('**/health', (r) => r.fulfill({ json: { stato: 'ok' } }));
   // Tutte le rotte dell'azienda: una chiamata non simulata fallirebbe per la rete e l'app passerebbe offline.
   await page.route('**/api/v1/aziende/1/**', async (r) => {
@@ -28,25 +33,44 @@ test('Amministratore importa i mezzi da Excel: errore, correzione e conferma', a
     const percorso = new URL(req.url()).pathname.replace('/api/v1/aziende/1/', '').replace(/^admin\//, '');
     if (percorso === 'importazioni/mezzi/modello')
       return r.fulfill({
-        body: Buffer.from('PK finto'), contentType: xlsx,
-        headers: { 'Content-Disposition': 'attachment; filename=modello-mezzi.xlsx', 'Access-Control-Expose-Headers': 'Content-Disposition' },
+        body: Buffer.from('PK finto'),
+        contentType: xlsx,
+        headers: {
+          'Content-Disposition': 'attachment; filename=modello-mezzi.xlsx',
+          'Access-Control-Expose-Headers': 'Content-Disposition',
+        },
       });
     if (percorso === 'importazioni/mezzi/anteprima') {
       const conErrore = (req.postData() ?? '').includes('mezzi-errore.xlsx');
       const secondo = conErrore
-        ? { righe: [3], stato: 'Errore', errori: ['Riga 3: Ripetuto alla riga 2'], descrizione: 'Pickup · AB123CD', dati: null }
+        ? {
+            righe: [3],
+            stato: 'Errore',
+            errori: ['Riga 3: Ripetuto alla riga 2'],
+            descrizione: 'Pickup · AB123CD',
+            dati: null,
+          }
         : { righe: [3], stato: 'Valido', errori: [], descrizione: 'Pickup · XY987ZW', dati: pickup };
       return r.fulfill({
         json: {
-          elementi: [{ righe: [2], stato: 'Valido', errori: [], descrizione: 'Furgone · AB123CD', dati: furgone }, secondo],
-          valide: conErrore ? 1 : 2, errori: conErrore ? 1 : 0, giaPresenti: 0,
+          elementi: [
+            { righe: [2], stato: 'Valido', errori: [], descrizione: 'Furgone · AB123CD', dati: furgone },
+            secondo,
+          ],
+          valide: conErrore ? 1 : 2,
+          errori: conErrore ? 1 : 0,
+          giaPresenti: 0,
         },
       });
     }
     if (percorso === 'importazioni/mezzi/conferma') {
-      const { elementi } = req.postDataJSON() as { elementi: { nome: string; targa: string | null; costoKm: number | null }[] };
+      const { elementi } = req.postDataJSON() as {
+        elementi: { nome: string; targa: string | null; costoKm: number | null }[];
+      };
       confermati.push(...elementi);
-      elementi.forEach((e, i) => mezzi.push({ id: i + 1, nome: e.nome, targa: e.targa, costoKm: e.costoKm, attivo: true }));
+      elementi.forEach((e, i) =>
+        mezzi.push({ id: i + 1, nome: e.nome, targa: e.targa, costoKm: e.costoKm, attivo: true }),
+      );
       return r.fulfill({ json: { creati: elementi.length } });
     }
     if (percorso === 'mezzi') return r.fulfill({ json: mezzi });

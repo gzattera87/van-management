@@ -2,8 +2,23 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
-  IonBackButton, IonBadge, IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonIcon, IonItem, IonLabel,
-  IonList, IonNote, IonProgressBar, IonSpinner, IonText, IonTitle, IonToolbar,
+  IonBackButton,
+  IonBadge,
+  IonButton,
+  IonButtons,
+  IonCheckbox,
+  IonContent,
+  IonHeader,
+  IonIcon,
+  IonItem,
+  IonLabel,
+  IonList,
+  IonNote,
+  IonProgressBar,
+  IonSpinner,
+  IonText,
+  IonTitle,
+  IonToolbar,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { checkmarkCircleOutline, cloudOfflineOutline, documentOutline, downloadOutline } from 'ionicons/icons';
@@ -11,10 +26,13 @@ import { checkmarkCircleOutline, cloudOfflineOutline, documentOutline, downloadO
 import { AnagraficheService } from '../../core/anagrafiche.service';
 import { ConnessioneService } from '../../core/connessione.service';
 import { messaggioErroreApi } from '../../core/errori';
-import type { Anagrafica, AnteprimaImportazione, ElementoAnteprima, StatoElemento} from '../../core/importazioni.service';
-import {
-  ANAGRAFICHE, ImportazioniService, anagraficaValida,
+import type {
+  Anagrafica,
+  AnteprimaImportazione,
+  ElementoAnteprima,
+  StatoElemento,
 } from '../../core/importazioni.service';
+import { ANAGRAFICHE, ImportazioniService, anagraficaValida } from '../../core/importazioni.service';
 
 /** Calcolo delle distanze degli indirizzi importati (solo clienti), guidato a blocchi dall'app. */
 export type StatoDistanze =
@@ -34,19 +52,52 @@ const ETICHETTE: Record<StatoElemento, { testo: string; colore: string }> = {
 @Component({
   selector: 'app-importazione',
   imports: [
-    RouterLink, IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonButton, IonContent, IonIcon, IonList,
-    IonItem, IonLabel, IonNote, IonBadge, IonCheckbox, IonText, IonSpinner, IonProgressBar,
+    RouterLink,
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonButtons,
+    IonBackButton,
+    IonButton,
+    IonContent,
+    IonIcon,
+    IonList,
+    IonItem,
+    IonLabel,
+    IonNote,
+    IonBadge,
+    IonCheckbox,
+    IonText,
+    IonSpinner,
+    IonProgressBar,
   ],
   styles: `
-    section { margin-bottom: 24px; }
-    .nascosto { display: none; }
-    .avviso-offline { display: flex; gap: 8px; align-items: center; padding: 12px; margin-bottom: 16px;
-      border-radius: 8px; background: var(--ion-color-warning-tint); }
-    .esito { text-align: center; }
-    .esito > ion-icon { font-size: 56px; }
-    .riepilogo { font-weight: 600; }`,
-  template: `
-    <ion-header>
+    section {
+      margin-bottom: 24px;
+    }
+    .nascosto {
+      display: none;
+    }
+    .avviso-offline {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 12px;
+      margin-bottom: 16px;
+      border-radius: 8px;
+      background: var(--ion-color-warning-tint);
+    }
+    .esito {
+      text-align: center;
+    }
+    .esito > ion-icon {
+      font-size: 56px;
+    }
+    .riepilogo {
+      font-weight: 600;
+    }
+  `,
+  template: ` <ion-header>
       <ion-toolbar>
         <ion-buttons slot="start"><ion-back-button defaultHref="/anagrafiche" text="Anagrafiche" /></ion-buttons>
         <ion-title>Importa {{ info()?.titolo ?? '' }}</ion-title>
@@ -75,16 +126,30 @@ const ETICHETTE: Record<StatoElemento, { testo: string; colore: string }> = {
                   <p>Calcolo delle distanze dalla sede: {{ d.fatte }} di {{ d.totale }}</p>
                   <ion-progress-bar [value]="d.totale ? d.fatte / d.totale : 1" />
                 }
-                @case ('fatto') { <p>Distanze calcolate per {{ d.fatte }} indirizzi.</p> }
+                @case ('fatto') {
+                  <p>Distanze calcolate per {{ d.fatte }} indirizzi.</p>
+                }
                 @case ('sedeMancante') {
-                  <p><ion-text color="warning">Le distanze non sono calcolate: imposta l'indirizzo della sede nelle
-                    <a routerLink="/impostazioni">Impostazioni</a>.</ion-text></p>
+                  <p>
+                    <ion-text color="warning"
+                      >Le distanze non sono calcolate: imposta l'indirizzo della sede nelle
+                      <a routerLink="/impostazioni">Impostazioni</a>.</ion-text
+                    >
+                  </p>
                 }
                 @case ('nonDisponibile') {
-                  <p><ion-text color="warning">Servizio delle distanze non disponibile: riprova dalle
-                    <a routerLink="/impostazioni">Impostazioni</a>.</ion-text></p>
+                  <p>
+                    <ion-text color="warning"
+                      >Servizio delle distanze non disponibile: riprova dalle
+                      <a routerLink="/impostazioni">Impostazioni</a>.</ion-text
+                    >
+                  </p>
                 }
-                @case ('errore') { <p><ion-text color="warning">Calcolo delle distanze interrotto: {{ d.messaggio }}</ion-text></p> }
+                @case ('errore') {
+                  <p>
+                    <ion-text color="warning">Calcolo delle distanze interrotto: {{ d.messaggio }}</ion-text>
+                  </p>
+                }
               }
             </div>
           }
@@ -96,7 +161,12 @@ const ETICHETTE: Record<StatoElemento, { testo: string; colore: string }> = {
         <section>
           <h3>1. Scarica il modello</h3>
           <p>Compila il file con una riga per elemento: il foglio «Istruzioni» spiega formati e campi obbligatori.</p>
-          <ion-button fill="outline" [disabled]="!online() || occupato()" (click)="scaricaModello()" data-testid="scarica-modello">
+          <ion-button
+            fill="outline"
+            [disabled]="!online() || occupato()"
+            (click)="scaricaModello()"
+            data-testid="scarica-modello"
+          >
             <ion-icon slot="start" name="download-outline" /> Scarica il modello
           </ion-button>
         </section>
@@ -104,44 +174,75 @@ const ETICHETTE: Record<StatoElemento, { testo: string; colore: string }> = {
         <section>
           <h3>2. Carica il file compilato</h3>
           <p>Solo file .xlsx, fino a 1 MB e 500 righe. Nulla viene registrato finché non confermi.</p>
-          <input #campo type="file" class="nascosto" data-testid="file"
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" (change)="fileScelto($event)" />
+          <input
+            #campo
+            type="file"
+            class="nascosto"
+            data-testid="file"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            (change)="fileScelto($event)"
+          />
           <ion-button [disabled]="!online() || occupato()" (click)="campo.click()" data-testid="scegli-file">
             <ion-icon slot="start" name="document-outline" /> Scegli il file
           </ion-button>
-          @if (nomeFile(); as nome) { <ion-note class="ion-margin-start">{{ nome }}</ion-note> }
-          @if (occupato()) { <ion-spinner name="dots" /> }
+          @if (nomeFile(); as nome) {
+            <ion-note class="ion-margin-start">{{ nome }}</ion-note>
+          }
+          @if (occupato()) {
+            <ion-spinner name="dots" />
+          }
           @if (errore(); as messaggio) {
-            <p role="alert" data-testid="errore"><ion-text color="danger">{{ messaggio }}</ion-text></p>
+            <p role="alert" data-testid="errore">
+              <ion-text color="danger">{{ messaggio }}</ion-text>
+            </p>
           }
         </section>
 
         @if (anteprima(); as a) {
           <section>
             <h3>3. Controlla e importa</h3>
-            <p data-testid="conteggi">{{ a.valide }} validi · {{ a.errori }} in errore · {{ a.giaPresenti }} già presenti</p>
+            <p data-testid="conteggi">
+              {{ a.valide }} validi · {{ a.errori }} in errore · {{ a.giaPresenti }} già presenti
+            </p>
             @if (a.errori > 0) {
-              <p role="alert"><ion-text color="danger">Correggi gli elementi in errore nel file e ricaricalo: l'importazione
-                è possibile solo senza errori.</ion-text></p>
+              <p role="alert">
+                <ion-text color="danger"
+                  >Correggi gli elementi in errore nel file e ricaricalo: l'importazione è possibile solo senza
+                  errori.</ion-text
+                >
+              </p>
             }
             <ion-list>
               @for (e of a.elementi; track e.righe[0]) {
                 <ion-item data-testid="elemento">
                   @if (e.stato === 'Valido') {
-                    <ion-checkbox slot="start" [checked]="selezionato(e)" (ionChange)="alterna(e, $event.detail.checked)"
-                      [attr.aria-label]="'Importa ' + e.descrizione" data-testid="seleziona" />
+                    <ion-checkbox
+                      slot="start"
+                      [checked]="selezionato(e)"
+                      (ionChange)="alterna(e, $event.detail.checked)"
+                      [attr.aria-label]="'Importa ' + e.descrizione"
+                      data-testid="seleziona"
+                    />
                   }
                   <ion-label class="ion-text-wrap">
                     <h3>{{ e.descrizione || '—' }}</h3>
                     <p>{{ e.righe.length === 1 ? 'Riga' : 'Righe' }} {{ e.righe.join(', ') }}</p>
-                    @for (m of e.errori; track m) { <p><ion-text color="danger">{{ m }}</ion-text></p> }
+                    @for (m of e.errori; track m) {
+                      <p>
+                        <ion-text color="danger">{{ m }}</ion-text>
+                      </p>
+                    }
                   </ion-label>
-                  <ion-badge slot="end" [color]="etichetta(e).colore" data-testid="stato">{{ etichetta(e).testo }}</ion-badge>
+                  <ion-badge slot="end" [color]="etichetta(e).colore" data-testid="stato">{{
+                    etichetta(e).testo
+                  }}</ion-badge>
                 </ion-item>
               }
             </ion-list>
             <p class="riepilogo" data-testid="riepilogo">{{ selezionati().length }} da importare</p>
-            <ion-button expand="block" [disabled]="!puoImportare()" (click)="importa()" data-testid="importa">Importa</ion-button>
+            <ion-button expand="block" [disabled]="!puoImportare()" (click)="importa()" data-testid="importa"
+              >Importa</ion-button
+            >
           </section>
         }
       }
@@ -154,7 +255,10 @@ export class ImportazionePage {
 
   readonly online = inject(ConnessioneService).online;
   readonly anagrafica = signal<Anagrafica | null>(null);
-  readonly info = computed(() => { const a = this.anagrafica(); return a ? ANAGRAFICHE[a] : null; });
+  readonly info = computed(() => {
+    const a = this.anagrafica();
+    return a ? ANAGRAFICHE[a] : null;
+  });
   readonly anteprima = signal<AnteprimaImportazione | null>(null);
   readonly nomeFile = signal<string | null>(null);
   readonly esito = signal<{ creati: number } | null>(null);
@@ -165,10 +269,12 @@ export class ImportazionePage {
   /** Elementi scelti, per prima riga del file. */
   private readonly scelte = signal<ReadonlySet<number>>(new Set());
   readonly selezionati = computed(() =>
-    (this.anteprima()?.elementi ?? []).filter((e) => e.stato === 'Valido' && this.scelte().has(e.righe[0])));
+    (this.anteprima()?.elementi ?? []).filter((e) => e.stato === 'Valido' && this.scelte().has(e.righe[0])),
+  );
   /** "Importa": online, nessuna richiesta in corso, nessun errore e almeno un elemento scelto. */
-  readonly puoImportare = computed(() =>
-    this.online() && !this.occupato() && (this.anteprima()?.errori ?? 0) === 0 && this.selezionati().length > 0);
+  readonly puoImportare = computed(
+    () => this.online() && !this.occupato() && (this.anteprima()?.errori ?? 0) === 0 && this.selezionati().length > 0,
+  );
 
   constructor() {
     addIcons({ checkmarkCircleOutline, cloudOfflineOutline, documentOutline, downloadOutline });
@@ -176,12 +282,17 @@ export class ImportazionePage {
     this.anagrafica.set(anagraficaValida(a) ? a : null);
   }
 
-  etichetta(e: ElementoAnteprima): { testo: string; colore: string } { return ETICHETTE[e.stato]; }
-  selezionato(e: ElementoAnteprima): boolean { return this.scelte().has(e.righe[0]); }
+  etichetta(e: ElementoAnteprima): { testo: string; colore: string } {
+    return ETICHETTE[e.stato];
+  }
+  selezionato(e: ElementoAnteprima): boolean {
+    return this.scelte().has(e.righe[0]);
+  }
 
   alterna(e: ElementoAnteprima, scelto: boolean): void {
     const nuove = new Set(this.scelte());
-    if (scelto) nuove.add(e.righe[0]); else nuove.delete(e.righe[0]);
+    if (scelto) nuove.add(e.righe[0]);
+    else nuove.delete(e.righe[0]);
     this.scelte.set(nuove);
   }
 
@@ -231,13 +342,19 @@ export class ImportazionePage {
       this.distanze.set({ stato: 'fatto', fatte });
     } catch (e) {
       const status = e instanceof HttpErrorResponse ? e.status : 0;
-      this.distanze.set(status === 409 ? { stato: 'sedeMancante' }
-        : status === 503 ? { stato: 'nonDisponibile' }
-        : { stato: 'errore', messaggio: messaggioErroreApi(e) });
+      this.distanze.set(
+        status === 409
+          ? { stato: 'sedeMancante' }
+          : status === 503
+            ? { stato: 'nonDisponibile' }
+            : { stato: 'errore', messaggio: messaggioErroreApi(e) },
+      );
     }
   }
 
-  vaiAllElenco(): void { void this.router.navigateByUrl('/anagrafiche'); }
+  vaiAllElenco(): void {
+    void this.router.navigateByUrl('/anagrafiche');
+  }
 
   nuovaImportazione(): void {
     this.esito.set(null);
@@ -255,7 +372,9 @@ export class ImportazionePage {
     try {
       await azione(a);
     } catch (e) {
-      this.errore.set(e instanceof HttpErrorResponse && e.status === 413 ? 'Il file supera 1 MB.' : messaggioErroreApi(e));
+      this.errore.set(
+        e instanceof HttpErrorResponse && e.status === 413 ? 'Il file supera 1 MB.' : messaggioErroreApi(e),
+      );
     } finally {
       this.occupato.set(false);
     }

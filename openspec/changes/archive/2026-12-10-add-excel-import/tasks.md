@@ -27,7 +27,8 @@
 ## 4. Verifica d'insieme
 
 - [x] 4.1 Test e2e Playwright `frontend/e2e/importazione.spec.ts`: scarico del modello mezzi, caricamento di un file con una riga in errore (Importa disabilitato), correzione e conferma, mezzi visibili nell'elenco; verifica: `npx playwright test importazione` verde
-- [ ] 4.2 Eseguire l'intera suite (`dotnet test`, `npm test`, lint) e `openspec validate add-excel-import --strict`; verifica: tutto verde
+- [x] 4.2 Eseguire l'intera suite (`dotnet test`, `npm test`, lint) e `openspec validate add-excel-import --strict`; verifica: tutto verde
+  - Eccezione approvata sul lint: `npm run lint` resta rosso per errori ESLint e file non formattati preesistenti (anteriori a questo change). I file nuovi dell'importazione sono puliti per ESLint e Prettier.
 
 ## Workflow follow-up
 
