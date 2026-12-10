@@ -68,7 +68,7 @@ export class PeriodiService {
 
   pdf(anno: number, mese: number, clienteId: number, formato: FormatoPdf, nascondiTariffe: boolean) {
     return this.scarica(this.url(anno, mese, `/clienti/${clienteId}/pdf`), { formato, nascondiTariffe },
-      `Rapportino_${anno}-${String(mese).padStart(2, '0')}.pdf`);
+      `green-sheets_${anno}-${String(mese).padStart(2, '0')}.pdf`);
   }
 
   excel(anno: number, mese: number) {

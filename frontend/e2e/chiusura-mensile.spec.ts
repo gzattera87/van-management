@@ -113,7 +113,7 @@ async function simulaChiusura(page: Page) {
         status: 200, body: '%PDF-1.7 rapportino',
         headers: {
           'content-type': 'application/pdf',
-          'content-disposition': 'attachment; filename=Rapportino_2026-11_Giulia-Verdi.pdf; filename*=UTF-8\'\'Rapportino_2026-11_Giulia-Verdi.pdf',
+          'content-disposition': 'attachment; filename=green-sheets_2026-11_Giulia-Verdi.pdf; filename*=UTF-8\'\'green-sheets_2026-11_Giulia-Verdi.pdf',
           'access-control-expose-headers': 'Content-Disposition',
         },
       });
@@ -178,7 +178,7 @@ test('Percorso completo: verifica → ricalcolo → chiusura → PDF → fattura
   await expect(page.getByTestId('totale')).toHaveText(/1\.?525,68\s*€/);
   const download = page.waitForEvent('download');
   await page.getByTestId('scarica-pdf').click();
-  expect((await download).suggestedFilename()).toBe('Rapportino_2026-11_Giulia-Verdi.pdf');
+  expect((await download).suggestedFilename()).toBe('green-sheets_2026-11_Giulia-Verdi.pdf');
 
   // Fatturato con numero e data.
   await page.getByTestId('stato-fatturazione').click();

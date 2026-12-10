@@ -521,7 +521,7 @@ public class PeriodiTests(PostgresFixture pg) : IAsyncLifetime
             var r = await a.Admin.GetAsync(Periodo(a.Id, $"/clienti/{a.Cliente}{url}"));
             Assert.True(r.StatusCode == HttpStatusCode.OK, await r.Content.ReadAsStringAsync());
             Assert.Equal("application/pdf", r.Content.Headers.ContentType!.MediaType);
-            Assert.Equal($"Rapportino_{Anno}-{Mese}_Giulia-Verdi.pdf",
+            Assert.Equal($"green-sheets_{Anno}-{Mese}_Giulia-Verdi.pdf",
                 r.Content.Headers.ContentDisposition!.FileNameStar ?? r.Content.Headers.ContentDisposition.FileName);
             var bytes = await r.Content.ReadAsByteArrayAsync();
             Assert.True(bytes.Length > 1000);
@@ -535,8 +535,8 @@ public class PeriodiTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public void Nomi_dei_file()
     {
-        Assert.Equal("Rapportino_2026-11_Giulia-Verdi.pdf", NomiFile.Pdf(2026, 11, "Giulia Verdi"));
-        Assert.Equal("Rapportino_2026-03_Caffe-Nicolo-S-r-l.pdf", NomiFile.Pdf(2026, 3, "Caffè Nicolò S.r.l."));
+        Assert.Equal("green-sheets_2026-11_Giulia-Verdi.pdf", NomiFile.Pdf(2026, 11, "Giulia Verdi"));
+        Assert.Equal("green-sheets_2026-03_Caffe-Nicolo-S-r-l.pdf", NomiFile.Pdf(2026, 3, "Caffè Nicolò S.r.l."));
         Assert.Equal("green-sheets_2026-11.xlsx", NomiFile.Excel(2026, 11));
     }
 

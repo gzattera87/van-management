@@ -54,9 +54,9 @@ describe('PeriodiService', () => {
     expect(r.request.params.get('formato')).toBe('sintetico');
     expect(r.request.responseType).toBe('blob');
     r.flush(new Blob(['%PDF']), {
-      headers: { 'Content-Disposition': 'attachment; filename=x.pdf; filename*=UTF-8\'\'Rapportino_2026-11_Giulia-Verdi.pdf' },
+      headers: { 'Content-Disposition': 'attachment; filename=x.pdf; filename*=UTF-8\'\'green-sheets_2026-11_Giulia-Verdi.pdf' },
     });
-    expect((await p).nome).toBe('Rapportino_2026-11_Giulia-Verdi.pdf');
+    expect((await p).nome).toBe('green-sheets_2026-11_Giulia-Verdi.pdf');
   });
 
   it('modifica il canone del mese di un cliente, o lo ripristina con importo null', async () => {

@@ -65,7 +65,7 @@ attrezzature e trasferte, senza nomi dei dipendenti).
 
 #### Scenario: Scaricamento del PDF
 - **WHEN** l'Amministratore sceglie "PDF dettagliato" per Giulia Verdi novembre
-- **THEN** il sistema restituisce un PDF A4 di nome `Rapportino_2026-11_Giulia-Verdi.pdf`
+- **THEN** il sistema restituisce un PDF A4 di nome `green-sheets_2026-11_Giulia-Verdi.pdf`
 
 #### Scenario: Condivisione da telefono
 - **WHEN** l'Amministratore sceglie "Condividi" sul telefono
