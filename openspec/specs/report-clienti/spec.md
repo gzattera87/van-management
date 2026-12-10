@@ -83,4 +83,4 @@ indirizzo, dipendente, voce, quantità, unità, prezzo, importo).
 
 #### Scenario: Export di novembre
 - **WHEN** l'Amministratore sceglie "Esporta Excel" per novembre
-- **THEN** riceve `Rapportini_2026-11.xlsx` con i due fogli e i totali coincidenti con il riepilogo
+- **THEN** riceve `green-sheets_2026-11.xlsx` con i due fogli e i totali coincidenti con il riepilogo

@@ -12,7 +12,7 @@ import { AuthService, EsitoLogin, messaggioErroreAuth } from '../../core/auth.se
   template: `
     <ion-content class="ion-padding">
       <div class="contenitore">
-        <h1>Rapportini</h1>
+        <h1>green-sheets</h1>
         <ion-button expand="block" fill="outline" (click)="google()" [disabled]="inCorso()" data-testid="google">Accedi con Google</ion-button>
         <p class="separatore">oppure</p>
         <form (ngSubmit)="accedi()">

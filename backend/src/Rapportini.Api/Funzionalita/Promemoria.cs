@@ -114,7 +114,7 @@ public static class PromemoriaInterniEndpoints
 /// <summary>Testi e rotte delle notifiche.</summary>
 public static class TestiNotifiche
 {
-    public const string Titolo = "Rapportini";
+    public const string Titolo = "green-sheets";
     public const string PromemoriaGiornaliero = "Non hai ancora registrato il lavoro di oggi";
 
     /// <summary>Con più aziende il titolo è il nome dell'azienda, così si capisce a quale si riferisce.</summary>

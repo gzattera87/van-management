@@ -10,11 +10,11 @@ namespace Rapportini.Api.Funzionalita;
 
 public enum FormatoPdf { Dettagliato, Sintetico }
 
-/// <summary>Nomi dei file scaricati: <c>Rapportino_2026-11_Giulia-Verdi.pdf</c>, <c>Rapportini_2026-11.xlsx</c>.</summary>
+/// <summary>Nomi dei file scaricati: <c>Rapportino_2026-11_Giulia-Verdi.pdf</c>, <c>green-sheets_2026-11.xlsx</c>.</summary>
 public static class NomiFile
 {
     public static string Pdf(int anno, int mese, string cliente) => $"Rapportino_{anno:0000}-{mese:00}_{Slug(cliente)}.pdf";
-    public static string Excel(int anno, int mese) => $"Rapportini_{anno:0000}-{mese:00}.xlsx";
+    public static string Excel(int anno, int mese) => $"green-sheets_{anno:0000}-{mese:00}.xlsx";
 
     /// <summary>Senza accenti, solo lettere e cifre separate da un trattino.</summary>
     public static string Slug(string testo)

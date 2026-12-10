@@ -442,7 +442,7 @@ public class PeriodiTests(PostgresFixture pg) : IAsyncLifetime
 
         var x = await a.Admin.GetAsync(Periodo(a.Id, "/excel"));
         Assert.Equal(HttpStatusCode.OK, x.StatusCode);
-        Assert.Equal($"Rapportini_{Anno}-{Mese}.xlsx", x.Content.Headers.ContentDisposition!.FileNameStar ?? x.Content.Headers.ContentDisposition.FileName);
+        Assert.Equal($"green-sheets_{Anno}-{Mese}.xlsx", x.Content.Headers.ContentDisposition!.FileNameStar ?? x.Content.Headers.ContentDisposition.FileName);
         using var wb = new XLWorkbook(await x.Content.ReadAsStreamAsync());
         var foglio = wb.Worksheet("Riepilogo");
         Assert.Equal("Giulia Verdi", foglio.Cell(2, 1).GetString());
@@ -537,7 +537,7 @@ public class PeriodiTests(PostgresFixture pg) : IAsyncLifetime
     {
         Assert.Equal("Rapportino_2026-11_Giulia-Verdi.pdf", NomiFile.Pdf(2026, 11, "Giulia Verdi"));
         Assert.Equal("Rapportino_2026-03_Caffe-Nicolo-S-r-l.pdf", NomiFile.Pdf(2026, 3, "Caffè Nicolò S.r.l."));
-        Assert.Equal("Rapportini_2026-11.xlsx", NomiFile.Excel(2026, 11));
+        Assert.Equal("green-sheets_2026-11.xlsx", NomiFile.Excel(2026, 11));
     }
 
     // --- 5.9 Ruoli ---

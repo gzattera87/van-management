@@ -72,7 +72,7 @@ export class PeriodiService {
   }
 
   excel(anno: number, mese: number) {
-    return this.scarica(this.url(anno, mese, '/excel'), {}, `Rapportini_${anno}-${String(mese).padStart(2, '0')}.xlsx`);
+    return this.scarica(this.url(anno, mese, '/excel'), {}, `green-sheets_${anno}-${String(mese).padStart(2, '0')}.xlsx`);
   }
 
   private azione(anno: number, mese: number, p: string, corpo: object = {}) {

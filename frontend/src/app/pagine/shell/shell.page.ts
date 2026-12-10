@@ -105,7 +105,7 @@ interface Scheda { tab: string; etichetta: string; icona: string }
               }
             </ion-select>
           } @else {
-            <ion-title data-testid="nome-azienda">{{ azienda.corrente()?.ragioneSociale ?? 'Rapportini' }}</ion-title>
+            <ion-title data-testid="nome-azienda">{{ azienda.corrente()?.ragioneSociale ?? 'green-sheets' }}</ion-title>
           }
         </ion-toolbar>
       </ion-header>
