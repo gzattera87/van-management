@@ -232,9 +232,7 @@ Nomi allineati ai workflow in `.github/workflows/`.
 |---|---|
 | `rapportini-db-pooled` | connection string **pooled** di Neon (formato Npgsql) |
 | `rapportini-bootstrap-email` | email di Stefano (primo amministratore e gestore della piattaforma) |
-
-Nota: il deploy Cloud Run nel workflow non passa ancora `--service-account=rapportini-api@…`:
-senza, il servizio usa il service account di default di Compute e non legge i segreti.
+| `rapportini-maps-key` | chiave API Google Maps **di produzione** (passo 12-ter) |
 
 ## 12-bis. Promemoria: FCM e Cloud Scheduler (change `add-promemoria`)
 
@@ -287,6 +285,54 @@ Le variabili `$PROJECT`, `$REGION`, `$SA_API` sono quelle dei passi 1 e 8.
    Senza questi valori gli endpoint interni rispondono sempre 401.
 7. **Prova**: `gcloud scheduler jobs run promemoria --location=$REGION`, poi nei log di Cloud Run la
    richiesta `POST /internal/promemoria/esegui` deve risultare 200.
+
+## 12-ter. Distanze: chiave Google Maps (change `add-clienti`)
+
+Il backend calcola i km sede → cliente con la **Geocoding API** (indirizzo → coordinate) e la
+**Routes API** (distanza stradale). Legge il fornitore da `Geo:Provider` (`Google`, `OpenRouteService`,
+`Fake`) e la chiave da `Google:MapsApiKey`. In `appsettings.Development.json` il fornitore è `Fake`
+(distanze deterministiche): in locale la chiave serve solo per provare le distanze reali.
+
+1. **API**:
+   ```powershell
+   gcloud services enable geocoding-backend.googleapis.com routes.googleapis.com
+   ```
+2. **Due chiavi**, una per sviluppo e una per produzione (si revoca quella di sviluppo senza
+   toccare la produzione): console → **API e servizi › Credenziali › Crea credenziali › Chiave API**,
+   nomi `rapportini-maps-dev` e `rapportini-maps-prod`. Per ciascuna:
+   - **Limitazioni API → Limita chiave**: solo *Geocoding API* e *Routes API*;
+   - **Limitazioni applicazione → Nessuna**: Cloud Run non ha un IP di uscita fisso (servirebbe
+     Cloud NAT); la chiave resta solo lato server.
+3. **Quote**: **API e servizi › Geocoding API / Routes API › Quote** → limite giornaliero di
+   richieste (es. 300/giorno per API), oltre al budget alert del passo 2.
+4. **Sviluppo locale** (User Secrets, fuori dal repository; mai la chiave in `appsettings*.json`):
+   ```powershell
+   cd backend\src\Rapportini.Api
+   dotnet user-secrets set "Google:MapsApiKey" "<chiave-dev>"
+   dotnet user-secrets set "Geo:Provider" "Google"     # i segreti prevalgono su appsettings.Development.json
+   dotnet user-secrets list
+   dotnet user-secrets remove "Geo:Provider"           # per tornare al Fake
+   ```
+5. **Produzione** (Secret Manager, letto da Cloud Run come `Google__MapsApiKey`):
+   ```powershell
+   $k = Read-Host "Chiave Maps prod" -AsSecureString
+   $plain = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($k))
+   $tmp = New-TemporaryFile
+   Set-Content -Path $tmp -Value $plain -NoNewline
+   gcloud secrets create rapportini-maps-key --replication-policy=user-managed --locations=$REGION --data-file=$tmp
+   Remove-Item $tmp; Remove-Variable plain, k
+
+   gcloud secrets add-iam-policy-binding rapportini-maps-key `
+     --member="serviceAccount:$SA_API" --role="roles/secretmanager.secretAccessor"
+   ```
+   Il workflow `backend.yml` passa già `Google__MapsApiKey=rapportini-maps-key:latest` in
+   `--set-secrets`; `Geo:Provider` è `Google` di default in `appsettings.json`. **Il segreto va
+   creato prima del deploy**, altrimenti `gcloud run deploy` fallisce.
+   Rotazione: `gcloud secrets versions add rapportini-maps-key --data-file=<file>` e nuovo deploy.
+6. **Prova**: imposta la sede in *Impostazioni*, poi *Ricalcola* le distanze: lo stato deve
+   passare a *Calcolata*. Se resta in errore, nei log di Cloud Run cerca
+   `Geocoding API: stato REQUEST_DENIED` (API non abilitata o non consentita dalla chiave);
+   un 403 dalla Routes API ha di solito la stessa causa. Uso: **Google Maps Platform › Metriche**.
 
 ## 13. Verifica finale
 
