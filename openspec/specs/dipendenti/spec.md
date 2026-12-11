@@ -7,7 +7,9 @@ Gestione dei dipendenti dell'azienda con ruolo, tariffe e abilitazione alla regi
 
 ### Requirement: Gestione dei dipendenti
 L'Amministratore MUST poter elencare, creare, modificare e disattivare i dipendenti
-con nome, cognome, email, ruolo, RegistraOre, CostoOrario e CostoInternoOrario.
+con nome, cognome, email, ruolo, RegistraOre, CostoOrario, CostoInternoOrario e
+ore di lavoro al giorno (default 8, maggiori di 0 e al massimo 24), usate come
+capienza giornaliera nella pianificazione.
 
 #### Scenario: Nuovo operatore
 - **WHEN** l'Amministratore crea "Luca Bianchi", `luca.bianchi@gmail.com`, Operatore, CostoOrario 32,00
@@ -46,6 +48,26 @@ con nome, cognome, email, ruolo, RegistraOre, CostoOrario e CostoInternoOrario.
 #### Scenario: Operatore che chiama la gestione dipendenti
 - **WHEN** un Operatore chiama `GET /api/v1/aziende/{aziendaId}/admin/dipendenti`
 - **THEN** il sistema risponde 403
+
+#### Scenario: Ore di lavoro al giorno predefinite
+- **WHEN** l'Amministratore crea un dipendente senza indicare le ore di lavoro al giorno
+- **THEN** il dipendente viene salvato con 8 ore di lavoro al giorno
+
+#### Scenario: Dipendente part-time
+- **WHEN** l'Amministratore imposta 4 ore di lavoro al giorno per Ahmed
+- **THEN** il sistema salva 4 e la capienza giornaliera di Ahmed nella pianificazione diventa 4 h
+
+#### Scenario: Ore di lavoro al giorno fuori intervallo
+- **WHEN** l'Amministratore salva un dipendente con 0 o 25 ore di lavoro al giorno
+- **THEN** il sistema risponde 400 con errore sul campo `oreGiornata`
+
+#### Scenario: Dipendenti esistenti
+- **WHEN** viene applicato l'aggiornamento a un'azienda con dipendenti già registrati
+- **THEN** ogni dipendente esistente ha 8 ore di lavoro al giorno
+
+#### Scenario: Operatore senza ore altrui
+- **WHEN** un Operatore riceve i dati dei colleghi (agenda, proposte)
+- **THEN** la risposta non contiene le ore di lavoro al giorno dei colleghi
 
 ### Requirement: Cambio della tariffa non retroattivo
 Il cambio di CostoOrario SHALL valere per gli interventi salvati o ricalcolati
