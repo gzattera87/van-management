@@ -5,8 +5,10 @@ import {
   IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonText, IonTitle, IonToggle, IonToolbar, ModalController,
 } from '@ionic/angular';
 import { AnagraficheService } from '../../core/anagrafiche.service';
+import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { PianificazioneService } from '../../core/pianificazione.service';
+import { LookupNuovoDirective, NUOVO } from '../../shared/creazione-in-linea/lookup-nuovo.directive';
 import { InvitoDipendente } from './invito-dipendente';
 import type { Attrezzatura, Dipendente, Mezzo, Ruolo, TipoAttivita, TipoCosto, UnitaMisura } from '../../core/modelli';
 
@@ -264,7 +266,7 @@ export class ModaleUnitaMisura extends Modale implements OnInit {
 
 @Component({
   selector: 'app-modale-attrezzatura',
-  imports: [...IMPORT_COMUNI, IonSegment, IonSegmentButton, IonLabel, IonToggle, IonSelect, IonSelectOption],
+  imports: [...IMPORT_COMUNI, IonSegment, IonSegmentButton, IonLabel, IonToggle, IonSelect, IonSelectOption, LookupNuovoDirective],
   template: `${intestazione}
     <ion-content>
       <ion-list lines="full">
@@ -277,11 +279,13 @@ export class ModaleUnitaMisura extends Modale implements OnInit {
         </ion-item>
         @if (tipoCosto === 'Unitario') {
           <ion-item>
-            <ion-select label="Unità di misura" labelPlacement="floating" interface="popover" [(ngModel)]="unitaMisuraId"
+            <ion-select label="Unità di misura" labelPlacement="floating" interface="popover" [value]="unitaMisuraId"
+              appLookupNuovo="unita-misura" (scelto)="unitaMisuraId = $any($event)" (creato)="aggiungiUnita($any($event))"
               data-testid="campo-unita">
               @for (u of scelte(); track u.id) {
                 <ion-select-option [value]="u.id">{{ u.sigla }}{{ u.descrizione ? ' · ' + u.descrizione : '' }}</ion-select-option>
               }
+              @if (azienda.amministratore()) { <ion-select-option [value]="NUOVO">+ Nuovo…</ion-select-option> }
             </ion-select>
           </ion-item>
         }
@@ -299,8 +303,13 @@ export class ModaleUnitaMisura extends Modale implements OnInit {
 })
 export class ModaleAttrezzatura extends Modale {
   dato?: Attrezzatura;
-  /** Anagrafica delle unità nel suo ordine (componentProps). */
-  elencoUnita: UnitaMisura[] = [];
+  readonly azienda = inject(AziendaCorrenteService);
+  readonly NUOVO = NUOVO;
+  private readonly unitaDisponibili = signal<UnitaMisura[]>([]);
+  /** Anagrafica delle unità nel suo ordine (componentProps); cresce con quelle create da qui. */
+  set elencoUnita(elenco: UnitaMisura[]) { this.unitaDisponibili.set(elenco); }
+  get elencoUnita(): UnitaMisura[] { return this.unitaDisponibili(); }
+  aggiungiUnita(u: UnitaMisura): void { this.unitaDisponibili.update((elenco) => [...elenco, u]); }
   titolo() { return this.dato ? 'Attrezzatura' : 'Nuova attrezzatura'; }
   nome = ''; tipoCosto: TipoCosto = 'Orario'; unitaMisuraId: number | null = null; costo: number | string | null = null; attivo = true;
 

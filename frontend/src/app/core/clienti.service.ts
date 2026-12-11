@@ -1,7 +1,15 @@
 import { Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ClienteOperatore, IndirizzoInput, IndirizzoOperatore } from './modelli';
+import { Cliente, ClienteOperatore, IndirizzoCliente, IndirizzoInput, IndirizzoOperatore } from './modelli';
 import { RisorsaConEtag } from './risorsa-con-etag';
+
+/** Solo i campi visibili anche all'Operatore: niente distanze. */
+const indirizzoOperatore = (
+  { id, etichetta, indirizzoCompleto, latitudine, longitudine, noteAccesso, predefinito }: IndirizzoCliente,
+): IndirizzoOperatore => ({ id, etichetta, indirizzoCompleto, latitudine, longitudine, noteAccesso, predefinito });
+
+const conCliente = (elenco: ClienteOperatore[], c: ClienteOperatore) =>
+  [...elenco.filter((x) => x.id !== c.id), c].sort((a, b) => a.nome.localeCompare(b.nome, 'it'));
 
 /**
  * Clienti attivi per l'inserimento degli interventi (Operatori e Amministratori): nome, indirizzi, coordinate e note
@@ -30,9 +38,23 @@ export class ClientiService extends RisorsaConEtag<ClienteOperatore[]> {
     return i;
   }
 
+  /** Cliente creato dall'Amministratore mentre compila un modulo: nella copia locale senza dati fiscali. */
+  aggiungiCliente({ id, nome, indirizzi }: Cliente): Promise<void> {
+    const c: ClienteOperatore = { id, nome, indirizzi: indirizzi.filter((i) => i.attivo).map(indirizzoOperatore) };
+    return this.modificaLocale((elenco) => conCliente(elenco, c));
+  }
+
+  /** Indirizzo creato dall'Amministratore per un cliente esistente; se predefinito prende il posto del precedente. */
+  aggiungiIndirizzo(clienteId: number, indirizzo: IndirizzoCliente): Promise<void> {
+    const nuovo = indirizzoOperatore(indirizzo);
+    return this.modificaLocale((elenco) => elenco.map((c) => (c.id !== clienteId ? c : {
+      ...c,
+      indirizzi: [...c.indirizzi.map((i) => (nuovo.predefinito ? { ...i, predefinito: false } : i)), nuovo],
+    })));
+  }
+
   /** Il nuovo dato è subito disponibile anche offline; l'ETag si azzera perché la copia locale è stata toccata. */
   private aggiungiLocale(c: ClienteOperatore) {
-    const elenco = (this.clienti() ?? []).filter((x) => x.id !== c.id);
-    this.aggiornaLocale([...elenco, c].sort((a, b) => a.nome.localeCompare(b.nome, 'it')));
+    this.aggiornaLocale(conCliente(this.clienti() ?? [], c));
   }
 }

@@ -3,15 +3,22 @@ import { TestBed } from '@angular/core/testing';
 import { AlertController, ModalController, provideIonicAngular } from '@ionic/angular';
 import { vi } from 'vitest';
 import { AnagraficheService } from '../../core/anagrafiche.service';
+import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
 import { LavoroDaFare, LavoroPianificato } from '../../core/modelli';
 import { PianificazioneService } from '../../core/pianificazione.service';
+import { CreazioneInLineaService } from '../../shared/creazione-in-linea/creazione-in-linea.service';
 import { ModaleLavoro } from './lavoro-pianificato.modal';
 
 const indirizzo = (id: number, predefinito = false) =>
   ({ id, etichetta: null, indirizzoCompleto: `Via ${id}`, latitudine: null, longitudine: null, noteAccesso: null, predefinito });
 const clienti = [{ id: 12, nome: 'Giulia Verdi', indirizzi: [indirizzo(40), indirizzo(41, true)] }];
+const crea = vi.fn();
+const creazione = [
+  { provide: AziendaCorrenteService, useValue: { amministratore: () => true } },
+  { provide: CreazioneInLineaService, useValue: { crea } },
+];
 const lavoro: LavoroPianificato = {
   id: 3, data: '2026-12-17', oraInizio: '08:00:00', clienteId: 12, clienteNome: 'Giulia Verdi', indirizzoClienteId: 41,
   indirizzo: 'Via 41', indirizzoEtichetta: null, note: 'cancello', stato: 'Pianificato', minutiPrevisti: 180,
@@ -37,6 +44,7 @@ describe('ModaleLavoro', () => {
         { provide: PianificazioneService, useValue: api },
         { provide: ModalController, useValue: modal },
         { provide: AlertController, useValue: alert },
+        ...creazione,
         {
           provide: AnagraficheService, useValue: {
             dipendenti: async () => [
@@ -144,6 +152,28 @@ describe('ModaleLavoro', () => {
     expect(duplica().disabled).toBe(true);
   });
 
+  it('crea in linea cliente, indirizzo e attività, non la voce della lista lavori', async () => {
+    const { fixture, m } = await monta();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="lavoro-nuova-attivita"]')).not.toBeNull();
+
+    crea.mockResolvedValueOnce({ id: 30, nome: 'Bar Centrale', indirizzi: [indirizzo(70, true)] });
+    m.cerca.set('Bar Centrale');
+    await m.nuovoCliente();
+    expect(crea).toHaveBeenCalledWith('cliente', { nomeIniziale: 'Bar Centrale' });
+    expect([m.clienteId(), m.indirizzoId()]).toEqual([30, 70]);
+
+    crea.mockResolvedValueOnce({ id: 3 });
+    await m.nuovaAttivita();
+    expect(m.righe().map((r) => r.tipoAttivitaId)).toEqual([3]);
+
+    await m.scegliCliente(clienti[0]);
+    fixture.detectChanges();
+    const opzioni = [...el.querySelectorAll('[data-testid="lavoro-indirizzo"] ion-select-option')];
+    expect(opzioni.at(-1)!.textContent).toBe('+ Nuovo…');
+    expect(el.querySelector('[data-testid="lavoro-voce"]')?.textContent ?? '').not.toContain('Nuovo');
+  });
+
   it('un lavoro annullato non si salva né si riannulla', async () => {
     const { fixture } = await monta({ lavoro: { ...lavoro, stato: 'Annullato' } });
     const el = fixture.nativeElement as HTMLElement;
@@ -167,6 +197,7 @@ describe('ModaleLavoro: dalla lista lavori', () => {
         { provide: PianificazioneService, useValue: api },
         { provide: ModalController, useValue: { dismiss: vi.fn() } },
         { provide: AlertController, useValue: {} },
+        ...creazione,
         { provide: AnagraficheService, useValue: { dipendenti: async () => [] } },
         { provide: CataloghiService, useValue: { cataloghi: signal({ attivita: [{ id: 1, nome: 'Potatura' }], passoMinuti: 15 }), carica: async () => undefined } },
         { provide: ClientiService, useValue: { clienti: signal(clienti), carica: async () => undefined } },

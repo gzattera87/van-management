@@ -11,6 +11,7 @@ import {
 } from '@ionic/angular';
 import { AgendaService } from '../../core/agenda.service';
 import { messaggioAssenzeSalvate } from '../../core/assenze.service';
+import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { BozzaIntervento, BozzaInterventoService } from '../../core/bozza-intervento.service';
 import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
@@ -24,6 +25,8 @@ import {
 } from '../../core/modelli';
 import { NotificheService } from '../../core/notifiche.service';
 import { IndirizzoVicino, PosizioneService } from '../../core/posizione.service';
+import { CreazioneInLineaService } from '../../shared/creazione-in-linea/creazione-in-linea.service';
+import { LookupNuovoDirective, NUOVO } from '../../shared/creazione-in-linea/lookup-nuovo.directive';
 import { EsitoAssenza, ModuloAssenza } from '../oggi/modulo-assenza';
 
 interface Riga { tipoAttivitaId: number | null; minuti: number; descrizione: string }
@@ -68,7 +71,7 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
   imports: [
     IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonButton, IonIcon, IonContent, IonList, IonListHeader,
     IonItem, IonLabel, IonNote, IonSearchbar, IonSelect, IonSelectOption, IonSegment, IonSegmentButton, IonInput,
-    IonTextarea, IonAccordionGroup, IonAccordion, IonText, IonFooter, IonChip, ModuloAssenza,
+    IonTextarea, IonAccordionGroup, IonAccordion, IonText, IonFooter, IonChip, ModuloAssenza, LookupNuovoDirective,
   ],
   styles: `
     .stepper { display: flex; align-items: center; gap: 4px; }
@@ -151,13 +154,14 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
               <ion-button slot="end" fill="clear" (click)="cambiaCliente()" data-testid="cambia-cliente">Cambia</ion-button>
             }
           </ion-item>
-          @if (c.indirizzi.length > 1) {
+          @if (c.indirizzi.length > 1 || azienda.amministratore()) {
             <ion-item>
               <ion-select label="Indirizzo" labelPlacement="stacked" interface="action-sheet" [value]="indirizzoId()" [disabled]="!!proposta()"
-                (ionChange)="indirizzoId.set($event.detail.value)" data-testid="campo-indirizzo">
+                appLookupNuovo="indirizzo" [lookupProprieta]="{ clienteId: c.id }" (scelto)="indirizzoId.set($any($event))" data-testid="campo-indirizzo">
                 @for (i of c.indirizzi; track i.id) {
                   <ion-select-option [value]="i.id">{{ i.etichetta ? i.etichetta + ' · ' : '' }}{{ i.indirizzoCompleto }}</ion-select-option>
                 }
+                @if (azienda.amministratore()) { <ion-select-option [value]="NUOVO">+ Nuovo…</ion-select-option> }
               </ion-select>
             </ion-item>
           } @else if (c.indirizzi.length === 1) {
@@ -194,6 +198,12 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
           } @empty {
             <ion-item lines="none"><ion-note>Nessun cliente trovato</ion-note></ion-item>
           }
+          @if (azienda.amministratore()) {
+            <ion-item button (click)="nuovoCliente()" data-testid="nuovo-cliente">
+              <ion-icon slot="start" name="add" color="primary" />
+              <ion-label color="primary">Nuovo cliente</ion-label>
+            </ion-item>
+          }
         }
 
         <!-- 3. Attività -->
@@ -205,13 +215,17 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
             @for (a of chipAttivita(); track a.id) {
               <ion-chip outline (click)="aggiungiAttivita(a.id)" [attr.data-testid]="'chip-attivita-' + a.id">{{ a.nome }}</ion-chip>
             }
+            @if (azienda.amministratore()) {
+              <ion-chip outline (click)="nuovaAttivita()" data-testid="nuova-attivita"><ion-icon name="add" /><ion-label>Nuova</ion-label></ion-chip>
+            }
           </div>
         }
         @for (r of righe(); track $index; let n = $index) {
           <ion-item class="riga" data-testid="riga-attivita">
             <ion-select aria-label="Attività" placeholder="Scegli l'attività" interface="action-sheet" [value]="r.tipoAttivitaId"
-              (ionChange)="aggiornaRiga(n, { tipoAttivitaId: $event.detail.value })" data-testid="campo-attivita">
+              appLookupNuovo="attivita" (scelto)="aggiornaRiga(n, { tipoAttivitaId: $any($event) })" data-testid="campo-attivita">
               @for (a of opzioniAttivita(); track a.id) { <ion-select-option [value]="a.id">{{ a.nome }}</ion-select-option> }
+              @if (azienda.amministratore()) { <ion-select-option [value]="NUOVO">+ Nuovo…</ion-select-option> }
             </ion-select>
             @if (righe().length > 1) {
               <ion-button slot="end" fill="clear" color="medium" (click)="rimuoviRiga(n)" aria-label="Togli attività"><ion-icon slot="icon-only" name="close-circle-outline" /></ion-button>
@@ -245,10 +259,13 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
         @if (!proposta()) {
           <!-- 4. Attrezzature e materiali -->
           <ion-list-header><ion-label>Attrezzature e materiali</ion-label></ion-list-header>
-          @if (chipAttrezzature().length) {
+          @if (chipAttrezzature().length || azienda.amministratore()) {
             <div class="chips" data-testid="chip-attrezzature">
               @for (a of chipAttrezzature(); track a.id) {
                 <ion-chip outline (click)="aggiungiAttrezzatura(a.id)" [attr.data-testid]="'chip-attrezzatura-' + a.id">{{ a.nome }}</ion-chip>
+              }
+              @if (azienda.amministratore()) {
+                <ion-chip outline (click)="nuovaAttrezzatura()" data-testid="nuova-attrezzatura"><ion-icon name="add" /><ion-label>Nuova</ion-label></ion-chip>
               }
             </div>
           }
@@ -260,11 +277,12 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
               <ion-button slot="end" fill="clear" color="medium" (click)="rimuoviUtilizzo(n)" aria-label="Togli"><ion-icon slot="icon-only" name="close-circle-outline" /></ion-button>
             </ion-item>
           }
-          @if (attrezzatureDisponibili().length) {
+          @if (attrezzatureDisponibili().length || azienda.amministratore()) {
             <ion-item>
-              <ion-select label="Aggiungi" placeholder="Attrezzatura o materiale" interface="action-sheet" [value]="null"
-                (ionChange)="aggiungiUtilizzo($event)" data-testid="aggiungi-attrezzatura">
+              <ion-select #aggiungi label="Aggiungi" placeholder="Attrezzatura o materiale" interface="action-sheet" [value]="null"
+                appLookupNuovo="attrezzatura" (scelto)="aggiungiUtilizzo($any($event)); aggiungi.value = null" data-testid="aggiungi-attrezzatura">
                 @for (a of attrezzatureDisponibili(); track a.id) { <ion-select-option [value]="a.id">{{ a.nome }}</ion-select-option> }
+                @if (azienda.amministratore()) { <ion-select-option [value]="NUOVO">+ Nuovo…</ion-select-option> }
               </ion-select>
             </ion-item>
           }
@@ -272,9 +290,12 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
           <!-- 5. Mezzo e colleghi -->
           <ion-list-header><ion-label>Mezzo</ion-label></ion-list-header>
           <ion-item lines="full">
-            <ion-segment [value]="mezzo()" (ionChange)="mezzo.set($any($event.detail.value))" scrollable data-testid="campo-mezzo">
+            <ion-segment [value]="mezzo()" (ionChange)="cambiaMezzo($event)" scrollable data-testid="campo-mezzo">
               @for (m of opzioniMezzi(); track m.id) {
                 <ion-segment-button [value]="'m' + m.id" [attr.data-testid]="'mezzo-' + m.id"><ion-label>{{ m.nome }}</ion-label></ion-segment-button>
+              }
+              @if (azienda.amministratore()) {
+                <ion-segment-button value="nuovo" aria-label="Nuovo mezzo" data-testid="nuovo-mezzo"><ion-icon name="add" /></ion-segment-button>
               }
               <ion-segment-button value="nessuno" data-testid="mezzo-nessuno"><ion-label>Nessuno (con un collega)</ion-label></ion-segment-button>
             </ion-segment>
@@ -349,6 +370,10 @@ export class InterventoPage implements ViewWillEnter {
   private readonly nav = inject(NavController);
   private readonly alert = inject(AlertController);
   private readonly toast = inject(ToastController);
+  private readonly creazione = inject(CreazioneInLineaService);
+  /** Il ruolo, non la rotta (`admin`): solo l'Amministratore crea anagrafiche dai campi di scelta. */
+  readonly azienda = inject(AziendaCorrenteService);
+  readonly NUOVO = NUOVO;
 
   readonly oggi = oggiIso();
   readonly durata = durata;
@@ -730,6 +755,11 @@ export class InterventoPage implements ViewWillEnter {
     this.indirizzoId.set(i.id);
   }
 
+  async nuovoCliente(): Promise<void> {
+    const c = await this.creazione.crea('cliente', { nomeIniziale: this.cerca().trim() });
+    if (c) this.scegliCliente(c);
+  }
+
   cambiaCliente() {
     this.clienteId.set(null);
     this.indirizzoId.set(null);
@@ -792,6 +822,11 @@ export class InterventoPage implements ViewWillEnter {
     setTimeout(() => document.getElementById(`durate-${n}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
   }
 
+  async nuovaAttivita(): Promise<void> {
+    const a = await this.creazione.crea('attivita');
+    if (a) this.aggiungiAttivita(a.id);
+  }
+
   rimuoviRiga(n: number) {
     this.rigaIniziale = false;
     this.righe.update((r) => r.filter((_, i) => i !== n));
@@ -837,12 +872,31 @@ export class InterventoPage implements ViewWillEnter {
     this.utilizzi.update((u) => [...u, { attrezzaturaId: id, quantita: orario ? null : 1, auto: orario }]);
   }
 
-  aggiungiUtilizzo(ev: CustomEvent<{ value: number | null }>) {
-    const id = ev.detail.value;
-    if (id === null) return;
-    this.aggiungiAttrezzatura(id);
-    // Il select torna vuoto, pronto per la prossima aggiunta.
-    (ev.target as HTMLIonSelectElement).value = null;
+  /** Dal campo "Aggiungi", che poi torna vuoto, pronto per la prossima aggiunta. */
+  aggiungiUtilizzo(id: number | null): void {
+    if (id !== null) this.aggiungiAttrezzatura(id);
+  }
+
+  async nuovaAttrezzatura(): Promise<void> {
+    const a = await this.creazione.crea('attrezzatura');
+    if (a) this.aggiungiAttrezzatura(a.id);
+  }
+
+  // --- Mezzo ---
+
+  async cambiaMezzo(ev: CustomEvent): Promise<void> {
+    const scelto = String(ev.detail.value);
+    if (scelto !== 'nuovo') {
+      this.mezzo.set(scelto);
+      return;
+    }
+    // Il "+" non è una scelta: il segment torna dov'era finché il nuovo mezzo non è salvato. Si aspetta la fine del
+    // click perché, dopo `ionChange`, Ionic riscrive `value` con il pulsante toccato.
+    const segment = ev.target as HTMLIonSegmentElement;
+    await new Promise((fine) => setTimeout(fine));
+    segment.value = this.mezzo();
+    const m = await this.creazione.crea('mezzo');
+    if (m) this.mezzo.set('m' + m.id);
   }
 
   aggiornaQuantita(n: number, v: string | number | null | undefined) {

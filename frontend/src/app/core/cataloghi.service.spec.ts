@@ -82,4 +82,33 @@ describe('CataloghiService', () => {
     await TestBed.inject(DbLocaleService).eliminaTutto([5]);
     expect(await (await TestBed.inject(DbLocaleService).db(5)).get('cataloghi', 'ultimo')).toBeUndefined();
   });
+
+
+  it('le voci create in linea finiscono in coda senza prezzi e l\'ETag si azzera', async () => {
+    const p = s.carica();
+    (await attendi()).flush(dati, { headers: { ETag: '"v1"' } });
+    await p;
+
+    await s.aggiungiAttivita({ id: 3, nome: 'Potatura siepi', ordine: 9, tariffaOraria: 40, attivo: true });
+    await s.aggiungiAttrezzatura({
+      id: 4, nome: 'Concime', tipoCosto: 'Unitario', costo: 12, unitaMisuraId: 1, unitaMisura: 'pz', ordine: 9, attivo: true,
+    });
+    await s.aggiungiMezzo({ id: 5, nome: 'Furgone 3', targa: 'AB123CD', costoKm: 0.5, attivo: true });
+
+    const attesi: Cataloghi = {
+      ...dati,
+      attivita: [...dati.attivita, { id: 3, nome: 'Potatura siepi' }],
+      attrezzature: [...dati.attrezzature, { id: 4, nome: 'Concime', tipoCosto: 'Unitario', unitaMisura: 'pz' }],
+      mezzi: [{ id: 5, nome: 'Furgone 3', targa: 'AB123CD' }],
+    };
+    expect(s.cataloghi()).toStrictEqual(attesi);
+    const salvato = await (await TestBed.inject(DbLocaleService).db(5)).get('cataloghi', 'ultimo');
+    expect(salvato).toMatchObject({ etag: null, dati: attesi });
+
+    const q = s.carica();
+    const r = await attendi();
+    expect(r.request.headers.has('If-None-Match')).toBe(false);
+    r.flush(attesi, { headers: { ETag: '"v2"' } });
+    await q;
+  });
 });

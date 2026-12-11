@@ -4,10 +4,12 @@ import { TestBed } from '@angular/core/testing';
 import { AlertController, ModalController, provideIonicAngular } from '@ionic/angular';
 import { vi } from 'vitest';
 import { AnagraficheService } from '../../core/anagrafiche.service';
+import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
 import { LavoroDaFare } from '../../core/modelli';
 import { PianificazioneService } from '../../core/pianificazione.service';
+import { CreazioneInLineaService } from '../../shared/creazione-in-linea/creazione-in-linea.service';
 import { ModaleLavoroDaFare } from './lavoro-da-fare.modal';
 
 const indirizzo = (id: number, predefinito = false) =>
@@ -26,6 +28,7 @@ describe('ModaleLavoroDaFare', () => {
     eliminaVoce: vi.fn(() => Promise.resolve()),
   };
   const modal = { dismiss: vi.fn(() => Promise.resolve(true)) };
+  const crea = vi.fn();
   const alert = { create: vi.fn(async () => ({ present: async () => undefined, onDidDismiss: async () => ({ role: 'destructive' }) })) };
 
   async function monta(componentProps: Partial<ModaleLavoroDaFare> = {}) {
@@ -36,6 +39,8 @@ describe('ModaleLavoroDaFare', () => {
         { provide: PianificazioneService, useValue: api },
         { provide: ModalController, useValue: modal },
         { provide: AlertController, useValue: alert },
+        { provide: AziendaCorrenteService, useValue: { amministratore: () => true } },
+        { provide: CreazioneInLineaService, useValue: { crea } },
         {
           provide: AnagraficheService, useValue: {
             dipendenti: async () => [
@@ -114,5 +119,25 @@ describe('ModaleLavoroDaFare', () => {
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="errore"]')!.textContent).toBe(titolo);
     expect(modal.dismiss).not.toHaveBeenCalled();
+  });
+
+
+  it('crea in linea cliente, indirizzo e attività, non il preferito', async () => {
+    const { fixture, m } = await monta();
+    const el = fixture.nativeElement as HTMLElement;
+    const conNuovo = (testid: string) => [...el.querySelectorAll(`[data-testid="${testid}"] ion-select-option`)]
+      .some((o) => o.textContent === '+ Nuovo…');
+    expect(conNuovo('voce-attivita')).toBe(true);
+    expect(conNuovo('voce-preferito')).toBe(false);
+
+    crea.mockResolvedValueOnce({ id: 30, nome: 'Bar Centrale', indirizzi: [indirizzo(70, true)] });
+    m.cerca.set('Bar Centrale');
+    await m.nuovoCliente();
+    expect(crea).toHaveBeenCalledWith('cliente', { nomeIniziale: 'Bar Centrale' });
+    expect([m.clienteId(), m.indirizzoId()]).toEqual([30, 70]);
+
+    m.scegliCliente(clienti[0]);
+    fixture.detectChanges();
+    expect(conNuovo('voce-indirizzo')).toBe(true);
   });
 });

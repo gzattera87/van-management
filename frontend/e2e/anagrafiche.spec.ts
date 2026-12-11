@@ -57,7 +57,7 @@ test('Amministratore crea un\'unità e un\'attrezzatura unitaria che la usa', as
   await page.getByTestId('tipo-unitario').click();
   await page.getByTestId('campo-unita').click();
   const popover = page.locator('ion-select-popover');
-  await expect(popover.locator('ion-radio')).toHaveCount(1); // le ore non si scelgono
+  await expect(popover.locator('ion-radio')).toHaveText(['viaggio', '+ Nuovo…']); // le ore non si scelgono
   await popover.getByText('viaggio').click();
   await page.getByTestId('campo-costo').locator('input').fill('35');
   await page.getByTestId('salva').click();

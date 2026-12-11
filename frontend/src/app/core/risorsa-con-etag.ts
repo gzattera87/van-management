@@ -55,6 +55,17 @@ export abstract class RisorsaConEtag<T> {
       void this.memorizza(id, { etag: null, dati, aggiornatoIl: this.memoria.get(id)?.aggiornatoIl ?? new Date().toISOString() });
   }
 
+  /**
+   * Come `aggiornaLocale`, partendo dalla copia in memoria o in IndexedDB: vale anche se la risorsa non è ancora stata
+   * caricata in questa sessione. Senza una copia non c'è nulla da aggiornare: il prossimo `carica()` legge tutto.
+   */
+  protected async modificaLocale(modifica: (dati: T) => T): Promise<void> {
+    const id = this.azienda.aziendaId();
+    if (id === null) return;
+    const m = this.memoria.get(id) ?? (await this.leggi(id));
+    if (m) await this.memorizza(id, { ...m, etag: null, dati: modifica(m.dati) });
+  }
+
   private async memorizza(id: number, m: Memorizzato<T>): Promise<T> {
     this.memoria.set(id, m);
     if (this.azienda.aziendaId() === id) this.dati.set(m.dati);

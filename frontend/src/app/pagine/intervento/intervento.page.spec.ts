@@ -1,10 +1,12 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { NavController, ToastController, provideIonicAngular } from '@ionic/angular';
+import { ModalController, NavController, ToastController, provideIonicAngular } from '@ionic/angular';
 import { vi } from 'vitest';
 import { AgendaService } from '../../core/agenda.service';
+import { AnagraficheService } from '../../core/anagrafiche.service';
 import { AssenzeService } from '../../core/assenze.service';
+import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { BozzaInterventoService } from '../../core/bozza-intervento.service';
 import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
@@ -13,6 +15,8 @@ import { ConnessioneService } from '../../core/connessione.service';
 import { oggiIso } from '../../core/formati';
 import { InterventiService } from '../../core/interventi.service';
 import { NotificheService } from '../../core/notifiche.service';
+import { CreazioneInLineaService } from '../../shared/creazione-in-linea/creazione-in-linea.service';
+import { NUOVO } from '../../shared/creazione-in-linea/lookup-nuovo.directive';
 import { InterventoPage } from './intervento.page';
 
 const oggi = oggiIso();
@@ -35,9 +39,22 @@ describe('InterventoPage: registrazione da un lavoro pianificato', () => {
   const bozza = { leggi: vi.fn(async () => null), salva: vi.fn(), scarta: vi.fn(async () => undefined) };
   const coda = { accoda: vi.fn(async () => undefined), modifica: vi.fn(async () => undefined), leggi: vi.fn() };
   const online = signal(true);
+  const amministratore = signal(false);
+  const crea = vi.fn();
+  const toast = { create: vi.fn(async () => ({ present: async () => undefined })) };
+  const modali = { create: vi.fn() };
+  const cataloghi = signal({
+    attivita: [{ id: 1, nome: 'Potatura' }, { id: 2, nome: 'Sfalcio' }],
+    attrezzature: [] as { id: number; nome: string; tipoCosto: 'Orario'; unitaMisura: string }[],
+    mezzi: [] as { id: number; nome: string; targa: null }[],
+    passoMinuti: 15,
+  });
+  const clienti = signal([{ id: 12, nome: 'Giulia Verdi', indirizzi: [indirizzo] }]);
+  const catalogoIniziale = cataloghi();
+  const clientiIniziali = clienti();
   let fixture: ComponentFixture<InterventoPage>;
 
-  async function monta(query: Record<string, string>, data: Record<string, unknown> = {}) {
+  async function monta(query: Record<string, string>, data: Record<string, unknown> = {}, creazioneVera = false) {
     await TestBed.configureTestingModule({
       imports: [InterventoPage],
       providers: [
@@ -51,14 +68,13 @@ describe('InterventoPage: registrazione da un lavoro pianificato', () => {
         { provide: ConnessioneService, useValue: { online } },
         { provide: NotificheService, useValue: { proponiDopoIntervento: async () => undefined } },
         { provide: NavController, useValue: { navigateBack: vi.fn(async () => true), back: vi.fn() } },
-        { provide: ToastController, useValue: { create: async () => ({ present: async () => undefined }) } },
-        {
-          provide: CataloghiService, useValue: {
-            cataloghi: signal({ attivita: [{ id: 1, nome: 'Potatura' }, { id: 2, nome: 'Sfalcio' }], attrezzature: [], mezzi: [], passoMinuti: 15 }),
-            carica: async () => undefined,
-          },
-        },
-        { provide: ClientiService, useValue: { clienti: signal([{ id: 12, nome: 'Giulia Verdi', indirizzi: [indirizzo] }]), carica: async () => undefined } },
+        { provide: ToastController, useValue: toast },
+        { provide: ModalController, useValue: modali },
+        { provide: AziendaCorrenteService, useValue: { amministratore } },
+        { provide: AnagraficheService, useValue: {} },
+        { provide: CataloghiService, useValue: { cataloghi, carica: async () => undefined } },
+        { provide: ClientiService, useValue: { clienti, carica: async () => undefined } },
+        ...(creazioneVera ? [] : [{ provide: CreazioneInLineaService, useValue: { crea } }]),
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(InterventoPage);
@@ -68,10 +84,15 @@ describe('InterventoPage: registrazione da un lavoro pianificato', () => {
   }
 
   beforeEach(() => {
-    // jsdom non ha scrollTo, che ion-segment usa per mostrare la scelta attiva.
+    // jsdom non ha scrollTo, che ion-segment usa per mostrare la scelta attiva, né scrollIntoView (chip attività).
     HTMLElement.prototype.scrollTo = () => undefined;
+    // Su Element, non su HTMLElement: coprirebbe il mock che la pianificazione mette lì (i file condividono l'ambiente).
+    Element.prototype.scrollIntoView = () => undefined;
     vi.clearAllMocks();
     online.set(true);
+    amministratore.set(false);
+    cataloghi.set(catalogoIniziale);
+    clienti.set(clientiIniziali);
   });
 
   it('precompila cliente, indirizzo, attività e durate; senza durata resta da inserire', async () => {
@@ -203,5 +224,147 @@ describe('InterventoPage: registrazione da un lavoro pianificato', () => {
     p.righe.set([{ tipoAttivitaId: 1, minuti: 60, descrizione: '' }]);
     await p.salva();
     expect(api.crea).toHaveBeenCalledWith(expect.not.objectContaining({ lavoroPianificatoId: expect.anything() }));
+  });
+
+
+  const OPZIONI = ['nuovo-cliente', 'nuova-attivita', 'nuova-attrezzatura', 'nuovo-mezzo'];
+  const opzioniNuovo = () => [...(fixture.nativeElement as HTMLElement).querySelectorAll('ion-select-option')]
+    .filter((o) => o.textContent?.includes('Nuovo'));
+
+  /** Come l'ion-select o l'ion-segment: prima cambia il valore, poi emette `ionChange`. */
+  async function scegli(el: Element, value: unknown) {
+    (el as HTMLElement & { value: unknown }).value = value;
+    el.dispatchEvent(new CustomEvent('ionChange', { detail: { value } }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  /** Il vero servizio aggiorna la copia locale prima di restituire la voce. */
+  const creata = <T>(voce: T, aggiorna: () => void) => crea.mockImplementationOnce(async () => {
+    aggiorna();
+    return voce;
+  });
+
+  it('una nuova attività è selezionata nella riga, compare nelle altre e il resto resta', async () => {
+    amministratore.set(true);
+    const p = await monta({ data: oggi });
+    p.scegliCliente(clienti()[0]);
+    p.mezzo.set('nessuno');
+    p.aggiungiRiga();
+    p.aggiornaRiga(0, { minuti: 120 });
+    fixture.detectChanges();
+    creata({ id: 3, nome: 'Potatura siepi' }, () =>
+      cataloghi.update((c) => ({ ...c, attivita: [...c.attivita, { id: 3, nome: 'Potatura siepi' }] })));
+
+    await scegli(elemento('campo-attivita')!, NUOVO);
+
+    expect(crea).toHaveBeenCalledWith('attivita', {});
+    expect(p.righe().map((r) => [r.tipoAttivitaId, r.minuti])).toEqual([[3, 120], [null, 60]]);
+    const righe = (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="campo-attivita"]');
+    expect(righe[1].textContent).toContain('Potatura siepi');
+    expect([p.clienteId(), p.indirizzoId(), p.mezzo()]).toEqual([12, 41, 'nessuno']);
+  });
+
+  it('senza attrezzature l\'Amministratore ha comunque il campo "Aggiungi" e può crearne una', async () => {
+    amministratore.set(true);
+    const p = await monta({ data: oggi });
+    const concime = { id: 8, nome: 'Concime', tipoCosto: 'Orario' as const, unitaMisura: 'h' };
+    creata(concime, () => cataloghi.update((c) => ({ ...c, attrezzature: [concime] })));
+    const campo = elemento('aggiungi-attrezzatura') as HTMLElement & { value: unknown };
+
+    await scegli(campo, NUOVO);
+
+    expect(p.utilizzi().map((u) => u.attrezzaturaId)).toEqual([8]);
+    expect(campo.value).toBeNull();
+  });
+
+  it('il nuovo cliente parte dal testo cercato ed è scelto con il suo indirizzo', async () => {
+    amministratore.set(true);
+    const p = await monta({ data: oggi });
+    const bar = { id: 30, nome: 'Bar Centrale', indirizzi: [{ ...indirizzo, id: 70 }] };
+    creata(bar, () => clienti.update((c) => [bar, ...c]));
+    p.cerca.set(' Bar Centrale ');
+    expect(elemento('opzione-cliente')).toBeNull();
+
+    elemento('nuovo-cliente')!.dispatchEvent(new Event('click'));
+    await fixture.whenStable();
+
+    expect(crea).toHaveBeenCalledWith('cliente', { nomeIniziale: 'Bar Centrale' });
+    expect([p.clienteId(), p.indirizzoId()]).toEqual([30, 70]);
+    expect(elemento('cliente-scelto')?.textContent).toContain('Bar Centrale');
+  });
+
+  it('l\'Amministratore può aggiungere un indirizzo anche se il cliente ne ha uno solo', async () => {
+    amministratore.set(true);
+    const p = await monta({ data: oggi });
+    p.scegliCliente(clienti()[0]);
+    const secondo = { ...indirizzo, id: 42, predefinito: false };
+    creata(secondo, () => clienti.update((c) => [{ ...c[0], indirizzi: [indirizzo, secondo] }]));
+
+    await scegli(elemento('campo-indirizzo')!, NUOVO);
+
+    expect(crea).toHaveBeenCalledWith('indirizzo', { clienteId: 12 });
+    expect(p.indirizzoId()).toBe(42);
+  });
+
+  it('il "+" del mezzo seleziona quello creato; annullando resta la scelta di prima', async () => {
+    amministratore.set(true);
+    const p = await monta({ data: oggi });
+    const segment = elemento('campo-mezzo') as HTMLElement & { value: unknown };
+
+    /** Come Ionic, che dopo `ionChange` riscrive `value` con il pulsante toccato. */
+    const tocca = async () => {
+      segment.value = 'nuovo';
+      segment.dispatchEvent(new CustomEvent('ionChange', { detail: { value: 'nuovo' } }));
+      segment.value = 'nuovo';
+    };
+
+    crea.mockResolvedValueOnce(null);
+    await tocca();
+    await vi.waitFor(() => expect(crea).toHaveBeenCalledTimes(1));
+    expect([p.mezzo(), segment.value]).toEqual(['nessuno', 'nessuno']);
+
+    creata({ id: 5 }, () => cataloghi.update((c) => ({ ...c, mezzi: [{ id: 5, nome: 'Furgone 3', targa: null }] })));
+    await tocca();
+    await vi.waitFor(() => expect(p.mezzo()).toBe('m5'));
+    expect(elemento('mezzo-5')).not.toBeNull();
+  });
+
+  it('le chip "Nuova" aggiungono la riga di attività e l\'utilizzo', async () => {
+    amministratore.set(true);
+    const p = await monta({ data: oggi });
+    creata({ id: 3 }, () => cataloghi.update((c) => ({ ...c, attivita: [...c.attivita, { id: 3, nome: 'Siepi' }] })));
+    await p.nuovaAttivita();
+    expect(p.righe().map((r) => r.tipoAttivitaId)).toEqual([3]);
+
+    const concime = { id: 8, nome: 'Concime', tipoCosto: 'Orario' as const, unitaMisura: 'h' };
+    creata(concime, () => cataloghi.update((c) => ({ ...c, attrezzature: [concime] })));
+    await p.nuovaAttrezzatura();
+    expect(p.utilizzi()).toEqual([{ attrezzaturaId: 8, quantita: null, auto: true }]);
+  });
+
+  it('l\'Operatore non ha alcuna opzione di creazione', async () => {
+    const p = await monta({ data: oggi });
+    for (const id of OPZIONI) expect(elemento(id)).toBeNull();
+    expect(elemento('aggiungi-attrezzatura')).toBeNull();
+    p.scegliCliente(clienti()[0]);
+    expect(elemento('indirizzo-unico')).not.toBeNull();
+    expect(elemento('campo-indirizzo')).toBeNull();
+    expect(opzioniNuovo()).toEqual([]);
+  });
+
+  it('offline "+ Nuovo…" avvisa che serve la connessione e il modulo non cambia', async () => {
+    amministratore.set(true);
+    online.set(false);
+    const p = await monta({ data: oggi }, {}, true);
+    const prima = JSON.stringify(p.righe());
+    const campo = elemento('campo-attivita') as HTMLElement & { value: unknown };
+
+    await scegli(campo, NUOVO);
+
+    expect(toast.create).toHaveBeenCalledWith(expect.objectContaining({ message: 'Serve la connessione' }));
+    expect(modali.create).not.toHaveBeenCalled();
+    expect(JSON.stringify(p.righe())).toBe(prima);
+    expect(campo.value).toBe(1);
   });
 });

@@ -276,7 +276,11 @@ export class AnagrafichePage implements ViewWillEnter {
     const m = await this.modal.create({ component, componentProps });
     await m.present();
     const { data, role } = await m.onWillDismiss();
-    if (role !== 'salvato' && role !== 'eliminato') return undefined;
+    if (role !== 'salvato' && role !== 'eliminato') {
+      // Dall'attrezzatura si possono creare unità di misura, che restano anche se poi la si annulla.
+      if (component === ModaleAttrezzatura) await this.carica();
+      return undefined;
+    }
     if (role === 'eliminato' && data === true) await this.avvisa('Elemento in uso: è stato disattivato invece che eliminato');
     await this.carica();
     return role;

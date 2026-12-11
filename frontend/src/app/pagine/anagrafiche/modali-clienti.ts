@@ -8,11 +8,13 @@ import {
   ModalController,
 } from '@ionic/angular';
 import { AnagraficheService } from '../../core/anagrafiche.service';
+import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { descrizioneCanone, fineMese, inizioMese, meseDaData, meseValido } from '../../core/canoni';
 import {
   Cliente, ContrattoCanone, ContrattoCanoneInput, IndirizzoCliente, IndirizzoInput, TipoAttivita, TipoCliente, urlMaps,
 } from '../../core/modelli';
+import { LookupNuovoDirective, NUOVO } from '../../shared/creazione-in-linea/lookup-nuovo.directive';
 import { EsitoModale, numero } from './modali';
 
 const km = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -149,7 +151,7 @@ export class ModaleIndirizzo {
 
 @Component({
   selector: 'app-modale-canone',
-  imports: [...IMPORT_INDIRIZZO, IonSelect, IonSelectOption],
+  imports: [...IMPORT_INDIRIZZO, IonSelect, IonSelectOption, LookupNuovoDirective],
   template: `
     <ion-header>
       <ion-toolbar>
@@ -174,8 +176,11 @@ export class ModaleIndirizzo {
             data-testid="campo-canone-al" helperText="Vuoto = a tempo indeterminato" />
         </ion-item>
         <ion-item>
-          <ion-select label="Attività comprese" interface="popover" [multiple]="true" [(ngModel)]="attivitaIds" data-testid="campo-attivita-comprese">
+          <ion-select label="Attività comprese" interface="popover" [multiple]="true" [value]="attivitaIds"
+            appLookupNuovo="attivita" (scelto)="attivitaIds = $any($event)" (creato)="aggiungiAttivita($any($event))"
+            data-testid="campo-attivita-comprese">
             @for (t of attivita(); track t.id) { <ion-select-option [value]="t.id">{{ t.nome }}</ion-select-option> }
+            @if (azienda.amministratore()) { <ion-select-option [value]="NUOVO">+ Nuovo…</ion-select-option> }
           </ion-select>
         </ion-item>
         <ion-item><ion-toggle [(ngModel)]="comprendeTrasferte" data-testid="campo-trasferte-comprese">Trasferte comprese</ion-toggle></ion-item>
@@ -201,6 +206,9 @@ export class ModaleCanone {
   dato?: ContrattoCanone;
   clienteId!: number;
   readonly attivita = signal<TipoAttivita[]>([]);
+  readonly azienda = inject(AziendaCorrenteService);
+  readonly NUOVO = NUOVO;
+  aggiungiAttivita(t: TipoAttivita): void { this.attivita.update((elenco) => [...elenco, t]); }
   readonly errore = signal('');
   readonly inCorso = signal(false);
 
@@ -376,6 +384,8 @@ export class ModaleCliente {
 
   /** componentProps: cliente da aprire (assente = nuovo). */
   dato?: Cliente;
+  /** componentProps: nome proposto per il nuovo cliente (il testo cercato in un modulo). */
+  nomeIniziale = '';
   /** Stato corrente del cliente aperto, aggiornato dopo ogni azione sugli indirizzi. */
   readonly cliente = signal<Cliente | null>(null);
   readonly canoni = signal<ContrattoCanone[]>([]);
@@ -394,7 +404,10 @@ export class ModaleCliente {
   }
 
   ngOnInit() {
-    if (!this.dato) return;
+    if (!this.dato) {
+      this.nome = this.nomeIniziale;
+      return;
+    }
     this.imposta(this.dato);
     void this.caricaCanoni();
   }

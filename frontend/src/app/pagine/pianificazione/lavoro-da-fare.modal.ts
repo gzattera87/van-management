@@ -1,17 +1,20 @@
 import { Component, computed, inject, signal, type OnInit } from '@angular/core';
 import { addIcons } from 'ionicons';
-import { trashOutline } from 'ionicons/icons';
+import { add, trashOutline } from 'ionicons/icons';
 import {
   AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote,
   IonSearchbar, IonSelect, IonSelectOption, IonText, IonTextarea, IonTitle, IonToolbar, ModalController,
 } from '@ionic/angular';
 import { AnagraficheService } from '../../core/anagrafiche.service';
+import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { numeroIt } from '../../core/formati';
 import { ClienteOperatore, LavoroDaFare, LavoroDaFareInput } from '../../core/modelli';
 import { PersonaGriglia, PianificazioneService } from '../../core/pianificazione.service';
+import { CreazioneInLineaService } from '../../shared/creazione-in-linea/creazione-in-linea.service';
+import { LookupNuovoDirective, NUOVO } from '../../shared/creazione-in-linea/lookup-nuovo.directive';
 
 const normalizza = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
 
@@ -23,7 +26,7 @@ const normalizza = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, 
   selector: 'app-modale-lavoro-da-fare',
   imports: [
     IonHeader, IonToolbar, IonButtons, IonButton, IonTitle, IonContent, IonList, IonItem, IonLabel, IonNote, IonInput,
-    IonSearchbar, IonSelect, IonSelectOption, IonTextarea, IonText, IonIcon,
+    IonSearchbar, IonSelect, IonSelectOption, IonTextarea, IonText, IonIcon, LookupNuovoDirective,
   ],
   template: `
     <ion-header>
@@ -44,8 +47,9 @@ const normalizza = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, 
         </ion-item>
         <ion-item>
           <ion-select label="Attività" interface="action-sheet" [value]="tipoAttivitaId()"
-            (ionChange)="tipoAttivitaId.set($event.detail.value)" data-testid="voce-attivita">
+            appLookupNuovo="attivita" (scelto)="tipoAttivitaId.set($any($event))" data-testid="voce-attivita">
             @for (a of opzioniAttivita(); track a.id) { <ion-select-option [value]="a.id">{{ a.nome }}</ion-select-option> }
+            @if (azienda.amministratore()) { <ion-select-option [value]="NUOVO">+ Nuovo…</ion-select-option> }
           </ion-select>
         </ion-item>
 
@@ -56,10 +60,11 @@ const normalizza = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, 
           </ion-item>
           <ion-item>
             <ion-select label="Indirizzo" labelPlacement="stacked" interface="action-sheet" [value]="indirizzoId()"
-              (ionChange)="indirizzoId.set($event.detail.value)" data-testid="voce-indirizzo">
+              appLookupNuovo="indirizzo" [lookupProprieta]="{ clienteId: c.id }" (scelto)="indirizzoId.set($any($event))" data-testid="voce-indirizzo">
               @for (i of c.indirizzi; track i.id) {
                 <ion-select-option [value]="i.id">{{ i.etichetta ? i.etichetta + ' · ' : '' }}{{ i.indirizzoCompleto }}</ion-select-option>
               }
+              @if (azienda.amministratore()) { <ion-select-option [value]="NUOVO">+ Nuovo…</ion-select-option> }
             </ion-select>
           </ion-item>
         } @else {
@@ -70,6 +75,12 @@ const normalizza = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, 
             </ion-item>
           } @empty {
             <ion-item lines="none"><ion-note>Nessun cliente trovato</ion-note></ion-item>
+          }
+          @if (azienda.amministratore()) {
+            <ion-item button (click)="nuovoCliente()" data-testid="voce-nuovo-cliente">
+              <ion-icon slot="start" name="add" color="primary" />
+              <ion-label color="primary">Nuovo cliente</ion-label>
+            </ion-item>
           }
         }
 
@@ -127,6 +138,9 @@ export class ModaleLavoroDaFare implements OnInit {
   private readonly anagrafiche = inject(AnagraficheService);
   private readonly cataloghiSrv = inject(CataloghiService);
   private readonly clientiSrv = inject(ClientiService);
+  private readonly creazione = inject(CreazioneInLineaService);
+  readonly azienda = inject(AziendaCorrenteService);
+  readonly NUOVO = NUOVO;
 
   /** Impostata da ModalController (componentProps) in modifica. */
   voce?: LavoroDaFare;
@@ -200,7 +214,7 @@ export class ModaleLavoroDaFare implements OnInit {
     && this.minuti() > 0 && !this.erroreOre() && !this.dateInvertite());
 
   constructor() {
-    addIcons({ trashOutline });
+    addIcons({ add, trashOutline });
   }
 
   async ngOnInit() {
@@ -230,6 +244,11 @@ export class ModaleLavoroDaFare implements OnInit {
     this.clienteId.set(c.id);
     const predefinito = c.indirizzi.find((i) => i.predefinito) ?? (c.indirizzi.length === 1 ? c.indirizzi[0] : null);
     this.indirizzoId.set(predefinito?.id ?? null);
+  }
+
+  async nuovoCliente(): Promise<void> {
+    const c = await this.creazione.crea('cliente', { nomeIniziale: this.cerca().trim() });
+    if (c) this.scegliCliente(c);
   }
 
   cambiaCliente() {

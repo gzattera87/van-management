@@ -1,12 +1,32 @@
-import { TestBed } from '@angular/core/testing';
-import { ModalController, provideIonicAngular } from '@ionic/angular';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { AlertController, ModalController, provideIonicAngular } from '@ionic/angular';
 import { vi } from 'vitest';
 
 import { AnagraficheService } from '../../core/anagrafiche.service';
+import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import type { Attrezzatura, Dipendente, UnitaMisura } from '../../core/modelli';
 import { PianificazioneService } from '../../core/pianificazione.service';
+import { CreazioneInLineaService } from '../../shared/creazione-in-linea/creazione-in-linea.service';
+import { NUOVO } from '../../shared/creazione-in-linea/lookup-nuovo.directive';
 
 import { ModaleAttrezzatura, ModaleDipendente } from './modali';
+import { ModaleCanone, ModaleCliente } from './modali-clienti';
+
+const crea = vi.fn();
+const creazione = [
+  { provide: AziendaCorrenteService, useValue: { amministratore: () => true } },
+  { provide: CreazioneInLineaService, useValue: { crea } },
+];
+
+/** Sceglie «+ Nuovo…» in un ion-select, come farebbe il componente. */
+async function scegliNuovo(fixture: ComponentFixture<unknown>, testid: string, value: unknown) {
+  const select = (fixture.nativeElement as HTMLElement).querySelector(`[data-testid="${testid}"]`) as HTMLElement & { value: unknown };
+  select.value = value;
+  select.dispatchEvent(new CustomEvent('ionChange', { detail: { value } }));
+  await fixture.whenStable();
+  fixture.detectChanges();
+  return select;
+}
 
 const unita = (id: number, sigla: string, extra: Partial<UnitaMisura> = {}): UnitaMisura => ({
   id,
@@ -42,6 +62,7 @@ describe('ModaleAttrezzatura: scelta dell’unità di misura', () => {
         provideIonicAngular(),
         { provide: AnagraficheService, useValue: api },
         { provide: ModalController, useValue: modal },
+        ...creazione,
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(ModaleAttrezzatura);
@@ -52,6 +73,29 @@ describe('ModaleAttrezzatura: scelta dell’unità di misura', () => {
   }
 
   beforeEach(() => vi.clearAllMocks());
+
+  it('l\'unità creata da «+ Nuovo…» entra nell\'elenco ed è selezionata', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ModaleAttrezzatura],
+      providers: [
+        provideIonicAngular(),
+        { provide: AnagraficheService, useValue: api },
+        { provide: ModalController, useValue: modal },
+        ...creazione,
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ModaleAttrezzatura);
+    const m = fixture.componentInstance;
+    Object.assign(m, { elencoUnita: elenco, tipoCosto: 'Unitario' });
+    fixture.detectChanges();
+    crea.mockResolvedValueOnce(unita(4, 'm³'));
+
+    await scegliNuovo(fixture, 'campo-unita', NUOVO);
+
+    expect(crea).toHaveBeenCalledWith('unita-misura', {});
+    expect(m.unitaMisuraId).toBe(4);
+    expect(m.scelte().map((u) => u.sigla)).toEqual(['pz', 'm³']);
+  });
 
   it('propone le unità attive senza le ore', async () => {
     const m = await monta();
@@ -161,5 +205,52 @@ describe('ModaleDipendente: ore di lavoro al giorno', () => {
     expect(m.valido()).toBe(true);
     await m.salva();
     expect(api.salvaDipendente).toHaveBeenCalledWith(expect.objectContaining({ oreGiornata: 6 }), 4);
+  });
+});
+
+describe('ModaleCliente: nome proposto', () => {
+  it('il nuovo cliente parte dal testo cercato', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ModaleCliente],
+      providers: [
+        provideIonicAngular(),
+        { provide: AnagraficheService, useValue: {} },
+        { provide: ModalController, useValue: {} },
+        { provide: AlertController, useValue: {} },
+        ...creazione,
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ModaleCliente);
+    Object.assign(fixture.componentInstance, { nomeIniziale: 'Bar Centrale' });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.nome).toBe('Bar Centrale');
+  });
+});
+
+describe('ModaleCanone: attività comprese', () => {
+  it('la nuova attività si aggiunge alla selezione esistente', async () => {
+    const tipo = (id: number, nome: string) => ({ id, nome, ordine: id, tariffaOraria: null, attivo: true });
+    await TestBed.configureTestingModule({
+      imports: [ModaleCanone],
+      providers: [
+        provideIonicAngular(),
+        { provide: AnagraficheService, useValue: { tipiAttivita: async () => [tipo(1, 'Tosatura')] } },
+        { provide: ModalController, useValue: {} },
+        ...creazione,
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ModaleCanone);
+    const m = fixture.componentInstance;
+    m.attivitaIds = [1];
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    crea.mockResolvedValueOnce(tipo(2, 'Potatura siepi'));
+
+    const select = await scegliNuovo(fixture, 'campo-attivita-comprese', [1, NUOVO]);
+
+    expect(m.attivitaIds).toEqual([1, 2]);
+    expect(select.value).toEqual([1, 2]);
+    expect(select.textContent).toContain('Potatura siepi');
   });
 });

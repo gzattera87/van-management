@@ -6,12 +6,15 @@ import {
   IonListHeader, IonNote, IonSearchbar, IonSelect, IonSelectOption, IonText, IonTextarea, IonTitle, IonToolbar, ModalController,
 } from '@ionic/angular';
 import { AnagraficheService } from '../../core/anagrafiche.service';
+import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { durata, spostaGiorni } from '../../core/formati';
 import { ClienteOperatore, LavoroDaFare, LavoroPianificato, LavoroPianificatoInput } from '../../core/modelli';
 import { PersonaGriglia, PianificazioneService } from '../../core/pianificazione.service';
+import { CreazioneInLineaService } from '../../shared/creazione-in-linea/creazione-in-linea.service';
+import { LookupNuovoDirective, NUOVO } from '../../shared/creazione-in-linea/lookup-nuovo.directive';
 import { DURATE_RAPIDE } from '../intervento/intervento.page';
 
 /** `minuti` 0 = durata non indicata. */
@@ -28,7 +31,7 @@ const normalizza = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, 
   selector: 'app-modale-lavoro',
   imports: [
     IonHeader, IonToolbar, IonButtons, IonButton, IonTitle, IonContent, IonList, IonListHeader, IonItem, IonLabel, IonNote,
-    IonInput, IonSearchbar, IonSelect, IonSelectOption, IonChip, IonTextarea, IonText, IonIcon,
+    IonInput, IonSearchbar, IonSelect, IonSelectOption, IonChip, IonTextarea, IonText, IonIcon, LookupNuovoDirective,
   ],
   styles: `
     .chips { display: flex; flex-wrap: wrap; padding: 4px 12px; }
@@ -68,13 +71,14 @@ const normalizza = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, 
             <ion-label data-testid="lavoro-cliente"><h2>{{ c.nome }}</h2></ion-label>
             <ion-button slot="end" fill="clear" (click)="cambiaCliente()">Cambia</ion-button>
           </ion-item>
-          @if (c.indirizzi.length > 1) {
+          @if (c.indirizzi.length > 1 || azienda.amministratore()) {
             <ion-item>
               <ion-select label="Indirizzo" labelPlacement="stacked" interface="action-sheet" [value]="indirizzoId()"
-                (ionChange)="indirizzoId.set($event.detail.value)" data-testid="lavoro-indirizzo">
+                appLookupNuovo="indirizzo" [lookupProprieta]="{ clienteId: c.id }" (scelto)="indirizzoId.set($any($event))" data-testid="lavoro-indirizzo">
                 @for (i of c.indirizzi; track i.id) {
                   <ion-select-option [value]="i.id">{{ i.etichetta ? i.etichetta + ' · ' : '' }}{{ i.indirizzoCompleto }}</ion-select-option>
                 }
+                @if (azienda.amministratore()) { <ion-select-option [value]="NUOVO">+ Nuovo…</ion-select-option> }
               </ion-select>
             </ion-item>
           } @else {
@@ -88,6 +92,12 @@ const normalizza = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, 
             </ion-item>
           } @empty {
             <ion-item lines="none"><ion-note>Nessun cliente trovato</ion-note></ion-item>
+          }
+          @if (azienda.amministratore()) {
+            <ion-item button (click)="nuovoCliente()" data-testid="lavoro-nuovo-cliente">
+              <ion-icon slot="start" name="add" color="primary" />
+              <ion-label color="primary">Nuovo cliente</ion-label>
+            </ion-item>
           }
         }
 
@@ -113,6 +123,9 @@ const normalizza = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, 
         <div class="chips">
           @for (a of opzioniAttivita(); track a.id) {
             <ion-chip outline (click)="aggiungiAttivita(a.id)" [attr.data-testid]="'lavoro-attivita-' + a.id">{{ a.nome }}</ion-chip>
+          }
+          @if (azienda.amministratore()) {
+            <ion-chip outline (click)="nuovaAttivita()" data-testid="lavoro-nuova-attivita"><ion-icon name="add" /><ion-label>Nuova</ion-label></ion-chip>
           }
         </div>
         @for (r of righe(); track $index; let n = $index) {
@@ -170,6 +183,9 @@ export class ModaleLavoro implements OnInit {
   private readonly anagrafiche = inject(AnagraficheService);
   private readonly cataloghiSrv = inject(CataloghiService);
   private readonly clientiSrv = inject(ClientiService);
+  private readonly creazione = inject(CreazioneInLineaService);
+  readonly azienda = inject(AziendaCorrenteService);
+  readonly NUOVO = NUOVO;
 
   /** Impostati da ModalController (componentProps): il lavoro da modificare, oppure la data (e il dipendente) di partenza. */
   lavoro?: LavoroPianificato;
@@ -285,6 +301,16 @@ export class ModaleLavoro implements OnInit {
     const predefinito = c.indirizzi.find((i) => i.predefinito) ?? (c.indirizzi.length === 1 ? c.indirizzi[0] : null);
     this.indirizzoId.set(predefinito?.id ?? null);
     return this.caricaVoci(c.id);
+  }
+
+  async nuovoCliente(): Promise<void> {
+    const c = await this.creazione.crea('cliente', { nomeIniziale: this.cerca().trim() });
+    if (c) await this.scegliCliente(c);
+  }
+
+  async nuovaAttivita(): Promise<void> {
+    const a = await this.creazione.crea('attivita');
+    if (a) this.aggiungiAttivita(a.id);
   }
 
   cambiaCliente() {

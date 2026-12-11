@@ -5,7 +5,7 @@ import { environment } from '../../environments/environment';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import { ClientiService } from './clienti.service';
 import { DbLocaleService } from './db-locale.service';
-import { ClienteOperatore } from './modelli';
+import { ClienteOperatore, IndirizzoCliente } from './modelli';
 
 const url = `${environment.apiBase}/api/v1/aziende/5/clienti`;
 const indirizzo = {
@@ -77,5 +77,31 @@ describe('ClientiService', () => {
     expect(s.clienti()).toBeNull();
     await TestBed.inject(DbLocaleService).eliminaTutto([5]);
     expect(await locale()).toBeUndefined();
+  });
+
+
+  it('cliente e indirizzo creati dall\'Amministratore entrano nella copia locale senza dati fiscali', async () => {
+    const p = s.carica();
+    (await attendi()).flush(dati, { headers: { ETag: '"v1"' } });
+    await p;
+
+    const completo: IndirizzoCliente = {
+      ...indirizzo, id: 60, etichetta: null, via: 'Piazza Duomo 1', cap: '20900', comune: 'Monza', provincia: 'MB',
+      distanzaKm: 12, statoDistanza: 'Calcolata', distanzaCalcolataIl: null, attivo: true,
+    };
+    await s.aggiungiCliente({
+      id: 9, tipo: 'Azienda', nome: 'Bar Centrale', partitaIva: '01234567890', codiceFiscale: null, codiceSdi: null,
+      pec: null, email: null, telefono: null, note: null, addebitaTrasferta: true, daVerificare: false, attivo: true,
+      indirizzi: [completo, { ...completo, id: 61, attivo: false }],
+    });
+    expect(s.clienti()!.map((c) => c.nome)).toEqual(['Bar Centrale', 'Giulia Verdi']);
+    expect(s.clienti()![0].indirizzi.map((i) => i.id)).toEqual([60]);
+    expect(s.clienti()![0]).not.toHaveProperty('partitaIva');
+    expect(s.clienti()![0].indirizzi[0]).not.toHaveProperty('distanzaKm');
+
+    await s.aggiungiIndirizzo(7, { ...completo, id: 62, predefinito: true });
+    expect(s.clienti()![1].indirizzi.map((i) => [i.id, i.predefinito])).toEqual([[41, false], [62, true]]);
+    expect((await locale())!.etag).toBeNull();
+    expect((await locale())!.dati).toEqual(s.clienti());
   });
 });
