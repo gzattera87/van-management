@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using FluentValidation;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Rapportini.Domain.Entita;
@@ -108,6 +109,36 @@ public static class ImpostazioniEndpoints
             await db.SaveChangesAsync(ct);
             return await SedeAsync(a, db, ct);
         }).Valida<SedeRequest>();
+
+        g.MapPut("/logo", async (IFormFile? file, RapportiniDbContext db, ContestoRichiesta ctx, CancellationToken ct) =>
+        {
+            if (file is null || file.Length == 0) return Esiti.Campo("file", "Scegli un'immagine");
+            if (file.Length > LogoAzienda.DimensioneMassima) return Esiti.Campo("file", "Il logo può pesare al massimo 512 KB");
+
+            using var memoria = new MemoryStream((int)file.Length);
+            await file.CopyToAsync(memoria, ct);
+            var contenuto = memoria.ToArray();
+            if (LogoAzienda.TipoDaFirma(contenuto) is not { } tipo) return Esiti.Campo("file", "Formati ammessi: PNG, JPEG, WebP");
+
+            var logo = await db.LoghiAzienda.FirstOrDefaultAsync(ct);
+            if (logo is null) db.LoghiAzienda.Add(logo = new LogoAzienda { CreatoDaId = ctx.DipendenteId });
+            logo.Contenuto = contenuto;
+            logo.TipoContenuto = tipo;
+            logo.Versione = LogoAzienda.CalcolaVersione(contenuto);
+            logo.ModificatoDaId = ctx.DipendenteId;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new LogoDto(logo.Versione));
+        })
+            // Autenticazione Bearer, niente cookie: l'antiforgery non serve.
+            .DisableAntiforgery()
+            // Un file enorme è rifiutato senza leggerlo tutto; il margine lascia arrivare al messaggio sui 512 KB.
+            .WithMetadata(new RequestSizeLimitAttribute(640 * 1024));
+
+        g.MapDelete("/logo", async (RapportiniDbContext db, CancellationToken ct) =>
+        {
+            await db.LoghiAzienda.ExecuteDeleteAsync(ct); // il filtro per azienda vale anche qui
+            return Results.NoContent();
+        });
     }
 
     private static async Task<IResult> SedeAsync(Azienda a, RapportiniDbContext db, CancellationToken ct)
@@ -119,6 +150,24 @@ public static class ImpostazioniEndpoints
 
     private static ImpostazioniDto Dto(Azienda a) => new(a.RagioneSociale, a.PartitaIva, a.CostoKmPredefinito,
         a.AliquotaIva, a.ArrotondamentoMinuti, a.ContaAndataRitorno, a.OreGiornata, a.OrarioPromemoria, a.FusoOrario);
+}
+
+// --- Logo: lo legge ogni dipendente dell'azienda (si carica e si rimuove dalle impostazioni) ---
+
+public record LogoDto(string Versione);
+
+public static class LogoEndpoints
+{
+    public static void MapLogo(this RouteGroupBuilder g) => g.MapGet("/logo", async (HttpContext http,
+        RapportiniDbContext db, CancellationToken ct) =>
+    {
+        var logo = await db.LoghiAzienda.AsNoTracking().FirstOrDefaultAsync(ct);
+        if (logo is null) return Results.NotFound();
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        return RispostaConEtag.GiaAggiornato(http, $"\"{logo.Versione}\"")
+            ? Results.StatusCode(StatusCodes.Status304NotModified)
+            : Results.Bytes(logo.Contenuto, logo.TipoContenuto);
+    });
 }
 
 // --- Cataloghi per l'inserimento: solo elementi attivi e nessun prezzo ---
@@ -158,14 +207,19 @@ public static class RispostaConEtag
     public static IResult Json<T>(HttpContext http, Microsoft.AspNetCore.Http.Json.JsonOptions json, T dto)
     {
         var corpo = JsonSerializer.SerializeToUtf8Bytes(dto, json.SerializerOptions);
-        var etag = $"\"{Convert.ToHexString(SHA256.HashData(corpo))[..32]}\"";
+        return GiaAggiornato(http, $"\"{Convert.ToHexString(SHA256.HashData(corpo))[..32]}\"")
+            ? Results.StatusCode(StatusCodes.Status304NotModified)
+            : Results.Bytes(corpo, "application/json");
+    }
+
+    /// <summary>Imposta gli header di cache e dice se il client ha già la versione <paramref name="etag"/>.</summary>
+    public static bool GiaAggiornato(HttpContext http, string etag)
+    {
         http.Response.Headers.ETag = etag;
         // Dati per utente autenticato: la cache (anche del service worker) deve sempre rivalidare.
         http.Response.Headers.CacheControl = "private, no-cache";
 
         var ifNoneMatch = http.Request.Headers.IfNoneMatch.ToString();
-        if (ifNoneMatch.Split(',').Select(t => t.Trim().Replace("W/", "")).Any(t => t == etag || t == "*"))
-            return Results.StatusCode(StatusCodes.Status304NotModified);
-        return Results.Bytes(corpo, "application/json");
+        return ifNoneMatch.Split(',').Select(t => t.Trim().Replace("W/", "")).Any(t => t == etag || t == "*");
     }
 }

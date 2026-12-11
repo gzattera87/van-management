@@ -6,6 +6,7 @@ import { environment } from '../../environments/environment';
 import { AuthService } from './auth.service';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import { ConnessioneService } from './connessione.service';
+import { IGNORA_404 } from './errori';
 import { SessioneService } from './sessione.service';
 
 /**
@@ -32,7 +33,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     catchError((err: HttpErrorResponse) => {
       if (err instanceof HttpErrorResponse && err.status === 0) connessione.segnalaErroreRete();
       else connessione.segnalaRisposta();
-      if (err.status === 404 && req.url.includes('/api/v1/aziende/')) {
+      if (err.status === 404 && req.url.includes('/api/v1/aziende/') && !req.context.get(IGNORA_404)) {
         // Permessi cambiati (dipendente o azienda disattivati): si rilegge /me.
         sessione.carica()
           .then(async (me) => {

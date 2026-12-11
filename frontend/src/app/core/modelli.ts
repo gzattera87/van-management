@@ -6,6 +6,8 @@ export interface AziendaMe {
   dipendenteId: number;
   ruolo: Ruolo;
   registraOre: boolean;
+  /** Cambia quando cambia il logo; null se l'azienda non ne ha uno. */
+  logoVersione: string | null;
 }
 
 export interface Me {

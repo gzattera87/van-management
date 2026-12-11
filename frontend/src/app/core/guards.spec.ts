@@ -54,14 +54,14 @@ describe('guard', () => {
   });
 
   it('account con un\'azienda entra', async () => {
-    config(true, profilo([{ id: 1, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Operatore', registraOre: true }]));
+    config(true, profilo([{ id: 1, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Operatore', registraOre: true, logoVersione: null }]));
     expect(await esegui(authGuard)).toBe(true);
   });
 
   it('link di una notifica: passa all\'azienda indicata e prosegue senza il parametro', async () => {
     config(true, profilo([
-      { id: 1, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Operatore', registraOre: true },
-      { id: 2, ragioneSociale: 'B', dipendenteId: 2, ruolo: 'Amministratore', registraOre: true },
+      { id: 1, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Operatore', registraOre: true, logoVersione: null },
+      { id: 2, ragioneSociale: 'B', dipendenteId: 2, ruolo: 'Amministratore', registraOre: true, logoVersione: null },
     ]));
     const az = TestBed.inject(AziendaCorrenteService);
     await az.imposta(1);
@@ -79,8 +79,8 @@ describe('guard', () => {
 
   it('link di una notifica di un lavoro: apre Oggi nell\'azienda indicata alla data del lavoro', async () => {
     config(true, profilo([
-      { id: 1, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Operatore', registraOre: true },
-      { id: 2, ragioneSociale: 'B', dipendenteId: 2, ruolo: 'Operatore', registraOre: true },
+      { id: 1, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Operatore', registraOre: true, logoVersione: null },
+      { id: 2, ragioneSociale: 'B', dipendenteId: 2, ruolo: 'Operatore', registraOre: true, logoVersione: null },
     ]));
     const az = TestBed.inject(AziendaCorrenteService);
     await az.imposta(1);
@@ -93,13 +93,13 @@ describe('guard', () => {
   it('la Pianificazione è riservata all\'Amministratore, anche se non registra ore', async () => {
     const rotta = routes.flatMap((r) => r.children ?? []).find((r) => r.path === 'pianificazione')!;
     expect(rotta.canActivate).toEqual([soloAmministratore]);
-    config(true, profilo([{ id: 1, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Amministratore', registraOre: false }]));
+    config(true, profilo([{ id: 1, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Amministratore', registraOre: false, logoVersione: null }]));
     await TestBed.inject(AziendaCorrenteService).imposta(1);
     expect(esegui(soloAmministratore)).toBe(true);
   });
 
   it('operatore su pagina amministrativa torna a Oggi', async () => {
-    config(true, profilo([{ id: 1, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Operatore', registraOre: true }]));
+    config(true, profilo([{ id: 1, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Operatore', registraOre: true, logoVersione: null }]));
     const az = TestBed.inject(AziendaCorrenteService);
     await az.imposta(1);
     const r = esegui(soloAmministratore) as UrlTree;

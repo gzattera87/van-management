@@ -969,6 +969,60 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Rapportini.Domain.Entita.LogoAzienda", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AziendaId")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("Contenuto")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<int?>("CreatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<int?>("ModificatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("TipoContenuto")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Versione")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AziendaId")
+                        .IsUnique();
+
+                    b.HasIndex("CreatoDaId");
+
+                    b.HasIndex("ModificatoDaId");
+
+                    b.ToTable("LoghiAzienda", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_LoghiAzienda_Dimensione", "octet_length(\"Contenuto\") BETWEEN 1 AND 524288");
+
+                            t.HasCheckConstraint("CK_LoghiAzienda_Tipo", "\"TipoContenuto\" IN ('image/png', 'image/jpeg', 'image/webp')");
+                        });
+                });
+
             modelBuilder.Entity("Rapportini.Domain.Entita.Mezzo", b =>
                 {
                     b.Property<int>("Id")
@@ -1810,6 +1864,25 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                     b.Navigation("Cliente");
 
                     b.Navigation("IndirizzoCliente");
+                });
+
+            modelBuilder.Entity("Rapportini.Domain.Entita.LogoAzienda", b =>
+                {
+                    b.HasOne("Rapportini.Domain.Entita.Azienda", null)
+                        .WithOne()
+                        .HasForeignKey("Rapportini.Domain.Entita.LogoAzienda", "AziendaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("CreatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Rapportini.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("ModificatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Rapportini.Domain.Entita.Mezzo", b =>

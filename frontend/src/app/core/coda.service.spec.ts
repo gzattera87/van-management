@@ -10,7 +10,7 @@ import { AziendaMe, InterventoInput } from './modelli';
 import { SessioneService } from './sessione.service';
 
 const url = (azienda: number) => `${environment.apiBase}/api/v1/aziende/${azienda}/interventi`;
-const azienda = (id: number): AziendaMe => ({ id, ragioneSociale: `Azienda ${id}`, dipendenteId: id * 10, ruolo: 'Operatore', registraOre: true });
+const azienda = (id: number): AziendaMe => ({ id, ragioneSociale: `Azienda ${id}`, dipendenteId: id * 10, ruolo: 'Operatore', registraOre: true, logoVersione: null });
 const input: InterventoInput = {
   data: '2026-12-09', clienteId: 12, indirizzoClienteId: 41, mezzoId: 2, kmManuali: null, note: null,
   attivita: [{ tipoAttivitaId: 1, minuti: 120, descrizione: null }], attrezzature: [],

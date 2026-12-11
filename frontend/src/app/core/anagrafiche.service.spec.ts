@@ -45,6 +45,20 @@ describe('AnagraficheService: unità di misura e attrezzature', () => {
     await modifica;
   });
 
+  it('carica il logo come FormData e lo rimuove', async () => {
+    const carica = s.caricaLogo(new Blob(['png'], { type: 'image/png' }));
+    const r = http.expectOne(`${base}/impostazioni/logo`);
+    expect(r.request.method).toBe('PUT');
+    const file = (r.request.body as FormData).get('file') as File;
+    expect([file.type, file.size]).toEqual(['image/png', 3]);
+    r.flush({ versione: 'v1' });
+    expect(await carica).toEqual({ versione: 'v1' });
+
+    const rimuovi = s.rimuoviLogo();
+    attesa('impostazioni/logo', 'DELETE', null, null);
+    await rimuovi;
+  });
+
   it('elimina e riordina le unità di misura', async () => {
     const elimina = s.elimina('unita-misura', 7);
     attesa('unita-misura/7', 'DELETE', null, { disattivato: true });

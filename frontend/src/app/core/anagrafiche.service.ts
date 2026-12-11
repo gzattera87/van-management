@@ -118,6 +118,13 @@ export class AnagraficheService {
   }
   eliminaCanone(id: number) { return firstValueFrom(this.http.delete<void>(this.url(`canoni/${id}`))); }
 
+  caricaLogo(file: Blob): Promise<{ versione: string }> {
+    const corpo = new FormData();
+    corpo.append('file', file, 'logo');
+    return firstValueFrom(this.http.put<{ versione: string }>(this.url('impostazioni/logo'), corpo));
+  }
+  rimuoviLogo(): Promise<void> { return firstValueFrom(this.http.delete<void>(this.url('impostazioni/logo'))); }
+
   sede() { return firstValueFrom(this.http.get<Sede>(this.url('impostazioni/sede'))); }
   salvaSede(x: SedeInput) { return firstValueFrom(this.http.put<Sede>(this.url('impostazioni/sede'), x)); }
   /** Un blocco del ricalcolo guidato: da ripetere finché `rimanenti` è 0. */

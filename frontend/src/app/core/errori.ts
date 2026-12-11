@@ -1,4 +1,7 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpContextToken, HttpErrorResponse } from '@angular/common/http';
+
+/** Richieste il cui 404 è un esito normale: l'interceptor non ricarica i permessi. */
+export const IGNORA_404 = new HttpContextToken<boolean>(() => false);
 
 /** Messaggio leggibile da un errore dell'API (ProblemDetails, con eventuali errori per campo). */
 export function messaggioErroreApi(e: unknown): string {

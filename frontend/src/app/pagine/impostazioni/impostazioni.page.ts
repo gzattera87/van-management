@@ -2,27 +2,48 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import {
-  IonButton, IonContent, IonInput, IonItem, IonList, IonListHeader, IonNote, IonProgressBar, IonSelect,
+  AlertController, IonButton, IonContent, IonInput, IonItem, IonList, IonListHeader, IonNote, IonProgressBar, IonSelect,
   IonSelectOption, IonText, IonToggle, ToastController, ViewWillEnter,
 } from '@ionic/angular';
 import { AnagraficheService } from '../../core/anagrafiche.service';
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { messaggioErroreApi } from '../../core/errori';
+import { LogoAziendaService } from '../../core/logo-azienda.service';
 import { Impostazioni, Sede } from '../../core/modelli';
+import { ridimensionaLogo } from '../../core/ridimensiona-logo';
 import { SessioneService } from '../../core/sessione.service';
 import { numero } from '../anagrafiche/modali';
 import { CampiIndirizzo } from '../anagrafiche/modali-clienti';
+import { LogoAziendaComponent } from '../shell/logo-azienda.component';
 
-/** Dati dell'azienda, parametri di calcolo e sede (solo Amministratore). */
+/** Logo, dati dell'azienda, parametri di calcolo e sede (solo Amministratore). */
 @Component({
   selector: 'app-impostazioni',
   imports: [
     FormsModule, IonContent, IonList, IonListHeader, IonItem, IonInput, IonSelect, IonSelectOption, IonToggle, IonButton,
-    IonText, IonNote, IonProgressBar,
+    IonText, IonNote, IonProgressBar, LogoAziendaComponent,
   ],
   styles: `.mappa { width: 100%; height: 200px; border: 0; border-radius: 8px; margin-top: 8px; }`,
   template: `
     <ion-content class="ion-padding">
+      @if (azienda.corrente(); as c) {
+        <ion-list lines="none" data-testid="sezione-logo">
+          <ion-list-header>Logo</ion-list-header>
+          <ion-item>
+            <app-logo-azienda slot="start" [aziendaId]="c.id" [versione]="c.logoVersione" [nome]="c.ragioneSociale" />
+            <ion-note>PNG, JPEG o WebP. Compare nell'intestazione, accanto al nome.</ion-note>
+          </ion-item>
+        </ion-list>
+        <input #scegli type="file" accept="image/png,image/jpeg,image/webp" hidden (change)="caricaLogo(scegli)" data-testid="file-logo" />
+        @if (erroreLogo()) { <ion-text color="danger"><p data-testid="errore-logo">{{ erroreLogo() }}</p></ion-text> }
+        <ion-button fill="outline" (click)="scegli.click()" [disabled]="inCorso()" data-testid="carica-logo">Carica logo</ion-button>
+        @if (c.logoVersione) {
+          <ion-button fill="clear" color="danger" (click)="rimuoviLogo()" [disabled]="inCorso()" data-testid="rimuovi-logo">
+            Rimuovi logo
+          </ion-button>
+        }
+      }
+
       @if (form(); as f) {
         <form (ngSubmit)="salva(f)">
           <ion-list lines="full">
@@ -109,13 +130,18 @@ import { CampiIndirizzo } from '../anagrafiche/modali-clienti';
 export class ImpostazioniPage implements ViewWillEnter {
   private readonly api = inject(AnagraficheService);
   private readonly sessione = inject(SessioneService);
-  private readonly azienda = inject(AziendaCorrenteService);
+  readonly azienda = inject(AziendaCorrenteService);
+  private readonly loghi = inject(LogoAziendaService);
+  private readonly alert = inject(AlertController);
   private readonly toast = inject(ToastController);
   private readonly sanitizer = inject(DomSanitizer);
   readonly passi = [5, 10, 15, 30];
   readonly form = signal<Impostazioni | null>(null);
   readonly errore = signal('');
   readonly inCorso = signal(false);
+  readonly erroreLogo = signal('');
+  /** Sostituibile nei test: jsdom non decodifica immagini. */
+  ridimensiona = ridimensionaLogo;
 
   readonly sede = signal<Sede | null>(null);
   readonly campiSede = new CampiIndirizzo();
@@ -142,6 +168,60 @@ export class ImpostazioniPage implements ViewWillEnter {
     } catch (e) {
       this.errore.set(messaggioErroreApi(e));
     }
+  }
+
+  async caricaLogo(campo: HTMLInputElement) {
+    const file = campo.files?.[0];
+    campo.value = ''; // così si può riscegliere lo stesso file
+    if (!file) return;
+    this.erroreLogo.set('');
+    this.inCorso.set(true);
+    try {
+      let ridotto: Blob;
+      try {
+        ridotto = await this.ridimensiona(file);
+      } catch {
+        this.erroreLogo.set('Formati ammessi: PNG, JPEG, WebP');
+        return;
+      }
+      await this.api.caricaLogo(ridotto);
+      await this.logoCambiato('Logo caricato');
+    } catch (e) {
+      this.erroreLogo.set(messaggioErroreApi(e));
+    } finally {
+      this.inCorso.set(false);
+    }
+  }
+
+  async rimuoviLogo() {
+    const a = await this.alert.create({
+      header: 'Rimuovere il logo?',
+      message: "Nell'intestazione tornerà il logo dell'app.",
+      buttons: [
+        { text: 'Annulla', role: 'cancel', htmlAttributes: { 'data-testid': 'annulla-rimozione-logo' } },
+        { text: 'Rimuovi', role: 'destructive', htmlAttributes: { 'data-testid': 'conferma-rimozione-logo' } },
+      ],
+    });
+    await a.present();
+    if ((await a.onDidDismiss()).role !== 'destructive') return;
+    this.erroreLogo.set('');
+    this.inCorso.set(true);
+    try {
+      await this.api.rimuoviLogo();
+      await this.logoCambiato('Logo rimosso');
+    } catch (e) {
+      this.erroreLogo.set(messaggioErroreApi(e));
+    } finally {
+      this.inCorso.set(false);
+    }
+  }
+
+  /** `/me` riporta la nuova versione: intestazione e anteprima si aggiornano da sole. */
+  private async logoCambiato(messaggio: string) {
+    await this.loghi.invalida(this.azienda.aziendaId()!);
+    // La modifica è già salvata: se il profilo non si rilegge, il logo si aggiornerà alla prossima apertura.
+    await this.sessione.carica().catch(() => undefined);
+    await (await this.toast.create({ message: messaggio, duration: 2000, position: 'top' })).present();
   }
 
   async salvaSede() {

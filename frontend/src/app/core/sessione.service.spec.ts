@@ -8,7 +8,7 @@ import { SessioneService } from './sessione.service';
 const url = `${environment.apiBase}/api/v1/me`;
 const me: Me = {
   id: 1, email: 'luca@test.it', nomeVisualizzato: 'Luca', gestorePiattaforma: false,
-  aziende: [{ id: 1, ragioneSociale: 'Verde srl', dipendenteId: 10, ruolo: 'Operatore', registraOre: true }],
+  aziende: [{ id: 1, ragioneSociale: 'Verde srl', dipendenteId: 10, ruolo: 'Operatore', registraOre: true, logoVersione: null }],
 };
 
 describe('SessioneService', () => {

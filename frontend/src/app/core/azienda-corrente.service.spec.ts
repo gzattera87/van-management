@@ -7,8 +7,8 @@ import { SessioneService } from './sessione.service';
 const me: Me = {
   id: 1, email: 'x@test.it', nomeVisualizzato: null, gestorePiattaforma: false,
   aziende: [
-    { id: 5, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Operatore', registraOre: true },
-    { id: 7, ragioneSociale: 'B', dipendenteId: 2, ruolo: 'Amministratore', registraOre: true },
+    { id: 5, ragioneSociale: 'A', dipendenteId: 1, ruolo: 'Operatore', registraOre: true, logoVersione: null },
+    { id: 7, ragioneSociale: 'B', dipendenteId: 2, ruolo: 'Amministratore', registraOre: true, logoVersione: null },
   ],
 };
 

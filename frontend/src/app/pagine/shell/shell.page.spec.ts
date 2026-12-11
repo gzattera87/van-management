@@ -5,12 +5,13 @@ import { provideRouter } from '@angular/router';
 import { IonTabBar, IonTabs, provideIonicAngular } from '@ionic/angular';
 import { AuthService } from '../../core/auth.service';
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
+import { LogoAziendaService } from '../../core/logo-azienda.service';
 import { AziendaMe, Me } from '../../core/modelli';
 import { SessioneService } from '../../core/sessione.service';
 import { ShellPage } from './shell.page';
 
-const azienda = (id: number, ruolo: AziendaMe['ruolo'], registraOre = true): AziendaMe =>
-  ({ id, ragioneSociale: `Azienda ${id}`, dipendenteId: id * 10, ruolo, registraOre });
+const azienda = (id: number, ruolo: AziendaMe['ruolo'], registraOre = true, logoVersione: string | null = null): AziendaMe =>
+  ({ id, ragioneSociale: `Azienda ${id}`, dipendenteId: id * 10, ruolo, registraOre, logoVersione });
 const me = (aziende: AziendaMe[], gestore = false): Me =>
   ({ id: 1, email: 'x@test.it', nomeVisualizzato: null, gestorePiattaforma: gestore, aziende });
 
@@ -20,6 +21,10 @@ async function monta(profilo: Me) {
     providers: [
       provideRouter([]), provideIonicAngular(),
       { provide: AuthService, useValue: { utente: signal(null), pronto: Promise.resolve() } },
+      {
+        provide: LogoAziendaService,
+        useValue: { logo: (id: number, v: string | null) => signal(v ? `data:image/png;base64,${id}` : null) },
+      },
     ],
   }).compileComponents();
   TestBed.inject(SessioneService).me.set(profilo);
@@ -93,6 +98,30 @@ describe('ShellPage', () => {
     fixture.detectChanges();
     const schede = Array.from(el.querySelectorAll('[data-testid^="scheda-"]')).map((e) => e.getAttribute('data-testid'));
     expect(schede).toEqual(['scheda-oggi', 'scheda-storico']);
+  });
+
+  const logo = (el: HTMLElement) => el.querySelector('ion-toolbar [data-testid="logo-azienda"]')!;
+
+  it("il logo dell'azienda sta accanto al nome, che resta di solo testo", async () => {
+    const { el } = await monta(me([azienda(1, 'Operatore', true, 'v1')]));
+    expect(logo(el).getAttribute('data-logo')).toBe('azienda');
+    expect(el.querySelector('[data-testid="nome-azienda"]')!.textContent!.trim()).toBe('Azienda 1');
+  });
+
+  it("azienda senza logo: logo dell'app", async () => {
+    const { el } = await monta(me([azienda(1, 'Operatore')]));
+    expect(logo(el).getAttribute('data-logo')).toBe('app');
+    expect(logo(el).getAttribute('src')).toBe('icons/icon.svg');
+  });
+
+  it("cambiando azienda il logo segue l'azienda corrente", async () => {
+    const { fixture, el } = await monta(me([azienda(1, 'Operatore', true, 'v1'), azienda(2, 'Operatore')]));
+    expect(logo(el).getAttribute('src')).toBe('data:image/png;base64,1');
+
+    await TestBed.inject(AziendaCorrenteService).imposta(2);
+    fixture.detectChanges();
+    expect(logo(el).getAttribute('data-logo')).toBe('app');
+    expect(logo(el).getAttribute('alt')).toBe('Azienda 2');
   });
 
   it('voce Piattaforma solo per il gestore', async () => {

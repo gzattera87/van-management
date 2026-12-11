@@ -92,6 +92,7 @@ var admin = azienda.MapGroup("/admin").RequireAuthorization(Policy.Amministrator
 azienda.MapContesto();
 admin.MapContesto();
 azienda.MapCataloghi();
+azienda.MapLogo();
 admin.MapGroup("/dipendenti").MapDipendenti();
 admin.MapGroup("/tipi-attivita").MapTipiAttivita();
 admin.MapGroup("/unita-misura").MapUnitaMisura();

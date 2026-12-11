@@ -48,15 +48,16 @@ describe('InvitoPage', () => {
     const fixture = TestBed.createComponent(InvitoPage);
     fixture.componentRef.setInput('codice', 'abc');
     const el = fixture.nativeElement as HTMLElement;
-    const aggiorna = async () => {
-      fixture.detectChanges();
-      await new Promise((r) => setTimeout(r, 10));
-      fixture.detectChanges();
-    };
-    await aggiorna();
+    /** La pagina legge Preferences e l'API in modo asincrono: si aspetta l'esito, non un tempo fisso. */
+    const quando = (verifica: () => void) =>
+      vi.waitFor(() => {
+        fixture.detectChanges();
+        verifica();
+      });
+    fixture.detectChanges();
     const trova = (id: string) => el.querySelector<HTMLElement>(`[data-testid="${id}"]`);
     const testo = () => el.textContent!.replace(/\s+/g, ' ');
-    return { trova, testo, naviga, aggiorna };
+    return { trova, testo, naviga, quando };
   }
 
   beforeEach(async () => {
@@ -67,79 +68,79 @@ describe('InvitoPage', () => {
   });
 
   it('senza sessione ricorda il codice e va al login', async () => {
-    const { naviga } = await monta(false);
+    const { naviga, quando } = await monta(false);
 
-    expect(naviga).toHaveBeenCalledWith('/login', { replaceUrl: true });
+    await quando(() => expect(naviga).toHaveBeenCalledWith('/login', { replaceUrl: true }));
     expect(api.anteprimaInvito).not.toHaveBeenCalled();
     expect(await prendiInvitoInSospeso()).toBe('abc');
   });
 
   it('attende lo sblocco biometrico prima di leggere l’invito', async () => {
     bloccato.set(true);
-    const { aggiorna, trova } = await monta();
+    const { quando, trova } = await monta();
+    // Qui non c'è un esito da aspettare: si lascia alla pagina il tempo di leggere l'invito, se volesse farlo.
+    await new Promise((r) => setTimeout(r, 50));
     expect(api.anteprimaInvito).not.toHaveBeenCalled();
 
     bloccato.set(false);
-    await aggiorna();
 
+    await quando(() => expect(trova('accetta')).not.toBeNull());
     expect(api.anteprimaInvito).toHaveBeenCalledWith('abc');
-    expect(trova('accetta')).not.toBeNull();
   });
 
   it('mostra chi invita, l’azienda e il dipendente; Accetta entra nell’azienda', async () => {
     api.accettaInvito.mockResolvedValue({ aziendaId: 3 });
-    const { trova, testo, naviga, aggiorna } = await monta();
-    expect(testo()).toContain('Mario Rossi ti invita in Verde Brianza come Luca Bianchi');
+    const { trova, testo, naviga, quando } = await monta();
+    await quando(() => expect(testo()).toContain('Mario Rossi ti invita in Verde Brianza come Luca Bianchi'));
     expect(testo()).toContain('Non sono io');
 
     trova('accetta')!.click();
-    await aggiorna();
 
+    await quando(() => expect(naviga).toHaveBeenCalledWith('/', { replaceUrl: true }));
     expect(api.accettaInvito).toHaveBeenCalledWith('abc');
     expect(sessione.carica).toHaveBeenCalled();
     expect(azienda.imposta).toHaveBeenCalledWith(3);
-    expect(naviga).toHaveBeenCalledWith('/', { replaceUrl: true });
   });
 
   it('"Non sono io" esce senza accettare', async () => {
-    const { trova, naviga, aggiorna } = await monta();
+    const { trova, naviga, quando } = await monta();
+    await quando(() => expect(trova('rifiuta')).not.toBeNull());
 
     trova('rifiuta')!.click();
-    await aggiorna();
 
+    await quando(() => expect(naviga).toHaveBeenCalledWith('/', { replaceUrl: true }));
     expect(api.accettaInvito).not.toHaveBeenCalled();
-    expect(naviga).toHaveBeenCalledWith('/', { replaceUrl: true });
   });
 
   it('un invito non più valido (410) lo dice', async () => {
     api.anteprimaInvito.mockRejectedValue(errore(410));
-    const { testo, trova } = await monta();
+    const { testo, trova, quando } = await monta();
 
-    expect(testo()).toContain("Invito non più valido: chiedi un nuovo link all'amministratore");
+    await quando(() => expect(testo()).toContain("Invito non più valido: chiedi un nuovo link all'amministratore"));
     expect(trova('accetta')).toBeNull();
   });
 
   it('un 409 mostra il motivo e lascia l’invito sullo schermo', async () => {
     api.accettaInvito.mockRejectedValue(errore(409, 'Email già usata'));
-    const { trova, aggiorna, naviga } = await monta();
+    const { trova, quando, naviga } = await monta();
+    await quando(() => expect(trova('accetta')).not.toBeNull());
 
     trova('accetta')!.click();
-    await aggiorna();
 
-    expect(trova('errore')?.textContent).toContain('Email già usata');
+    await quando(() => expect(trova('errore')?.textContent).toContain('Email già usata'));
     expect(trova('accetta')).not.toBeNull();
     expect(naviga).not.toHaveBeenCalled();
   });
 
   it('chi è già collegato vede "Apri" al posto di "Accetta"', async () => {
     api.anteprimaInvito.mockResolvedValue({ ...anteprima, giaCollegato: true });
-    const { trova, aggiorna } = await monta();
+    const { trova, quando } = await monta();
+    await quando(() => expect(trova('apri')).not.toBeNull());
     expect(trova('accetta')).toBeNull();
 
     trova('apri')!.click();
-    await aggiorna();
 
+    await quando(() => expect(azienda.imposta).toHaveBeenCalledWith(3));
     expect(api.accettaInvito).not.toHaveBeenCalled();
-    expect(azienda.imposta).toHaveBeenCalledWith(3);
   });
 });

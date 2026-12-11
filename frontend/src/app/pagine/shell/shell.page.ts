@@ -20,6 +20,7 @@ import { SessioneService } from '../../core/sessione.service';
 import { SincronizzazioneService } from '../../core/sincronizzazione.service';
 import { UscitaService, avvisoNonInviati } from '../../core/uscita.service';
 import { AREE_GESTIONE } from '../gestione/aree';
+import { LogoAziendaComponent } from './logo-azienda.component';
 import { ModaleCalendario } from './modale-calendario';
 
 interface Scheda { tab: string; etichetta: string; icona: string }
@@ -33,6 +34,9 @@ interface Scheda { tab: string; etichetta: string; icona: string }
   // ion-tabs è assoluto sull'intera pagina: lo si mette nel flusso, sotto l'intestazione, così le schede non finiscono coperte.
   styles: `
     ion-tabs { position: relative; flex: 1 1 auto; }
+    /* In stile iOS il titolo è centrato sopra tutta la barra: un logo largo lo coprirebbe. */
+    ion-title.ios { position: static; padding-inline: 8px; text-align: start; }
+    app-logo-azienda { margin-inline-end: 4px; }
     .barra-stato {
       display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 12px; font-size: 0.85rem;
       background: var(--ion-color-light); color: var(--ion-color-dark);
@@ -44,7 +48,7 @@ interface Scheda { tab: string; etichetta: string; icona: string }
   imports: [
     RouterLink, IonMenu, IonHeader, IonToolbar, IonTitle, IonContent, IonList, IonItem, IonLabel, IonButton,
     IonButtons, IonMenuButton, IonSelect, IonSelectOption, IonTabs, IonTabBar, IonTabButton, IonIcon, IonListHeader,
-    IonToggle, IonNote,
+    IonToggle, IonNote, LogoAziendaComponent,
   ],
   template: `
     <ion-menu contentId="principale" (ionWillOpen)="caricaPreferenze()">
@@ -107,6 +111,8 @@ interface Scheda { tab: string; etichetta: string; icona: string }
       <ion-header>
         <ion-toolbar color="primary">
           <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
+          <app-logo-azienda slot="start" [aziendaId]="azienda.aziendaId()" [versione]="azienda.corrente()?.logoVersione ?? null"
+            [nome]="azienda.corrente()?.ragioneSociale ?? 'green-sheets'" />
           @if (azienda.piuAziende()) {
             <ion-select slot="end" aria-label="Azienda" interface="popover" data-testid="selettore-azienda"
               [value]="azienda.aziendaId()" (ionChange)="cambia($event.detail.value)">

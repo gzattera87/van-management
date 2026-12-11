@@ -36,6 +36,7 @@ public class RapportiniDbContext(
     public DbSet<AssegnazioneLavoro> LavoriPianificatiDipendenti => Set<AssegnazioneLavoro>();
     public DbSet<AttivitaPrevista> LavoriPianificatiAttivita => Set<AttivitaPrevista>();
     public DbSet<InvitoDipendente> InvitiDipendenti => Set<InvitoDipendente>();
+    public DbSet<LogoAzienda> LoghiAzienda => Set<LogoAzienda>();
 
     /// <summary>Indice UNIQUE sulla chiave client degli interventi: la sua violazione indica un invio ripetuto concorrente.</summary>
     public const string IndiceChiaveClient = "UX_Interventi_ChiaveClient";
@@ -546,6 +547,24 @@ public class RapportiniDbContext(
             e.HasIndex(x => x.Codice).IsUnique();
             e.HasIndex(x => x.DipendenteId, "UX_InvitiDipendenti_Aperto").IsUnique()
                 .HasFilter("\"UsatoIl\" IS NULL AND \"RevocatoIl\" IS NULL");
+        });
+
+        // Loghi: al più uno per azienda (indice UNIQUE su AziendaId), eliminato con l'azienda.
+        b.Entity<LogoAzienda>(e =>
+        {
+            e.ToTable("LoghiAzienda", t =>
+            {
+                t.HasCheckConstraint("CK_LoghiAzienda_Dimensione",
+                    $"octet_length(\"Contenuto\") BETWEEN 1 AND {LogoAzienda.DimensioneMassima}");
+                t.HasCheckConstraint("CK_LoghiAzienda_Tipo", "\"TipoContenuto\" IN ('image/png', 'image/jpeg', 'image/webp')");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Contenuto).IsRequired();
+            e.Property(x => x.TipoContenuto).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Versione).HasMaxLength(32).IsRequired();
+            e.HasOne<Azienda>().WithOne().HasForeignKey<LogoAzienda>(x => x.AziendaId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
         });
 
         // Audit: timestamptz su ogni tabella; filtro per azienda su ogni IDiAzienda.
