@@ -9,7 +9,8 @@ Pianificazione dei lavori dei dipendenti: l'Amministratore assegna a uno o più 
 L'Amministratore MUST poter creare un lavoro pianificato con data, ora di inizio
 facoltativa (senza ora è un lavoro di giornata intera), cliente, indirizzo del
 cliente, almeno un dipendente assegnato, attività previste facoltative con durata
-facoltativa e note. La data MAY essere passata, odierna o futura.
+facoltativa, note e, facoltativamente, la voce della lista lavori da cui nasce,
+che MUST essere aperta e dello stesso cliente. La data MAY essere passata, odierna o futura.
 
 #### Scenario: Lavoro di squadra con orario
 - **WHEN** l'Amministratore pianifica per giovedì 12 dicembre alle 8:00 "Potatura siepi" (3 h) da Giulia Verdi · Villa assegnandolo a Luca e Marco
@@ -46,6 +47,22 @@ facoltativa e note. La data MAY essere passata, odierna o futura.
 #### Scenario: Operatore che pianifica
 - **WHEN** un Operatore chiama `POST /api/v1/aziende/{aziendaId}/admin/lavori-pianificati`
 - **THEN** il sistema risponde 403
+
+#### Scenario: Lavoro dalla lista lavori
+- **WHEN** l'Amministratore crea a mano un lavoro da 4 h per Luca scegliendo la voce "Rifacimento prato" di Giulia Verdi
+- **THEN** il lavoro è collegato alla voce e le ore residue della voce scendono di 4 h
+
+#### Scenario: Voce di un altro cliente o chiusa
+- **WHEN** un lavoro indica una voce di un altro cliente, oppure un lavoro nuovo o non ancora collegato indica una voce Chiusa
+- **THEN** il sistema risponde 400
+
+#### Scenario: Voce di un'altra azienda
+- **WHEN** il lavoro indica una voce della lista lavori di un'altra azienda
+- **THEN** il sistema risponde 400
+
+#### Scenario: Collegamento tolto in modifica
+- **WHEN** l'Amministratore modifica un lavoro collegato togliendo la voce
+- **THEN** le ore del lavoro tornano residue sulla voce
 
 ### Requirement: Modifica, spostamento e duplicazione
 L'Amministratore MUST poter modificare ogni campo di un lavoro pianificato non
@@ -177,11 +194,20 @@ per quel dipendente.
 
 ### Requirement: Anagrafiche pianificate non cancellabili
 Il sistema MUST disattivare invece di cancellare cliente, indirizzo, attività o
-dipendente referenziati da almeno un lavoro pianificato.
+dipendente referenziati da almeno un lavoro pianificato o da almeno una voce della
+lista lavori.
 
 #### Scenario: Cliente con lavori pianificati
 - **WHEN** l'Amministratore elimina un cliente che ha solo lavori pianificati e nessun intervento
 - **THEN** il cliente viene disattivato e non cancellato
+
+#### Scenario: Indirizzo usato solo dalla lista lavori
+- **WHEN** l'Amministratore elimina un indirizzo usato solo da una voce della lista lavori
+- **THEN** l'indirizzo viene disattivato e non cancellato
+
+#### Scenario: Dipendente preferito di una voce
+- **WHEN** l'Amministratore elimina un dipendente indicato come preferito in una voce della lista lavori
+- **THEN** il dipendente viene disattivato e non cancellato
 
 ### Requirement: Vista mensile della pianificazione
 La schermata Pianificazione SHALL offrire, oltre alla settimana, una vista mensile
