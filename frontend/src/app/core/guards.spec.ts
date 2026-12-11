@@ -3,6 +3,7 @@ import { Router, UrlTree, provideRouter } from '@angular/router';
 import { routes } from '../app.routes';
 import { AuthService } from './auth.service';
 import { authGuard, aziendaDaLink, soloAmministratore } from './guards';
+import { prendiInvitoInSospeso, salvaInvitoInSospeso } from './invito-in-sospeso';
 import { Me } from './modelli';
 import { SessioneService } from './sessione.service';
 import { AziendaCorrenteService } from './azienda-corrente.service';
@@ -34,6 +35,22 @@ describe('guard', () => {
     config(true, profilo([]));
     const r = (await esegui(authGuard)) as UrlTree;
     expect(TestBed.inject(Router).serializeUrl(r)).toBe('/non-abilitato');
+  });
+
+  it('con un invito in sospeso riporta all\'invito, anche senza aziende, una volta sola', async () => {
+    await salvaInvitoInSospeso('abc123');
+    config(true, profilo([]));
+    const router = TestBed.inject(Router);
+    expect(router.serializeUrl((await esegui(authGuard)) as UrlTree)).toBe('/invito/abc123');
+    expect(await prendiInvitoInSospeso()).toBeNull();
+    expect(router.serializeUrl((await esegui(authGuard)) as UrlTree)).toBe('/non-abilitato');
+  });
+
+  it('senza sessione l\'invito in sospeso resta per dopo il login', async () => {
+    await salvaInvitoInSospeso('abc123');
+    config(false, null);
+    expect(TestBed.inject(Router).serializeUrl((await esegui(authGuard)) as UrlTree)).toBe('/login');
+    expect(await prendiInvitoInSospeso()).toBe('abc123');
   });
 
   it('account con un\'azienda entra', async () => {

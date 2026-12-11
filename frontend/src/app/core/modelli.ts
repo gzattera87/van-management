@@ -43,6 +43,26 @@ export interface Dipendente {
 }
 export type DipendenteInput = Omit<Dipendente, 'id' | 'attivo' | 'collegato'>;
 
+/** Invito attivo di un dipendente: il link da condividere o da mostrare come QR code. */
+export interface Invito {
+  id: number;
+  link: string;
+  scadeIl: string;
+  creatoIl: string;
+  creatoDaNome: string;
+}
+
+/** Quello che vede chi apre il link di invito. */
+export interface AnteprimaInvito {
+  aziendaId: number;
+  ragioneSociale: string;
+  nomeDipendente: string;
+  invitanteNome: string;
+  scadeIl: string;
+  /** Il dipendente è già collegato all'utente corrente: non c'è nulla da accettare. */
+  giaCollegato: boolean;
+}
+
 export interface TipoAttivita {
   id: number;
   nome: string;

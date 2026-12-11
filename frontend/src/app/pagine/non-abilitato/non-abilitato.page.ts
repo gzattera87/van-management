@@ -13,6 +13,7 @@ import { SessioneService } from '../../core/sessione.service';
       <div class="contenitore">
         <h1>Account non abilitato</h1>
         <p data-testid="messaggio">Il tuo account non è abilitato: chiedi all'amministratore.</p>
+        <p data-testid="suggerimento-invito">Se hai ricevuto un link o un QR code di invito, aprilo o inquadralo con la fotocamera.</p>
         <ion-button expand="block" (click)="esci()" data-testid="esci">Esci</ion-button>
       </div>
     </ion-content>`,

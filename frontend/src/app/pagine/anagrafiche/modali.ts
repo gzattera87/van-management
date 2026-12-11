@@ -7,6 +7,7 @@ import {
 import { AnagraficheService } from '../../core/anagrafiche.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { PianificazioneService } from '../../core/pianificazione.service';
+import { InvitoDipendente } from './invito-dipendente';
 import type { Attrezzatura, Dipendente, Mezzo, Ruolo, TipoAttivita, TipoCosto, UnitaMisura } from '../../core/modelli';
 
 /** Esito di una modale: `salvato` (con il nuovo stato) o `eliminato`; `undefined` se annullata. */
@@ -61,7 +62,7 @@ const erroreTpl = `@if (errore()) { <ion-text color="danger"><p class="ion-paddi
 
 @Component({
   selector: 'app-modale-dipendente',
-  imports: [...IMPORT_COMUNI, IonSegment, IonSegmentButton, IonLabel, IonToggle, IonNote],
+  imports: [...IMPORT_COMUNI, IonSegment, IonSegmentButton, IonLabel, IonToggle, IonNote, InvitoDipendente],
   template: `${intestazione}
     <ion-content>
       <ion-list lines="full">
@@ -93,6 +94,7 @@ const erroreTpl = `@if (errore()) { <ion-text color="danger"><p class="ion-paddi
       ${erroreTpl}
       @if (dato) {
         <div class="ion-padding">
+          @if (dato.attivo && !dato.collegato) { <app-invito-dipendente [dipendenteId]="dato.id" /> }
           <ion-button expand="block" fill="outline" [color]="dato.attivo ? 'danger' : 'primary'" (click)="impostaAttivo()" data-testid="attiva-disattiva">
             {{ dato.attivo ? 'Disattiva' : 'Riattiva' }}
           </ion-button>

@@ -835,6 +835,67 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Rapportini.Domain.Entita.InvitoDipendente", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AziendaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Codice")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("CreatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<int>("DipendenteId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset?>("RevocatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset>("ScadeIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<int?>("UsatoDaUtenteId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("UsatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Codice")
+                        .IsUnique();
+
+                    b.HasIndex("CreatoDaId");
+
+                    b.HasIndex("UsatoDaUtenteId");
+
+                    b.HasIndex("AziendaId", "DipendenteId");
+
+                    b.HasIndex(new[] { "DipendenteId" }, "UX_InvitiDipendenti_Aperto")
+                        .IsUnique()
+                        .HasFilter("\"UsatoIl\" IS NULL AND \"RevocatoIl\" IS NULL");
+
+                    b.ToTable("InvitiDipendenti", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_InvitoDipendente_Uso", "(\"UsatoIl\" IS NULL) = (\"UsatoDaUtenteId\" IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Rapportini.Domain.Entita.LavoroPianificato", b =>
                 {
                     b.Property<int>("Id")
@@ -1671,6 +1732,37 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                     b.Navigation("IndirizzoCliente");
 
                     b.Navigation("Mezzo");
+                });
+
+            modelBuilder.Entity("Rapportini.Domain.Entita.InvitoDipendente", b =>
+                {
+                    b.HasOne("Rapportini.Domain.Entita.Azienda", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.Dipendente", "CreatoDa")
+                        .WithMany()
+                        .HasForeignKey("CreatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rapportini.Domain.Entita.Utente", null)
+                        .WithMany()
+                        .HasForeignKey("UsatoDaUtenteId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Rapportini.Domain.Entita.Dipendente", "Dipendente")
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "DipendenteId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CreatoDa");
+
+                    b.Navigation("Dipendente");
                 });
 
             modelBuilder.Entity("Rapportini.Domain.Entita.LavoroPianificato", b =>

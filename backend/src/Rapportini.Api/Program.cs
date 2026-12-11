@@ -62,13 +62,10 @@ builder.Services.AddAuthorizationBuilder()
 // --- Errori e CORS ---
 builder.Services.AddProblemDetails();
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
-{
-    var origini = (cfg.GetSection("Cors:Origins").Get<string[]>() ?? [])
-        .Concat(["http://localhost:8100", "http://localhost:4200"])
-        .Concat(projectId == "" ? [] : [$"https://{projectId}.web.app", $"https://{projectId}.firebaseapp.com"])
-        .ToArray();
-    p.WithOrigins(origini).AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("ETag", "Content-Disposition");
-}));
+    p.WithOrigins(LinkApp.OriginiAmmesse(cfg)).AllowAnyHeader().AllowAnyMethod()
+        .WithExposedHeaders("ETag", "Content-Disposition")));
+builder.Services.AddSingleton<LinkApp>();
+builder.Services.AddLimiteInviti();
 
 var app = builder.Build();
 
@@ -76,6 +73,7 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseCors();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseMiddleware<UtenteMiddleware>();
 app.UseMiddleware<MembroAziendaMiddleware>();
 app.UseAuthorization();
@@ -85,6 +83,7 @@ app.MapGet("/health", () => Results.Ok(new { stato = "ok" })).AllowAnonymous();
 var api = app.MapGroup("/api/v1").RequireAuthorization();
 api.MapGroup("/me").MapMe();
 api.MapGroup("/dispositivi").MapDispositivi();
+api.MapGroup("/inviti").RequireRateLimiting(InvitiEndpoints.PolicyLimite).MapInviti();
 api.MapGroup("/piattaforma").RequireAuthorization(Policy.GestorePiattaforma).MapPiattaforma();
 
 // Rotte di azienda: le change successive aggiungono qui le loro feature.
@@ -120,6 +119,7 @@ admin.MapGroup("/lavori-pianificati").MapLavoriPianificati();
 azienda.MapGroup("/agenda").MapAgenda();
 azienda.MapGroup("/calendario").MapCalendario();
 admin.MapGroup("/dipendenti").MapRevocaCalendario();
+admin.MapGroup("/dipendenti").MapInvitoDipendente();
 
 // Endpoint interni: solo Cloud Scheduler (OIDC), fuori da /api e dai middleware dell'utente.
 app.MapGroup("/internal/promemoria").RequireAuthorization(Policy.Scheduler).MapPromemoriaInterni();

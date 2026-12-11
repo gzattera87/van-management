@@ -35,6 +35,7 @@ public class RapportiniDbContext(
     public DbSet<LavoroPianificato> LavoriPianificati => Set<LavoroPianificato>();
     public DbSet<AssegnazioneLavoro> LavoriPianificatiDipendenti => Set<AssegnazioneLavoro>();
     public DbSet<AttivitaPrevista> LavoriPianificatiAttivita => Set<AttivitaPrevista>();
+    public DbSet<InvitoDipendente> InvitiDipendenti => Set<InvitoDipendente>();
 
     /// <summary>Indice UNIQUE sulla chiave client degli interventi: la sua violazione indica un invio ripetuto concorrente.</summary>
     public const string IndiceChiaveClient = "UX_Interventi_ChiaveClient";
@@ -521,6 +522,27 @@ public class RapportiniDbContext(
             e.Property(x => x.Id).UseIdentityByDefaultColumn();
             e.Property(x => x.Descrizione).HasMaxLength(200);
             e.HasOne(x => x.TipoAttivita).WithMany().HasForeignKey(x => x.TipoAttivitaId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Inviti: al più uno aperto (né usato né revocato) per dipendente; uno scaduto resta aperto finché non si revoca.
+        b.Entity<InvitoDipendente>(e =>
+        {
+            e.ToTable("InvitiDipendenti", t => t.HasCheckConstraint("CK_InvitoDipendente_Uso",
+                "(\"UsatoIl\" IS NULL) = (\"UsatoDaUtenteId\" IS NULL)"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Codice).HasMaxLength(InvitoDipendente.LunghezzaCodice).IsRequired();
+            e.Property(x => x.ScadeIl).HasColumnType("timestamptz");
+            e.Property(x => x.UsatoIl).HasColumnType("timestamptz");
+            e.Property(x => x.RevocatoIl).HasColumnType("timestamptz");
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Dipendente).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.DipendenteId }).HasPrincipalKey(d => new { d.AziendaId, d.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.CreatoDa).WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Utente>().WithMany().HasForeignKey(x => x.UsatoDaUtenteId).OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(x => x.Codice).IsUnique();
+            e.HasIndex(x => x.DipendenteId, "UX_InvitiDipendenti_Aperto").IsUnique()
+                .HasFilter("\"UsatoIl\" IS NULL AND \"RevocatoIl\" IS NULL");
         });
 
         // Audit: timestamptz su ogni tabella; filtro per azienda su ogni IDiAzienda.

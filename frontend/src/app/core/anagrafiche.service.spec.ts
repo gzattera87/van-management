@@ -62,3 +62,54 @@ describe('AnagraficheService: unità di misura e attrezzature', () => {
     await p;
   });
 });
+
+describe('AnagraficheService: inviti', () => {
+  let http: HttpTestingController;
+  let s: AnagraficheService;
+  const inviti = `${environment.apiBase}/api/v1/inviti`;
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    s = TestBed.inject(AnagraficheService);
+    await TestBed.inject(AziendaCorrenteService).imposta(5);
+  });
+
+  afterEach(() => http.verify());
+
+  it('legge (204 → null), genera e revoca l’invito di un dipendente', async () => {
+    const url = `${base}/dipendenti/7/invito`;
+
+    const assente = s.invito(7);
+    const get = http.expectOne(url);
+    expect(get.request.method).toBe('GET');
+    get.flush(null, { status: 204, statusText: 'No Content' });
+    expect(await assente).toBeNull();
+
+    const genera = s.generaInvito(7);
+    const post = http.expectOne(url);
+    expect(post.request.method).toBe('POST');
+    post.flush({ id: 1 });
+    expect(await genera).toEqual({ id: 1 });
+
+    const revoca = s.revocaInvito(7);
+    const del = http.expectOne(url);
+    expect(del.request.method).toBe('DELETE');
+    del.flush(null);
+    await revoca;
+  });
+
+  it('legge l’anteprima e accetta fuori dalle rotte di azienda', async () => {
+    const anteprima = s.anteprimaInvito('abc');
+    const get = http.expectOne(`${inviti}/abc`);
+    expect(get.request.method).toBe('GET');
+    get.flush({ aziendaId: 3 });
+    await anteprima;
+
+    const accetta = s.accettaInvito('abc');
+    const post = http.expectOne(`${inviti}/abc/accetta`);
+    expect(post.request.method).toBe('POST');
+    post.flush({ aziendaId: 3 });
+    expect(await accetta).toEqual({ aziendaId: 3 });
+  });
+});

@@ -61,7 +61,7 @@ public static class DipendentiEndpoints
         }).Valida<DipendenteRequest>();
 
         g.MapPut("/{id:int}", async (int id, DipendenteRequest req, RapportiniDbContext db, ContestoRichiesta ctx,
-            CacheAccessi cache, CancellationToken ct) =>
+            CacheAccessi cache, TimeProvider clock, CancellationToken ct) =>
         {
             var d = await db.Dipendenti.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (d is null) return Results.NotFound();
@@ -81,6 +81,7 @@ public static class DipendentiEndpoints
                 d.Email = email;
                 d.UtenteId = null;
                 await CollegaAsync(d, db, ct);
+                await RevocaInvitiAsync(db, id, clock, ct);
             }
             d.ModificatoDaId = ctx.DipendenteId;
             await db.SaveChangesAsync(ct);
@@ -88,10 +89,10 @@ public static class DipendentiEndpoints
             return Results.Ok(DtoDi(d));
         }).Valida<DipendenteRequest>();
 
-        g.MapPost("/{id:int}/disattiva", (int id, RapportiniDbContext db, ContestoRichiesta ctx, CacheAccessi cache, CancellationToken ct)
-            => ImpostaAttivoAsync(id, false, db, ctx, cache, ct));
-        g.MapPost("/{id:int}/riattiva", (int id, RapportiniDbContext db, ContestoRichiesta ctx, CacheAccessi cache, CancellationToken ct)
-            => ImpostaAttivoAsync(id, true, db, ctx, cache, ct));
+        g.MapPost("/{id:int}/disattiva", (int id, RapportiniDbContext db, ContestoRichiesta ctx, CacheAccessi cache,
+            TimeProvider clock, CancellationToken ct) => ImpostaAttivoAsync(id, false, db, ctx, cache, clock, ct));
+        g.MapPost("/{id:int}/riattiva", (int id, RapportiniDbContext db, ContestoRichiesta ctx, CacheAccessi cache,
+            TimeProvider clock, CancellationToken ct) => ImpostaAttivoAsync(id, true, db, ctx, cache, clock, ct));
     }
 
     private static readonly System.Linq.Expressions.Expression<Func<Dipendente, DipendenteDto>> Dto = d =>
@@ -110,7 +111,7 @@ public static class DipendentiEndpoints
     }
 
     private static async Task<IResult> ImpostaAttivoAsync(int id, bool attivo, RapportiniDbContext db,
-        ContestoRichiesta ctx, CacheAccessi cache, CancellationToken ct)
+        ContestoRichiesta ctx, CacheAccessi cache, TimeProvider clock, CancellationToken ct)
     {
         var d = await db.Dipendenti.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (d is null) return Results.NotFound();
@@ -119,9 +120,19 @@ public static class DipendentiEndpoints
 
         d.Attivo = attivo;
         d.ModificatoDaId = ctx.DipendenteId;
+        if (!attivo) await RevocaInvitiAsync(db, id, clock, ct);
         await db.SaveChangesAsync(ct);
         cache.InvalidaAzienda(ctx.AziendaId);
         return Results.NoContent();
+    }
+
+    /// <summary>Revoca l'invito aperto del dipendente con la stessa SaveChanges della modifica che la richiede.</summary>
+    private static async Task RevocaInvitiAsync(RapportiniDbContext db, int dipendenteId, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var aperti = await db.InvitiDipendenti
+            .Where(i => i.DipendenteId == dipendenteId && i.UsatoIl == null && i.RevocatoIl == null).ToListAsync(ct);
+        foreach (var invito in aperti) invito.RevocatoIl = clock.GetUtcNow();
     }
 
     private static Task<bool> AltroAmministratoreAsync(RapportiniDbContext db, int escluso, CancellationToken ct)

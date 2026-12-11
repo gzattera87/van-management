@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateChildFn, CanActivateFn, Router } from '@angular/router';
 import { AuthService } from './auth.service';
 import { AziendaCorrenteService } from './azienda-corrente.service';
+import { prendiInvitoInSospeso } from './invito-in-sospeso';
 import { SessioneService } from './sessione.service';
 
 /** Richiede la sessione; carica `/me` una volta e sceglie l'azienda corrente. */
@@ -13,6 +14,10 @@ export const authGuard: CanActivateFn = async () => {
 
   await auth.pronto;
   if (!auth.autenticato) return router.parseUrl('/login');
+
+  // Rientro dal login o dalla registrazione dopo aver aperto un link di invito: prima di "non abilitato".
+  const invito = await prendiInvitoInSospeso();
+  if (invito) return router.parseUrl('/invito/' + encodeURIComponent(invito));
 
   if (!sessione.me()) {
     try {

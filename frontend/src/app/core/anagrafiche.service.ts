@@ -1,10 +1,11 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { environment } from '../../environments/environment';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import {
-  Attrezzatura, AttrezzaturaInput, Cliente, ClienteInput, ContrattoCanone, ContrattoCanoneInput, Dipendente, DipendenteInput, EsitoRicalcolo, Impostazioni,
-  IndirizzoCliente, IndirizzoInput, Mezzo, MezzoInput, Sede, SedeInput, TipoAttivita, TipoAttivitaInput, UnitaMisura,
+  AnteprimaInvito, Attrezzatura, AttrezzaturaInput, Cliente, ClienteInput, ContrattoCanone, ContrattoCanoneInput, Dipendente, DipendenteInput, EsitoRicalcolo, Impostazioni,
+  IndirizzoCliente, IndirizzoInput, Invito, Mezzo, MezzoInput, Sede, SedeInput, TipoAttivita, TipoAttivitaInput, UnitaMisura,
   UnitaMisuraInput,
 } from './modelli';
 
@@ -26,6 +27,20 @@ export class AnagraficheService {
   impostaAttivoDipendente(id: number, attivo: boolean) {
     return firstValueFrom(this.http.post<void>(this.url(`dipendenti/${id}/${attivo ? 'riattiva' : 'disattiva'}`), null));
   }
+
+  // --- Inviti ---
+
+  /** `null` se il dipendente non ha un invito attivo (204). */
+  invito(id: number): Promise<Invito | null> { return firstValueFrom(this.http.get<Invito | null>(this.url(`dipendenti/${id}/invito`))); }
+  generaInvito(id: number): Promise<Invito> { return firstValueFrom(this.http.post<Invito>(this.url(`dipendenti/${id}/invito`), null)); }
+  revocaInvito(id: number): Promise<void> { return firstValueFrom(this.http.delete<void>(this.url(`dipendenti/${id}/invito`))); }
+
+  // Chi apre il link non ha ancora un'azienda corrente: rotte fuori da /aziende.
+  anteprimaInvito(codice: string): Promise<AnteprimaInvito> { return firstValueFrom(this.http.get<AnteprimaInvito>(this.urlInvito(codice))); }
+  accettaInvito(codice: string): Promise<{ aziendaId: number }> {
+    return firstValueFrom(this.http.post<{ aziendaId: number }>(`${this.urlInvito(codice)}/accetta`, null));
+  }
+  private urlInvito(codice: string): string { return `${environment.apiBase}/api/v1/inviti/${encodeURIComponent(codice)}`; }
 
   tipiAttivita() { return firstValueFrom(this.http.get<TipoAttivita[]>(this.url('tipi-attivita'))); }
   salvaTipoAttivita(x: TipoAttivitaInput, id?: number) { return this.salva<TipoAttivita>('tipi-attivita', x, id); }

@@ -8,6 +8,8 @@ export const routes: Routes = [
   { path: 'registrazione', canActivate: [soloOspiteGuard], loadComponent: () => import('./pagine/registrazione/registrazione.page').then((m) => m.RegistrazionePage) },
   { path: 'password-dimenticata', canActivate: [soloOspiteGuard], loadComponent: () => import('./pagine/password-dimenticata/password-dimenticata.page').then((m) => m.PasswordDimenticataPage) },
   { path: 'non-abilitato', loadComponent: () => import('./pagine/non-abilitato/non-abilitato.page').then((m) => m.NonAbilitatoPage) },
+  // Fuori dalla shell e senza authGuard: la pagina ricorda il codice e manda al login chi non ha la sessione.
+  { path: 'invito/:codice', loadComponent: () => import('./pagine/invito/invito.page').then((m) => m.InvitoPage) },
   {
     path: '',
     canActivate: [authGuard],

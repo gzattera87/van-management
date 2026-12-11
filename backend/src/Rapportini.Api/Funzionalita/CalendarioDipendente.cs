@@ -1,7 +1,6 @@
-using System.Buffers.Text;
-using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Rapportini.Domain;
 using Rapportini.Domain.Calendario;
 using Rapportini.Domain.Entita;
 using Rapportini.Infrastructure.Contesto;
@@ -160,7 +159,7 @@ public static class CalendarioDipendenteEndpoints
             string.IsNullOrWhiteSpace(urlApp) ? null : urlApp.TrimEnd('/') + TestiNotifiche.LinkOggi(l.AziendaId, l.Data));
     }
 
-    private static string NuovoToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
+    private static string NuovoToken() => GeneratoreCodici.Nuovo(32);
 
     /// <summary>URL pubblico dalla configurazione (Calendario:UrlBase), altrimenti dalla richiesta.</summary>
     private static LinkCalendarioDto Link(string token, HttpContext http, IConfiguration cfg)
