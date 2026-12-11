@@ -24,6 +24,8 @@ public class LavoroDaFare : IDiAzienda, IConAudit
     public string? Note { get; set; }
     public bool Chiuso { get; set; }
     public DateTimeOffset? ChiusoIl { get; set; }
+    /// <summary>Riaperta a mano: ignora la chiusura dalle ore registrate finché non viene richiusa a mano.</summary>
+    public bool Riaperta { get; set; }
     public int CreatoDaId { get; set; }
     public int ModificatoDaId { get; set; }
     public DateTimeOffset CreatoIl { get; set; }

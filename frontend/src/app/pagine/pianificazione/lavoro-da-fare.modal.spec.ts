@@ -111,6 +111,32 @@ describe('ModaleLavoroDaFare', () => {
     expect(api.chiudiVoce).toHaveBeenCalledWith(7);
   });
 
+  it('Chiudi per una voce Parziale; Riapri per una chiusa dalle ore registrate con il testo che dice che resta aperta', async () => {
+    const parziale = { ...voce, stato: 'Parziale', minutiRegistrati: 360, chiusuraAutomatica: false, riaperta: false } as LavoroDaFare;
+    const a = await monta({ voce: parziale });
+    const elA = a.fixture.nativeElement as HTMLElement;
+    expect(elA.querySelector('[data-testid="chiudi-voce"]')).not.toBeNull();
+    expect(elA.querySelector('[data-testid="riapri-voce"]')).toBeNull();
+    await a.m.chiudiVoce();
+    expect(api.chiudiVoce).toHaveBeenCalledWith(7);
+    TestBed.resetTestingModule();
+
+    const dalleOre = { ...voce, stato: 'Chiuso', minutiRegistrati: 360, chiusuraAutomatica: true, riaperta: false } as LavoroDaFare;
+    const b = await monta({ voce: dalleOre });
+    const elB = b.fixture.nativeElement as HTMLElement;
+    expect(elB.querySelector('[data-testid="chiudi-voce"]')).toBeNull();
+    expect(elB.querySelector('[data-testid="riapri-voce"]')).not.toBeNull();
+    expect(elB.querySelector('[data-testid="riapri-nota"]')!.textContent).toContain('Resterà aperta finché non la chiudi tu');
+    await b.m.riapri();
+    expect(api.riapriVoce).toHaveBeenCalledWith(7);
+    TestBed.resetTestingModule();
+
+    // Chiusa a mano: nessuna nota sulla riapertura.
+    const amano = { ...voce, stato: 'Chiuso', minutiRegistrati: 0, chiusuraAutomatica: false, riaperta: false } as LavoroDaFare;
+    const c = await monta({ voce: amano });
+    expect((c.fixture.nativeElement as HTMLElement).querySelector('[data-testid="riapri-nota"]')).toBeNull();
+  });
+
   it('se la voce è usata mostra il messaggio del 409 e resta aperta', async () => {
     const titolo = 'La voce ha lavori pianificati collegati: chiudila invece di eliminarla';
     api.eliminaVoce.mockRejectedValueOnce(new HttpErrorResponse({ status: 409, error: { title: titolo } }));

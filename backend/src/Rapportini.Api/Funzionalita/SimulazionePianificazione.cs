@@ -61,9 +61,10 @@ public static class SimulazionePianificazioneEndpoints
 
         var azienda = await s.Db.Aziende.AsNoTracking().FirstAsync(a => a.Id == s.Ctx.AziendaId, ct);
 
+        var modalita = azienda.ModalitaChiusuraLavori;
         var aperte = await s.Db.LavoriDaFare.AsNoTracking()
             .Include(v => v.Cliente).Include(v => v.IndirizzoCliente).Include(v => v.TipoAttivita)
-            .Where(v => !v.Chiuso).OrderBy(v => v.Id).ToListAsync(ct);
+            .Where(AvanzamentoLavori.Non(AvanzamentoLavori.Chiusa(s.Db, modalita))).OrderBy(v => v.Id).ToListAsync(ct);
         var avanzamenti = await AvanzamentoLavori.CalcolaAsync(s.Db, aperte.Select(v => v.Id).ToList(), ct);
         var conResiduo = aperte
             .Select(v => (Voce: v, Residuo: avanzamenti.GetValueOrDefault(v.Id, AvanzamentoVoce.Nessuno).Residui(v.StimaMinuti)))
@@ -160,11 +161,14 @@ public static class SimulazionePianificazioneEndpoints
         if (errori.Count > 0) return Results.ValidationProblem(errori);
 
         var avanzamenti = await AvanzamentoLavori.CalcolaAsync(s.Db, ids, ct);
+        var modalita = await AvanzamentoLavori.ModalitaAsync(s.Db, s.Ctx.AziendaId, ct);
         foreach (var perVoce in proposte.GroupBy(p => p.LavoroDaFareId))
         {
             var v = voci[perVoce.Key];
-            var residui = avanzamenti.GetValueOrDefault(v.Id, AvanzamentoVoce.Nessuno).Residui(v.StimaMinuti);
-            if (v.Chiuso || !Attiva(v) || perVoce.Sum(p => (long)p.Minuti) > residui) return Esiti.Conflitto(ListaCambiata);
+            var avanzamento = avanzamenti.GetValueOrDefault(v.Id, AvanzamentoVoce.Nessuno);
+            var residui = avanzamento.Residui(v.StimaMinuti);
+            if (v.Chiuso || avanzamento.ChiusaDaOre(v, modalita) || !Attiva(v) || perVoce.Sum(p => (long)p.Minuti) > residui)
+                return Esiti.Conflitto(ListaCambiata);
         }
 
         var lavori = proposte.Select(p =>

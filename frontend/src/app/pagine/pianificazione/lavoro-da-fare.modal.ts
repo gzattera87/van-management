@@ -119,6 +119,11 @@ const normalizza = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, 
         <div class="ion-padding">
           @if (voce.stato === 'Chiuso') {
             <ion-button expand="block" fill="outline" (click)="riapri()" [disabled]="inCorso()" data-testid="riapri-voce">Riapri</ion-button>
+            @if (voce.chiusuraAutomatica) {
+              <ion-note class="ion-text-wrap" data-testid="riapri-nota">
+                Chiusa per le ore registrate. Resterà aperta finché non la chiudi tu.
+              </ion-note>
+            }
           } @else {
             <ion-button expand="block" fill="outline" color="warning" (click)="chiudiVoce()" [disabled]="inCorso()" data-testid="chiudi-voce">
               Chiudi il lavoro

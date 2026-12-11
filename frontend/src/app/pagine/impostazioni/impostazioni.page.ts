@@ -2,7 +2,8 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import {
-  AlertController, IonButton, IonContent, IonInput, IonItem, IonList, IonListHeader, IonNote, IonProgressBar, IonSelect,
+  AlertController, IonButton, IonContent, IonInput, IonItem, IonLabel, IonList, IonListHeader, IonNote, IonProgressBar, IonRadio,
+  IonRadioGroup, IonSelect,
   IonSelectOption, IonText, IonToggle, ToastController, ViewWillEnter,
 } from '@ionic/angular';
 import { AnagraficheService } from '../../core/anagrafiche.service';
@@ -21,7 +22,7 @@ import { LogoAziendaComponent } from '../shell/logo-azienda.component';
   selector: 'app-impostazioni',
   imports: [
     FormsModule, IonContent, IonList, IonListHeader, IonItem, IonInput, IonSelect, IonSelectOption, IonToggle, IonButton,
-    IonText, IonNote, IonProgressBar, LogoAziendaComponent,
+    IonText, IonNote, IonProgressBar, IonRadio, IonRadioGroup, IonLabel, LogoAziendaComponent,
   ],
   styles: `.mappa { width: 100%; height: 200px; border: 0; border-radius: 8px; margin-top: 8px; }`,
   template: `
@@ -74,6 +75,26 @@ import { LogoAziendaComponent } from '../shell/logo-azienda.component';
               <ion-input label="Ore di una giornata di lavoro" labelPlacement="floating" name="oreGiornata" type="number" inputmode="decimal"
                 min="0.5" max="24" step="0.5" [(ngModel)]="f.oreGiornata" helperText="Quanto vale un'assenza a giornata intera nel prospetto ore"
                 data-testid="campo-ore-giornata" />
+            </ion-item>
+
+            <ion-list-header>Lista lavori</ion-list-header>
+            <ion-radio-group name="modalitaChiusuraLavori" [(ngModel)]="f.modalitaChiusuraLavori" data-testid="campo-modalita-chiusura">
+              <ion-item>
+                <ion-radio value="Totale" labelPlacement="end" justify="start" data-testid="modalita-totale">
+                  <ion-label class="ion-text-wrap">Totale<p>Basta un'ora registrata per chiudere la voce</p></ion-label>
+                </ion-radio>
+              </ion-item>
+              <ion-item>
+                <ion-radio value="Parziale" labelPlacement="end" justify="start" data-testid="modalita-parziale">
+                  <ion-label class="ion-text-wrap">Parziale<p>La voce si chiude quando le ore registrate raggiungono la stima; prima è Parziale</p></ion-label>
+                </ion-radio>
+              </ion-item>
+            </ion-radio-group>
+            <ion-item lines="none">
+              <ion-note class="ion-text-wrap">
+                Il cambio vale subito anche per le voci con ore già registrate: passando a Totale si chiudono tutte quelle con almeno
+                un'ora registrata; tornando a Parziale tornano aperte.
+              </ion-note>
             </ion-item>
 
             <ion-list-header>Promemoria</ion-list-header>

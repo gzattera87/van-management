@@ -10,11 +10,14 @@ import { PersonaGriglia, PianificazioneService } from '../../core/pianificazione
 import { IndicatoreOccupazioneComponent } from './indicatore-occupazione.component';
 import { ModaleLavoroDaFare } from './lavoro-da-fare.modal';
 
+type FiltroStato = 'aperte' | 'parziali' | 'chiuse' | 'tutte';
+
 const STATI: Record<StatoLavoroDaFare, { testo: string; colore: string }> = {
   DaPianificare: { testo: 'Da pianificare', colore: 'primary' },
   InParte: { testo: 'In parte pianificato', colore: 'warning' },
   Pianificato: { testo: 'Pianificato', colore: 'success' },
   Chiuso: { testo: 'Chiuso', colore: 'medium' },
+  Parziale: { testo: 'Parziale', colore: 'tertiary' },
 };
 
 /**
@@ -36,6 +39,7 @@ const STATI: Record<StatoLavoroDaFare, { testo: string; colore: string }> = {
       <ion-item>
         <ion-select label="Stato" interface="action-sheet" [value]="stato()" (ionChange)="filtraStato($event.detail.value)" data-testid="lista-filtro-stato">
           <ion-select-option value="aperte">Aperte</ion-select-option>
+          <ion-select-option value="parziali">Parziali</ion-select-option>
           <ion-select-option value="chiuse">Chiuse</ion-select-option>
           <ion-select-option value="tutte">Tutte</ion-select-option>
         </ion-select>
@@ -61,12 +65,12 @@ const STATI: Record<StatoLavoroDaFare, { testo: string; colore: string }> = {
             <h2>{{ v.descrizione }}</h2>
             <p>{{ v.clienteNome }}{{ v.indirizzoEtichetta ? ' · ' + v.indirizzoEtichetta : '' }} · {{ v.indirizzo }}</p>
             <p>{{ dettagli(v) }}</p>
-            <app-occupazione nome="Ore pianificate" [minuti]="v.minutiPianificati" [capienza]="v.stimaMinuti" [stima]="v.stima" />
-            <ion-badge [color]="stati[v.stato].colore" data-testid="voce-stato">{{ stati[v.stato].testo }}</ion-badge>
+            <app-occupazione nome="Ore registrate e pianificate" [registrati]="v.minutiRegistrati" [minuti]="v.minutiPianificati" [capienza]="v.stimaMinuti" [stima]="v.stima" />
+            <ion-badge [color]="stati[v.stato].colore" data-testid="voce-stato">{{ v.chiusuraAutomatica ? 'Chiusa · ore registrate' : stati[v.stato].testo }}</ion-badge>
             @if (v.scaduta) { <ion-badge color="danger" data-testid="voce-scaduta">Scaduta</ion-badge> }
             @if (v.minutiOltre) {
               <ion-badge color="danger" data-testid="voce-oltre">{{ durata(v.minutiOltre) }} oltre la stima</ion-badge>
-            } @else if (v.minutiResidui) {
+            } @else if (v.minutiResidui && !v.chiusuraAutomatica) {
               <ion-note data-testid="voce-residuo">{{ durata(v.minutiResidui) }} da pianificare</ion-note>
             }
           </ion-label>
@@ -85,7 +89,7 @@ export class ListaLavoriComponent implements OnInit {
   readonly persone = input<PersonaGriglia[]>([]);
   readonly stati = STATI;
   readonly durata = durata;
-  readonly stato = signal<'aperte' | 'chiuse' | 'tutte'>('aperte');
+  readonly stato = signal<FiltroStato>('aperte');
   readonly clienteId = signal<number | null>(null);
   readonly dipendenteId = signal<number | null>(null);
   readonly voci = signal<LavoroDaFare[]>([]);
@@ -118,7 +122,7 @@ export class ListaLavoriComponent implements OnInit {
     this.caricata.set(true);
   }
 
-  filtraStato(stato: 'aperte' | 'chiuse' | 'tutte') {
+  filtraStato(stato: FiltroStato) {
     this.stato.set(stato);
     return this.carica();
   }

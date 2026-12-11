@@ -115,3 +115,60 @@ describe('ImpostazioniPage: logo', () => {
     expect(trova('logo-azienda')!.getAttribute('data-logo')).toBe('azienda');
   });
 });
+
+describe('ImpostazioniPage: chiusura delle voci della lista lavori', () => {
+  const impostazioni = {
+    ragioneSociale: 'Verde srl', partitaIva: null, costoKmPredefinito: 0.4, aliquotaIva: 22, arrotondamentoMinuti: 15,
+    contaAndataRitorno: true, oreGiornata: 8, modalitaChiusuraLavori: 'Parziale',
+  };
+  const sede = { via: null, cap: null, comune: null, provincia: null, latitudine: null, longitudine: null, daRicalcolare: 0 };
+
+  async function apri(modalita: 'Totale' | 'Parziale') {
+    const api = {
+      impostazioni: vi.fn().mockResolvedValue({ ...impostazioni, modalitaChiusuraLavori: modalita }),
+      sede: vi.fn().mockResolvedValue(sede),
+      salvaImpostazioni: vi.fn().mockImplementation(async (x) => x),
+    };
+    await TestBed.configureTestingModule({
+      imports: [ImpostazioniPage],
+      providers: [
+        provideIonicAngular(),
+        { provide: AnagraficheService, useValue: api },
+        { provide: LogoAziendaService, useValue: { logo: () => signal(null), invalida: vi.fn() } },
+        { provide: AlertController, useValue: { create: vi.fn() } },
+        { provide: ToastController, useValue: { create: async () => ({ present: async () => undefined }) } },
+      ],
+    }).compileComponents();
+    TestBed.inject(SessioneService).me.set(me(null));
+    await TestBed.inject(AziendaCorrenteService).imposta(5);
+    const fixture = TestBed.createComponent(ImpostazioniPage);
+    fixture.detectChanges();
+    await fixture.componentInstance.carica();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, pagina: fixture.componentInstance, api, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('carica la modalità salvata e la invia nel PUT dopo la scelta', async () => {
+    const { fixture, pagina, api, el } = await apri('Parziale');
+    expect(pagina.form()!.modalitaChiusuraLavori).toBe('Parziale');
+    expect(el.textContent).toContain("Basta un'ora registrata per chiudere la voce");
+    expect(el.textContent).toContain('prima è Parziale');
+
+    const gruppo = el.querySelector('[data-testid="campo-modalita-chiusura"]') as HTMLElement & { value: string };
+    gruppo.value = 'Totale';
+    gruppo.dispatchEvent(new CustomEvent('ionChange', { detail: { value: 'Totale' } }));
+    fixture.detectChanges();
+    expect(pagina.form()!.modalitaChiusuraLavori).toBe('Totale');
+
+    await pagina.salva(pagina.form()!);
+    expect(api.salvaImpostazioni).toHaveBeenCalledWith(expect.objectContaining({ modalitaChiusuraLavori: 'Totale' }));
+  });
+
+  it('con la modalità Totale salvata la invia invariata', async () => {
+    const { pagina, api } = await apri('Totale');
+    await pagina.salva(pagina.form()!);
+    expect(api.salvaImpostazioni).toHaveBeenCalledWith(expect.objectContaining({ modalitaChiusuraLavori: 'Totale' }));
+  });
+});

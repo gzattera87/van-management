@@ -107,7 +107,9 @@ public sealed class ValidatoreLavoro(RapportiniDbContext db, IAziendaCorrente az
             var voce = await db.LavoriDaFare.AsNoTracking().FirstOrDefaultAsync(v => v.Id == voceId, ct);
             if (voce is null) Errore("lavoroDaFareId", "Voce della lista lavori non trovata");
             else if (voce.ClienteId != req.ClienteId) Errore("lavoroDaFareId", "La voce è di un altro cliente");
-            else if (voce.Chiuso && esistente?.LavoroDaFareId != voceId) Errore("lavoroDaFareId", "La voce è chiusa");
+            else if (esistente?.LavoroDaFareId != voceId && await db.LavoriDaFare.AsNoTracking().Where(v => v.Id == voceId)
+                         .AnyAsync(AvanzamentoLavori.Chiusa(db, await AvanzamentoLavori.ModalitaAsync(db, azienda.Id, ct)), ct))
+                Errore("lavoroDaFareId", "La voce è chiusa");
         }
 
         var attivita = req.Attivita ?? [];
@@ -212,8 +214,10 @@ public static class LavoriPianificatiEndpoints
             var l = await PerModificaAsync(s.Db, id, ct);
             if (l is null) return Results.NotFound();
             // Il collegamento si copia, salvo che la voce non lo ammetta più per un lavoro nuovo (chiusa o di altro cliente).
+            var modalita = await AvanzamentoLavori.ModalitaAsync(s.Db, s.Ctx.AziendaId, ct);
             var voceId = await s.Db.LavoriDaFare
-                .Where(v => v.Id == l.LavoroDaFareId && !v.Chiuso && v.ClienteId == l.ClienteId)
+                .Where(v => v.Id == l.LavoroDaFareId && v.ClienteId == l.ClienteId)
+                .Where(AvanzamentoLavori.Non(AvanzamentoLavori.Chiusa(s.Db, modalita)))
                 .Select(v => (int?)v.Id).FirstOrDefaultAsync(ct);
             var copia = new LavoroPianificatoRequest(req.Data, l.OraInizio, l.ClienteId, l.IndirizzoClienteId,
                 l.Assegnazioni.OrderBy(a => a.Id).Select(a => a.DipendenteId).ToList(),

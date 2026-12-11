@@ -112,6 +112,8 @@ export interface Mezzo {
 }
 export type MezzoInput = Omit<Mezzo, 'id'>;
 
+export type ModalitaChiusuraLavori = 'Totale' | 'Parziale';
+
 export interface Impostazioni {
   ragioneSociale: string;
   partitaIva: string | null;
@@ -125,6 +127,8 @@ export interface Impostazioni {
   orarioPromemoria?: string;
   /** Fuso orario IANA dell'azienda, es. "Europe/Rome". */
   fusoOrario?: string;
+  /** Come gli interventi registrati chiudono le voci della lista lavori (assente = invariata). */
+  modalitaChiusuraLavori?: ModalitaChiusuraLavori;
 }
 
 // --- Clienti e distanze (area amministrativa) ---
@@ -674,7 +678,7 @@ export interface LinkCalendario { url: string; webcalUrl: string; googleUrl: str
 
 // --- Lista lavori e simulazione (senza prezzi) ---
 
-export type StatoLavoroDaFare = 'DaPianificare' | 'InParte' | 'Pianificato' | 'Chiuso';
+export type StatoLavoroDaFare = 'DaPianificare' | 'InParte' | 'Pianificato' | 'Chiuso' | 'Parziale';
 
 export interface LavoroDaFare {
   id: number;
@@ -701,6 +705,12 @@ export interface LavoroDaFare {
   /** Almeno un lavoro collegato non ha durate previste. */
   stima: boolean;
   scaduta: boolean;
+  /** Ore già registrate dagli interventi dei lavori collegati. */
+  minutiRegistrati: number;
+  /** Chiusa per le ore registrate (non a mano). */
+  chiusuraAutomatica: boolean;
+  /** Riaperta a mano: resta aperta anche se le ore registrate la chiuderebbero. */
+  riaperta: boolean;
 }
 
 export interface LavoroDaFareInput {

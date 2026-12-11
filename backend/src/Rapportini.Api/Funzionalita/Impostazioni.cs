@@ -15,7 +15,9 @@ namespace Rapportini.Api.Funzionalita;
 public record ImpostazioniDto(string RagioneSociale, string? PartitaIva, decimal CostoKmPredefinito, decimal AliquotaIva,
     short ArrotondamentoMinuti, bool ContaAndataRitorno, decimal OreGiornata = 8m,
     // Promemoria giornaliero: ora locale e fuso IANA; null in scrittura = invariati.
-    TimeOnly? OrarioPromemoria = null, string? FusoOrario = null);
+    TimeOnly? OrarioPromemoria = null, string? FusoOrario = null,
+    // Chiusura delle voci della lista lavori dagli interventi; null in scrittura = invariata.
+    ModalitaChiusuraLavori? ModalitaChiusuraLavori = null);
 
 public sealed class ImpostazioniValidator : AbstractValidator<ImpostazioniDto>
 {
@@ -33,6 +35,7 @@ public sealed class ImpostazioniValidator : AbstractValidator<ImpostazioniDto>
         RuleFor(x => x.FusoOrario).MaximumLength(40)
             .Must(f => TimeZoneInfo.TryFindSystemTimeZoneById(f!, out _)).When(x => x.FusoOrario is not null)
             .WithMessage("Fuso orario non riconosciuto");
+        RuleFor(x => x.ModalitaChiusuraLavori).IsInEnum().WithMessage("Valori ammessi: Totale, Parziale");
     }
 }
 
@@ -71,6 +74,7 @@ public static class ImpostazioniEndpoints
             a.OreGiornata = req.OreGiornata;
             if (req.OrarioPromemoria is { } orario) a.OrarioPromemoria = new TimeOnly(orario.Hour, orario.Minute);
             if (req.FusoOrario is { } fuso) a.FusoOrario = fuso.Trim();
+            if (req.ModalitaChiusuraLavori is { } modalita) a.ModalitaChiusuraLavori = modalita;
             await db.SaveChangesAsync(ct);
             return Dto(a);
         }).Valida<ImpostazioniDto>();
@@ -149,7 +153,7 @@ public static class ImpostazioniEndpoints
     }
 
     private static ImpostazioniDto Dto(Azienda a) => new(a.RagioneSociale, a.PartitaIva, a.CostoKmPredefinito,
-        a.AliquotaIva, a.ArrotondamentoMinuti, a.ContaAndataRitorno, a.OreGiornata, a.OrarioPromemoria, a.FusoOrario);
+        a.AliquotaIva, a.ArrotondamentoMinuti, a.ContaAndataRitorno, a.OreGiornata, a.OrarioPromemoria, a.FusoOrario, a.ModalitaChiusuraLavori);
 }
 
 // --- Logo: lo legge ogni dipendente dell'azienda (si carica e si rimuove dalle impostazioni) ---

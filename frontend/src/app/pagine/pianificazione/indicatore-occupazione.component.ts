@@ -22,6 +22,8 @@ const ore = (minuti: number) => numeroIt(Math.round((minuti / 60) * 100) / 100);
       background: var(--ion-color-light-shade);
     }
     .pieno { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--colore); }
+    .pieno.con-registrate { opacity: 0.45; }
+    .registrato { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--colore); }
     .oltre .barra::after {
       content: ''; position: absolute; right: -3px; top: -3px; width: 4px; height: 12px; border-radius: 2px;
       background: var(--ion-color-danger);
@@ -41,7 +43,7 @@ const ore = (minuti: number) => numeroIt(Math.round((minuti / 60) * 100) / 100);
   },
   template: `
     <span class="contenitore" [class]="livello()" [style.--colore]="colore()">
-      <span class="barra" aria-hidden="true"><span class="pieno" [style.width.%]="percentuale()"></span></span>
+      <span class="barra" aria-hidden="true"><span class="pieno" [class.con-registrate]="registrati() > 0" [style.width.%]="percentuale()"></span>@if (registrati() > 0) {<span class="registrato" data-testid="barra-registrate" [style.width.%]="percentualeRegistrate()"></span>}</span>
       <span class="testo" aria-hidden="true">{{ testo() }}@if (stima()) {<span class="stima" [attr.title]="spiegazioneStima">*</span>}</span>
     </span>
   `,
@@ -50,22 +52,31 @@ export class IndicatoreOccupazioneComponent {
   readonly minuti = input.required<number>();
   readonly capienza = input.required<number>();
   readonly stima = input(false);
+  /** Minuti già registrati (segmento pieno della barra, prima di quelli pianificati). */
+  readonly registrati = input(0);
   /** Cosa misura la barra, per chi usa un lettore di schermo. */
   readonly nome = input('Occupazione');
   /** Variante stretta (celle della griglia, mese): senza "h". */
   readonly compatto = input(false, { transform: booleanAttribute });
 
   readonly spiegazioneStima = SPIEGAZIONE_STIMA;
-  readonly livello = computed(() => livelloOccupazione(this.minuti(), this.capienza()));
+  readonly livello = computed(() => livelloOccupazione(this.minuti() + this.registrati(), this.capienza()));
   readonly colore = computed(() => `var(--ion-color-${COLORI[this.livello()]})`);
-  readonly percentuale = computed(() => {
-    const [m, c] = [this.minuti(), this.capienza()];
+  private readonly quota = (m: number) => {
+    const c = this.capienza();
     if (m <= 0) return 0;
     return c <= 0 ? 100 : Math.min(100, (m / c) * 100);
+  };
+  readonly percentuale = computed(() => this.quota(this.minuti() + this.registrati()));
+  readonly percentualeRegistrate = computed(() => this.quota(this.registrati()));
+  /** "pianificate/capienza", oppure "registrate + pianificate/capienza" se ci sono ore registrate. */
+  readonly testo = computed(() => {
+    const parte = this.registrati() > 0 ? `${ore(this.registrati())} + ${ore(this.minuti())}` : ore(this.minuti());
+    return `${parte}/${ore(this.capienza())}${this.compatto() ? '' : ' h'}`;
   });
-  readonly testo = computed(() => `${ore(this.minuti())}/${ore(this.capienza())}${this.compatto() ? '' : ' h'}`);
   readonly descrizione = computed(() => {
-    const base = `${this.nome()} ${ore(this.minuti())} ore su ${ore(this.capienza())}, ${ETICHETTE[this.livello()]}`;
+    const registrate = this.registrati() > 0 ? `${ore(this.registrati())} ore registrate e ` : '';
+    const base = `${this.nome()} ${registrate}${ore(this.minuti())} ore su ${ore(this.capienza())}, ${ETICHETTE[this.livello()]}`;
     return this.stima() ? `${base}. ${SPIEGAZIONE_STIMA}` : base;
   });
 }

@@ -1,5 +1,14 @@
 namespace Rapportini.Domain.Entita;
 
+/// <summary>Come gli interventi registrati chiudono le voci della lista lavori.</summary>
+public enum ModalitaChiusuraLavori : short
+{
+    /// <summary>Basta un intervento registrato da un lavoro collegato.</summary>
+    Totale = 1,
+    /// <summary>La voce si chiude quando le ore registrate raggiungono la stima.</summary>
+    Parziale = 2,
+}
+
 /// <summary>Radice dei dati: ogni dato di dominio appartiene a una sola azienda.</summary>
 public class Azienda : IConAudit
 {
@@ -16,6 +25,9 @@ public class Azienda : IConAudit
     public bool ContaAndataRitorno { get; set; } = true;
     /// <summary>Ore convenzionali di una giornata di lavoro: quanto vale un'assenza a giornata intera nel prospetto ore.</summary>
     public decimal OreGiornata { get; set; } = 8m;
+
+    /// <summary>Regola con cui le ore registrate chiudono le voci della lista lavori.</summary>
+    public ModalitaChiusuraLavori ModalitaChiusuraLavori { get; set; } = ModalitaChiusuraLavori.Totale;
 
     // Promemoria: ora locale (nel fuso dell'azienda) dopo cui si ricorda a chi non ha registrato nulla.
     public TimeOnly OrarioPromemoria { get; set; } = OrarioPromemoriaPredefinito;

@@ -270,6 +270,11 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         .HasColumnType("character varying(40)")
                         .HasDefaultValue("Europe/Rome");
 
+                    b.Property<short>("ModalitaChiusuraLavori")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1);
+
                     b.Property<DateTimeOffset>("ModificatoIl")
                         .HasColumnType("timestamptz");
 
@@ -329,6 +334,8 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                             t.HasCheckConstraint("CK_Aziende_ArrotondamentoMinuti", "\"ArrotondamentoMinuti\" IN (5, 10, 15, 30)");
 
                             t.HasCheckConstraint("CK_Aziende_CostoKmPredefinito", "\"CostoKmPredefinito\" >= 0");
+
+                            t.HasCheckConstraint("CK_Aziende_ModalitaChiusuraLavori", "\"ModalitaChiusuraLavori\" IN (1, 2)");
 
                             t.HasCheckConstraint("CK_Aziende_OreGiornata", "\"OreGiornata\" > 0 AND \"OreGiornata\" <= 24");
                         });
@@ -959,6 +966,11 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<bool>("Riaperta")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<int>("StimaMinuti")
                         .HasColumnType("integer");
 
@@ -981,6 +993,8 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
 
                     b.ToTable("LavoriDaFare", null, t =>
                         {
+                            t.HasCheckConstraint("CK_LavoriDaFare_ChiusoRiaperta", "NOT (\"Chiuso\" AND \"Riaperta\")");
+
                             t.HasCheckConstraint("CK_LavoriDaFare_Date", "\"EntroIl\" IS NULL OR \"NonPrimaDel\" IS NULL OR \"EntroIl\" >= \"NonPrimaDel\"");
 
                             t.HasCheckConstraint("CK_LavoriDaFare_StimaMinuti", "\"StimaMinuti\" > 0");

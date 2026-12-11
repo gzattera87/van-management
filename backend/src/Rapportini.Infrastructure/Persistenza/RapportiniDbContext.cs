@@ -73,6 +73,7 @@ public class RapportiniDbContext(
             e.Property(x => x.ArrotondamentoMinuti).HasDefaultValue((short)15);
             e.Property(x => x.ContaAndataRitorno).HasDefaultValue(true);
             e.Property(x => x.OreGiornata).HasPrecision(4, 2).HasDefaultValue(8m);
+            e.Property(x => x.ModalitaChiusuraLavori).HasConversion<short>().HasDefaultValue(ModalitaChiusuraLavori.Totale);
             e.Property(x => x.SedeVia).HasMaxLength(150);
             e.Property(x => x.SedeCap).HasMaxLength(5);
             e.Property(x => x.SedeComune).HasMaxLength(80);
@@ -87,6 +88,7 @@ public class RapportiniDbContext(
                 t.HasCheckConstraint("CK_Aziende_ArrotondamentoMinuti", "\"ArrotondamentoMinuti\" IN (5, 10, 15, 30)");
                 t.HasCheckConstraint("CK_Aziende_CostoKmPredefinito", "\"CostoKmPredefinito\" >= 0");
                 t.HasCheckConstraint("CK_Aziende_AliquotaIva", "\"AliquotaIva\" >= 0");
+                t.HasCheckConstraint("CK_Aziende_ModalitaChiusuraLavori", "\"ModalitaChiusuraLavori\" IN (1, 2)");
                 t.HasCheckConstraint("CK_Aziende_OreGiornata", "\"OreGiornata\" > 0 AND \"OreGiornata\" <= 24");
             });
         });
@@ -513,6 +515,7 @@ public class RapportiniDbContext(
             e.ToTable("LavoriDaFare", t =>
             {
                 t.HasCheckConstraint("CK_LavoriDaFare_StimaMinuti", "\"StimaMinuti\" > 0");
+                t.HasCheckConstraint("CK_LavoriDaFare_ChiusoRiaperta", "NOT (\"Chiuso\" AND \"Riaperta\")");
                 t.HasCheckConstraint("CK_LavoriDaFare_Date",
                     "\"EntroIl\" IS NULL OR \"NonPrimaDel\" IS NULL OR \"EntroIl\" >= \"NonPrimaDel\"");
             });
@@ -520,6 +523,7 @@ public class RapportiniDbContext(
             e.Property(x => x.Descrizione).HasMaxLength(200).IsRequired();
             e.Property(x => x.Note).HasMaxLength(1000);
             e.Property(x => x.Chiuso).HasDefaultValue(false);
+            e.Property(x => x.Riaperta).HasDefaultValue(false);
             e.Property(x => x.ChiusoIl).HasColumnType("timestamptz");
             e.HasAlternateKey(x => new { x.AziendaId, x.Id });
             e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);

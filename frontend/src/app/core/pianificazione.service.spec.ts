@@ -207,6 +207,15 @@ describe('PianificazioneService: lista lavori e simulazione', () => {
     await con;
   });
 
+  it('filtra le voci Parziali con stato=parziali', async () => {
+    const s = TestBed.inject(PianificazioneService);
+    const p = s.voci({ stato: 'parziali' });
+    const r = http.expectOne((x) => x.url === lista);
+    expect(r.request.params.get('stato')).toBe('parziali');
+    r.flush([]);
+    await p;
+  });
+
   it('dettaglio, creazione, modifica, chiusura, riapertura ed eliminazione di una voce', async () => {
     const s = TestBed.inject(PianificazioneService);
     const casi: [() => Promise<unknown>, string, string, unknown][] = [

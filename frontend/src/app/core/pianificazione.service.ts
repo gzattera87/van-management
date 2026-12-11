@@ -9,7 +9,7 @@ import {
 } from './modelli';
 
 export interface FiltroLavori { dipendenteId?: number | null; clienteId?: number | null }
-export interface FiltroVoci extends FiltroLavori { stato?: 'aperte' | 'chiuse' | 'tutte' }
+export interface FiltroVoci extends FiltroLavori { stato?: 'aperte' | 'parziali' | 'chiuse' | 'tutte' }
 /** Una proposta con la sua posizione nell'elenco della simulazione, che la identifica quando la si esclude. */
 export interface PropostaIndicizzata { indice: number; proposta: PropostaSimulazione }
 

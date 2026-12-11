@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Rapportini.Domain.Contesto;
@@ -12,14 +13,17 @@ namespace Rapportini.Api.Funzionalita;
 public record LavoroDaFareRequest(int TipoAttivitaId, string Descrizione, int ClienteId, int IndirizzoClienteId,
     int? DipendentePreferitoId, int StimaMinuti, DateOnly? NonPrimaDel, DateOnly? EntroIl, string? Note);
 
-/// <summary>Stato di una voce: si calcola in lettura da <c>Chiuso</c> e dall'avanzamento, non si salva.</summary>
-public enum StatoLavoroDaFare { DaPianificare, InParte, Pianificato, Chiuso }
+/// <summary>
+/// Stato di una voce: si calcola in lettura da <c>Chiuso</c>, dalle ore registrate e dall'avanzamento, non si salva.
+/// <c>Parziale</c> (modalità Parziale): ha ore registrate ma meno della stima.
+/// </summary>
+public enum StatoLavoroDaFare { DaPianificare, InParte, Pianificato, Chiuso, Parziale }
 
 public record LavoroDaFareDto(int Id, int TipoAttivitaId, string TipoAttivitaNome, string Descrizione, int ClienteId,
     string ClienteNome, int IndirizzoClienteId, string Indirizzo, string? IndirizzoEtichetta,
     int? DipendentePreferitoId, string? DipendentePreferitoNome, int StimaMinuti, DateOnly? NonPrimaDel,
     DateOnly? EntroIl, string? Note, StatoLavoroDaFare Stato, int MinutiPianificati, int MinutiResidui,
-    int MinutiOltre, bool Stima, bool Scaduta);
+    int MinutiOltre, bool Stima, bool Scaduta, int MinutiRegistrati, bool ChiusuraAutomatica, bool Riaperta);
 
 // --- Validazione ---
 
@@ -78,39 +82,89 @@ public sealed class ValidatoreLavoroDaFare(RapportiniDbContext db, IAziendaCorre
 
 // --- Avanzamento ---
 
-/// <summary>Ore-persona già pianificate di una voce. <paramref name="Stima"/>: almeno un lavoro collegato è senza durate.</summary>
-public sealed record AvanzamentoVoce(int MinutiPianificati, bool Stima)
+/// <summary>
+/// Ore-persona di una voce. <paramref name="MinutiPianificati"/>: durate previste delle assegnazioni non ancora svolte di
+/// lavori non annullati; <paramref name="MinutiRegistrati"/>: durate degli interventi collegati alle assegnazioni;
+/// <paramref name="Stima"/>: almeno un lavoro collegato è senza durate.
+/// </summary>
+public sealed record AvanzamentoVoce(int MinutiPianificati, int MinutiRegistrati, bool Stima)
 {
-    public static readonly AvanzamentoVoce Nessuno = new(0, false);
+    public static readonly AvanzamentoVoce Nessuno = new(0, 0, false);
 
-    public int Residui(int stimaMinuti) => Math.Max(0, stimaMinuti - MinutiPianificati);
-    public int Oltre(int stimaMinuti) => Math.Max(0, MinutiPianificati - stimaMinuti);
+    /// <summary>Le ore registrate contano al massimo quanto la stima.</summary>
+    public int RegistratiUtili(int stimaMinuti) => Math.Min(MinutiRegistrati, stimaMinuti);
+    public int Residui(int stimaMinuti) => Math.Max(0, stimaMinuti - MinutiPianificati - RegistratiUtili(stimaMinuti));
+    public int Oltre(int stimaMinuti) => Math.Max(0, MinutiPianificati + MinutiRegistrati - stimaMinuti);
 
-    public StatoLavoroDaFare Stato(LavoroDaFare v) => v.Chiuso ? StatoLavoroDaFare.Chiuso
+    /// <summary>Le ore registrate chiudono la voce (se non è stata riaperta a mano).</summary>
+    public bool ChiusaDaOre(LavoroDaFare v, ModalitaChiusuraLavori modalita) => !v.Riaperta
+        && (modalita == ModalitaChiusuraLavori.Totale ? MinutiRegistrati > 0 : MinutiRegistrati >= v.StimaMinuti);
+
+    public StatoLavoroDaFare Stato(LavoroDaFare v, ModalitaChiusuraLavori modalita)
+        => v.Chiuso || ChiusaDaOre(v, modalita) ? StatoLavoroDaFare.Chiuso
+        : modalita == ModalitaChiusuraLavori.Parziale && MinutiRegistrati > 0 ? StatoLavoroDaFare.Parziale
         : Residui(v.StimaMinuti) == 0 ? StatoLavoroDaFare.Pianificato
-        : MinutiPianificati == 0 ? StatoLavoroDaFare.DaPianificare : StatoLavoroDaFare.InParte;
+        : MinutiPianificati == 0 && MinutiRegistrati == 0 ? StatoLavoroDaFare.DaPianificare : StatoLavoroDaFare.InParte;
 }
 
 public static class AvanzamentoLavori
 {
-    /// <summary>Durate previste × assegnati sui lavori collegati non annullati, per voce (le voci senza lavori mancano).</summary>
+    /// <summary>
+    /// Per voce (le voci senza lavori mancano): ore registrate dagli interventi collegati alle assegnazioni (anche di lavori
+    /// annullati) e ore pianificate delle assegnazioni senza intervento di lavori non annullati.
+    /// </summary>
     public static async Task<Dictionary<int, AvanzamentoVoce>> CalcolaAsync(RapportiniDbContext db,
         IReadOnlyCollection<int> voci, CancellationToken ct)
     {
-        var lavori = await db.LavoriPianificati.AsNoTracking()
-            .Where(l => l.LavoroDaFareId != null && voci.Contains(l.LavoroDaFareId.Value)
-                        && l.Stato == StatoLavoroPianificato.Pianificato)
-            .Select(l => new
+        var assegnazioni = await db.LavoriPianificatiDipendenti.AsNoTracking()
+            .Where(a => a.Lavoro!.LavoroDaFareId != null && voci.Contains(a.Lavoro.LavoroDaFareId.Value))
+            .Select(a => new
             {
-                Voce = l.LavoroDaFareId!.Value,
-                Minuti = l.Attivita.Sum(a => a.Minuti ?? 0),
-                SenzaDurata = !l.Attivita.Any(a => a.Minuti != null),
-                Persone = l.Assegnazioni.Count,
+                Voce = a.Lavoro!.LavoroDaFareId!.Value,
+                Svolta = a.InterventoId != null,
+                Registrati = a.InterventoId == null ? 0
+                    : db.Interventi.Where(i => i.Id == a.InterventoId).Select(i => i.MinutiTotali).FirstOrDefault(),
+                Pianificato = a.Lavoro.Stato == StatoLavoroPianificato.Pianificato,
+                Minuti = a.Lavoro.Attivita.Sum(r => r.Minuti ?? 0),
+                SenzaDurata = !a.Lavoro.Attivita.Any(r => r.Minuti != null),
             })
             .ToListAsync(ct);
-        return lavori.GroupBy(x => x.Voce).ToDictionary(g => g.Key,
-            g => new AvanzamentoVoce(g.Sum(x => x.Minuti * x.Persone), g.Any(x => x.SenzaDurata)));
+        return assegnazioni.GroupBy(x => x.Voce).ToDictionary(g => g.Key, g =>
+        {
+            var daSvolgere = g.Where(x => !x.Svolta && x.Pianificato).ToList();
+            return new AvanzamentoVoce(daSvolgere.Sum(x => x.Minuti), g.Sum(x => x.Registrati), daSvolgere.Any(x => x.SenzaDurata));
+        });
     }
+
+    /// <summary>
+    /// Stessa regola di <see cref="AvanzamentoVoce.ChiusaDaOre"/> per i filtri in SQL: la voce è chiusa a mano o dalle ore
+    /// registrate (subquery sugli interventi collegati ai suoi lavori).
+    /// </summary>
+    public static Expression<Func<LavoroDaFare, bool>> Chiusa(RapportiniDbContext db, ModalitaChiusuraLavori modalita)
+        => modalita == ModalitaChiusuraLavori.Totale
+            ? v => v.Chiuso || (!v.Riaperta && db.Interventi.Where(i =>
+                db.LavoriPianificatiDipendenti.Any(a => a.InterventoId == i.Id && a.Lavoro!.LavoroDaFareId == v.Id))
+                .Sum(i => i.MinutiTotali) > 0)
+            : v => v.Chiuso || (!v.Riaperta && db.Interventi.Where(i =>
+                db.LavoriPianificatiDipendenti.Any(a => a.InterventoId == i.Id && a.Lavoro!.LavoroDaFareId == v.Id))
+                .Sum(i => i.MinutiTotali) >= v.StimaMinuti);
+
+    /// <summary>
+    /// Voce con ore registrate. In modalità Parziale, insieme a <c>!Chiusa</c>, è lo stato Parziale; in Totale non esiste
+    /// (<c>v =&gt; false</c>).
+    /// </summary>
+    public static Expression<Func<LavoroDaFare, bool>> ConOreRegistrate(RapportiniDbContext db, ModalitaChiusuraLavori modalita)
+        => modalita != ModalitaChiusuraLavori.Parziale ? v => false
+            : v => db.Interventi.Where(i =>
+                db.LavoriPianificatiDipendenti.Any(a => a.InterventoId == i.Id && a.Lavoro!.LavoroDaFareId == v.Id))
+                .Sum(i => i.MinutiTotali) > 0;
+
+    /// <summary>Negazione di un predicato, per scrivere "aperta" accanto a <see cref="Chiusa"/> con la stessa espressione.</summary>
+    public static Expression<Func<LavoroDaFare, bool>> Non(Expression<Func<LavoroDaFare, bool>> e)
+        => Expression.Lambda<Func<LavoroDaFare, bool>>(Expression.Not(e.Body), e.Parameters);
+
+    public static Task<ModalitaChiusuraLavori> ModalitaAsync(RapportiniDbContext db, int aziendaId, CancellationToken ct)
+        => db.Aziende.AsNoTracking().Where(a => a.Id == aziendaId).Select(a => a.ModalitaChiusuraLavori).FirstAsync(ct);
 }
 
 // --- Endpoint ---
@@ -130,12 +184,15 @@ public static class ListaLavoriEndpoints
         g.MapGet("/", async (string? stato, int? clienteId, int? dipendenteId, [AsParameters] Servizi s, CancellationToken ct) =>
         {
             var q = ConDettagli(s.Db);
+            var modalita = await AvanzamentoLavori.ModalitaAsync(s.Db, s.Ctx.AziendaId, ct);
+            var chiusa = AvanzamentoLavori.Chiusa(s.Db, modalita);
             switch (stato ?? "aperte")
             {
-                case "aperte": q = q.Where(v => !v.Chiuso); break;
-                case "chiuse": q = q.Where(v => v.Chiuso); break;
+                case "aperte": q = q.Where(AvanzamentoLavori.Non(chiusa)); break;
+                case "parziali": q = q.Where(AvanzamentoLavori.Non(chiusa)).Where(AvanzamentoLavori.ConOreRegistrate(s.Db, modalita)); break;
+                case "chiuse": q = q.Where(chiusa); break;
                 case "tutte": break;
-                default: return Esiti.Campo("stato", "Valori ammessi: aperte, chiuse, tutte");
+                default: return Esiti.Campo("stato", "Valori ammessi: aperte, parziali, chiuse, tutte");
             }
             if (clienteId is { } cli) q = q.Where(v => v.ClienteId == cli);
             if (dipendenteId is { } dip) q = q.Where(v => v.DipendentePreferitoId == dip);
@@ -202,10 +259,16 @@ public static class ListaLavoriEndpoints
     {
         var v = await s.Db.LavoriDaFare.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (v is null) return Results.NotFound();
-        if (v.Chiuso != chiuso)
+        var modalita = await AvanzamentoLavori.ModalitaAsync(s.Db, s.Ctx.AziendaId, ct);
+        // La chiusura dalle ore registrate non si salva: riaprire la tiene aperta con Riaperta, ma solo se serve.
+        var daOre = !chiuso && !v.Riaperta
+            && (await AvanzamentoLavori.CalcolaAsync(s.Db, [id], ct)).GetValueOrDefault(id, AvanzamentoVoce.Nessuno).ChiusaDaOre(v, modalita);
+        if (v.Chiuso != chiuso || (chiuso && v.Riaperta) || daOre)
         {
             v.Chiuso = chiuso;
             v.ChiusoIl = chiuso ? s.Clock.GetUtcNow() : null;
+            if (chiuso) v.Riaperta = false;
+            else if (daOre) v.Riaperta = true;
             v.ModificatoDaId = s.Ctx.DipendenteId;
             await s.Db.SaveChangesAsync(ct);
         }
@@ -236,16 +299,19 @@ public static class ListaLavoriEndpoints
     {
         var oggi = await LavoriPianificatiEndpoints.OggiAsync(s.Db, s.Ctx.AziendaId, s.Clock, ct);
         var avanzamenti = await AvanzamentoLavori.CalcolaAsync(s.Db, voci.Select(v => v.Id).ToList(), ct);
+        var modalita = await AvanzamentoLavori.ModalitaAsync(s.Db, s.Ctx.AziendaId, ct);
         return voci.Select(v =>
         {
             var a = avanzamenti.GetValueOrDefault(v.Id, AvanzamentoVoce.Nessuno);
             var residui = a.Residui(v.StimaMinuti);
+            var stato = a.Stato(v, modalita);
             var preferito = v.DipendentePreferito;
             return new LavoroDaFareDto(v.Id, v.TipoAttivitaId, v.TipoAttivita!.Nome, v.Descrizione, v.ClienteId,
                 v.Cliente!.Nome, v.IndirizzoClienteId, v.IndirizzoCliente!.IndirizzoCompleto, v.IndirizzoCliente.Etichetta,
                 v.DipendentePreferitoId, preferito is null ? null : $"{preferito.Nome} {preferito.Cognome}", v.StimaMinuti,
-                v.NonPrimaDel, v.EntroIl, v.Note, a.Stato(v), a.MinutiPianificati, residui, a.Oltre(v.StimaMinuti), a.Stima,
-                !v.Chiuso && residui > 0 && v.EntroIl < oggi);
+                v.NonPrimaDel, v.EntroIl, v.Note, stato, a.MinutiPianificati, residui, a.Oltre(v.StimaMinuti), a.Stima,
+                stato != StatoLavoroDaFare.Chiuso && residui > 0 && v.EntroIl < oggi,
+                a.MinutiRegistrati, !v.Chiuso && a.ChiusaDaOre(v, modalita), v.Riaperta);
         }).ToList();
     }
 }
