@@ -93,5 +93,6 @@ test('Operatore: la Dashboard non è raggiungibile', async ({ page }) => {
   await page.route('**/api/v1/aziende/1/**', (r) => r.fulfill({ json: [] }));
   await page.goto('/dashboard');
   await expect(page).not.toHaveURL(/\/dashboard$/);
-  await expect(page.getByTestId('scheda-dashboard')).toHaveCount(0);
+  await expect(page.getByTestId('scheda-storico')).toBeVisible();
+  await expect(page.getByTestId('scheda-gestione')).toHaveCount(0);
 });

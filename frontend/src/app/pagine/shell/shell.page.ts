@@ -2,8 +2,8 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { addIcons } from 'ionicons';
 import {
-  businessOutline, calendarNumberOutline, calendarOutline, cloudOfflineOutline, cloudUploadOutline, constructOutline,
-  leafOutline, logOutOutline, settingsOutline, statsChartOutline, timeOutline,
+  businessOutline, calendarNumberOutline, cloudOfflineOutline, cloudUploadOutline, gridOutline, leafOutline,
+  logOutOutline, settingsOutline, timeOutline,
 } from 'ionicons/icons';
 import {
   AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenu,
@@ -19,6 +19,7 @@ import { SbloccoService } from '../../core/sblocco.service';
 import { SessioneService } from '../../core/sessione.service';
 import { SincronizzazioneService } from '../../core/sincronizzazione.service';
 import { UscitaService, avvisoNonInviati } from '../../core/uscita.service';
+import { AREE_GESTIONE } from '../gestione/aree';
 import { ModaleCalendario } from './modale-calendario';
 
 interface Scheda { tab: string; etichetta: string; icona: string }
@@ -130,8 +131,8 @@ interface Scheda { tab: string; etichetta: string; icona: string }
           }
         </div>
       }
-      <ion-tabs>
-        <ion-tab-bar slot="bottom">
+      <ion-tabs (ionTabsDidChange)="evidenziaGestione($event.tab, barra)">
+        <ion-tab-bar #barra slot="bottom">
           @for (s of schede(); track s.tab) {
             <ion-tab-button [tab]="s.tab" [attr.data-testid]="'scheda-' + s.tab">
               <ion-icon [name]="s.icona" /><ion-label>{{ s.etichetta }}</ion-label>
@@ -171,27 +172,35 @@ export class ShellPage {
     if (!corrente) return [];
     const elenco: Scheda[] = [];
     if (corrente.registraOre) elenco.push({ tab: 'oggi', etichetta: 'Oggi', icona: 'leaf-outline' });
-    elenco.push({ tab: 'storico', etichetta: 'Storico', icona: 'time-outline' });
     if (corrente.ruolo === 'Amministratore') {
       elenco.push(
         { tab: 'pianificazione', etichetta: 'Pianificazione', icona: 'calendar-number-outline' },
-        { tab: 'mese', etichetta: 'Mese', icona: 'calendar-outline' },
-        { tab: 'dashboard', etichetta: 'Dashboard', icona: 'stats-chart-outline' },
-        { tab: 'anagrafiche', etichetta: 'Anagrafiche', icona: 'construct-outline' },
+        { tab: 'gestione', etichetta: 'Gestione', icona: 'grid-outline' },
         { tab: 'impostazioni', etichetta: 'Impostazioni', icona: 'settings-outline' },
       );
+    } else {
+      elenco.push({ tab: 'storico', etichetta: 'Storico', icona: 'time-outline' });
     }
     return elenco;
   });
 
   constructor() {
     addIcons({
-      leafOutline, timeOutline, calendarOutline, constructOutline, settingsOutline, businessOutline, logOutOutline,
-      cloudOfflineOutline, cloudUploadOutline, statsChartOutline, calendarNumberOutline,
+      leafOutline, timeOutline, gridOutline, settingsOutline, businessOutline, logOutOutline,
+      cloudOfflineOutline, cloudUploadOutline, calendarNumberOutline,
     });
     // Da qui cache e coda seguono rete e azienda corrente (anche senza rete: l'app si apre con i dati locali).
     this.sincronizzazione.avvia();
     void this.notifiche.aggiornaAllAvvio();
+  }
+
+  /**
+   * Le funzioni dell'area "Gestione" hanno indirizzi propri, senza un pulsante: Ionic lascerebbe la barra senza
+   * selezione. L'evento arriva dopo la sua assegnazione, quindi qui la si sostituisce.
+   */
+  evidenziaGestione(segmento: string, barra: IonTabBar) {
+    if (this.azienda.corrente()?.ruolo === 'Amministratore' && AREE_GESTIONE.some((a) => a.tab === segmento))
+      barra.selectedTab = 'gestione';
   }
 
   async collegaCalendario() {

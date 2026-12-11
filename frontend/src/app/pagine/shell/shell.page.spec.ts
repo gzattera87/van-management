@@ -1,7 +1,8 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { provideIonicAngular } from '@ionic/angular';
+import { IonTabBar, IonTabs, provideIonicAngular } from '@ionic/angular';
 import { AuthService } from '../../core/auth.service';
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { AziendaMe, Me } from '../../core/modelli';
@@ -40,15 +41,36 @@ describe('ShellPage', () => {
     expect(schede).toEqual(['oggi', 'storico']);
   });
 
-  it('Amministratore che registra ore: tutte le schede', async () => {
+  it('Amministratore che registra ore: Oggi, Pianificazione, Gestione e Impostazioni', async () => {
     const { schede } = await monta(me([azienda(1, 'Amministratore')]));
-    expect(schede).toEqual(['oggi', 'storico', 'pianificazione', 'mese', 'dashboard', 'anagrafiche', 'impostazioni']);
+    expect(schede).toEqual(['oggi', 'pianificazione', 'gestione', 'impostazioni']);
+  });
+
+  /** Simula `ion-tabs` che attiva la pila di un segmento e restituisce la scheda che la barra evidenzia. */
+  async function attiva(ruolo: AziendaMe['ruolo'], segmento: string) {
+    const { fixture } = await monta(me([azienda(1, ruolo)]));
+    const barra = fixture.debugElement.query(By.directive(IonTabBar)).componentInstance as IonTabBar;
+    barra.selectedTab = segmento;
+    fixture.debugElement.query(By.directive(IonTabs)).injector.get(IonTabs).ionTabsDidChange.emit({ tab: segmento });
+    return barra.selectedTab;
+  }
+
+  for (const segmento of ['storico', 'mese', 'dashboard', 'anagrafiche'])
+    it(`Amministratore in "${segmento}": evidenziata Gestione`, async () => {
+      expect(await attiva('Amministratore', segmento)).toBe('gestione');
+    });
+
+  it('Amministratore in "pianificazione": resta evidenziata la sua scheda', async () => {
+    expect(await attiva('Amministratore', 'pianificazione')).toBe('pianificazione');
+  });
+
+  it('Operatore in "storico": resta evidenziata Storico', async () => {
+    expect(await attiva('Operatore', 'storico')).toBe('storico');
   });
 
   it('Amministratore che non lavora sul campo: niente Oggi, parte da Mese', async () => {
     const { schede, el } = await monta(me([azienda(1, 'Amministratore', false)]));
-    expect(schede).not.toContain('oggi');
-    expect(schede).toContain('pianificazione');
+    expect(schede).toEqual(['pianificazione', 'gestione', 'impostazioni']);
     expect(el.querySelector('[data-testid="menu-calendario"]')).toBeNull();
     expect(TestBed.inject(AziendaCorrenteService).tabIniziale()).toBe('mese');
   });
