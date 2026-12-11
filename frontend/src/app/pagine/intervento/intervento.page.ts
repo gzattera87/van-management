@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { addIcons } from 'ionicons';
 import { add, closeCircleOutline, locationOutline, refreshOutline, remove, timeOutline, trashOutline } from 'ionicons/icons';
@@ -10,6 +10,7 @@ import {
   ToastController, ViewWillEnter,
 } from '@ionic/angular';
 import { AgendaService } from '../../core/agenda.service';
+import { messaggioAssenzeSalvate } from '../../core/assenze.service';
 import { BozzaIntervento, BozzaInterventoService } from '../../core/bozza-intervento.service';
 import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
@@ -23,6 +24,7 @@ import {
 } from '../../core/modelli';
 import { NotificheService } from '../../core/notifiche.service';
 import { IndirizzoVicino, PosizioneService } from '../../core/posizione.service';
+import { EsitoAssenza, ModuloAssenza } from '../oggi/modulo-assenza';
 
 interface Riga { tipoAttivitaId: number | null; minuti: number; descrizione: string }
 /** `auto`: quantità orarie proposte uguali al totale delle attività finché l'utente non la cambia. */
@@ -59,13 +61,14 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
  * Con la rotta `/mese/intervento/:id` (data `admin`) l'Amministratore corregge l'intervento di un dipendente;
  * con `?proposta=<id>` si conferma una proposta di un collega modificandone le durate; con `?lavoro=<id>` si registra
  * un lavoro pianificato, precompilato e collegato (la bozza non si usa né si tocca).
+ * Con la rotta `/oggi/aggiungi` (data `schede`, dal "+" di Oggi) una seconda scheda registra ferie e permessi.
  */
 @Component({
   selector: 'app-intervento',
   imports: [
     IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonButton, IonIcon, IonContent, IonList, IonListHeader,
     IonItem, IonLabel, IonNote, IonSearchbar, IonSelect, IonSelectOption, IonSegment, IonSegmentButton, IonInput,
-    IonTextarea, IonAccordionGroup, IonAccordion, IonText, IonFooter, IonChip,
+    IonTextarea, IonAccordionGroup, IonAccordion, IonText, IonFooter, IonChip, ModuloAssenza,
   ],
   styles: `
     .stepper { display: flex; align-items: center; gap: 4px; }
@@ -88,9 +91,20 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
           </ion-buttons>
         }
       </ion-toolbar>
+      @if (schede() && nuovo()) {
+        <ion-toolbar>
+          <ion-segment [value]="scheda()" (ionChange)="scheda.set($any($event.detail.value))" [disabled]="!!moduloAssenza()?.inCorso()">
+            <ion-segment-button value="attivita" data-testid="scheda-attivita"><ion-label>Attività</ion-label></ion-segment-button>
+            <ion-segment-button value="assenza" data-testid="scheda-assenza"><ion-label>Ferie o permessi</ion-label></ion-segment-button>
+          </ion-segment>
+        </ion-toolbar>
+      }
     </ion-header>
 
     <ion-content>
+      @if (scheda() === 'assenza') {
+        <app-modulo-assenza [data]="giornoAssenza()" [passo]="passo()" (esito)="assenzaSalvata($event)" />
+      } @else {
       <ion-list lines="full">
         @if (proposta(); as p) {
           <ion-item lines="none"><ion-note data-testid="nota-proposta">Proposta di {{ p.mittente }}: correggi le durate e conferma</ion-note></ion-item>
@@ -303,13 +317,19 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
       @if (errore()) {
         <ion-text color="danger"><p class="ion-padding-horizontal" data-testid="errore">{{ errore() }}</p></ion-text>
       }
+      }
     </ion-content>
 
     <ion-footer>
       <ion-toolbar>
-        <ion-button expand="block" class="ion-padding-horizontal" (click)="salva()" [disabled]="inCorso() || !valido()" data-testid="salva">
-          {{ proposta() ? 'Conferma' : 'Salva' }}
-        </ion-button>
+        @if (scheda() === 'assenza') {
+          <ion-button expand="block" class="ion-padding-horizontal" (click)="moduloAssenza()?.salva()" [disabled]="!!moduloAssenza()?.inCorso()"
+            data-testid="salva-assenza">Salva</ion-button>
+        } @else {
+          <ion-button expand="block" class="ion-padding-horizontal" (click)="salva()" [disabled]="inCorso() || !valido()" data-testid="salva">
+            {{ proposta() ? 'Conferma' : 'Salva' }}
+          </ion-button>
+        }
       </ion-toolbar>
     </ion-footer>`,
 })
@@ -350,6 +370,12 @@ export class InterventoPage implements ViewWillEnter {
   readonly collegamento = signal<{ lavoroId: number; clienteId: number } | null>(null);
   readonly indirizzoNonAttivo = signal(false);
   readonly data = signal(oggiIso());
+  /** Aperto dal "+" di Oggi: si può passare a ferie e permessi. */
+  readonly schede = signal(false);
+  readonly scheda = signal<'attivita' | 'assenza'>('attivita');
+  /** La giornata di Oggi da cui si arriva: non segue la data dell'intervento, che si può cambiare. */
+  readonly giornoAssenza = signal(oggiIso());
+  readonly moduloAssenza = viewChild(ModuloAssenza);
   readonly clienteId = signal<number | null>(null);
   readonly indirizzoId = signal<number | null>(null);
   readonly cerca = signal('');
@@ -376,7 +402,8 @@ export class InterventoPage implements ViewWillEnter {
 
   /** Nuovo intervento dell'utente (non modifica, non area amministrativa, non proposta). */
   readonly nuovo = computed(() => !this.id() && !this.admin() && !this.proposta() && !this.chiaveCoda());
-  readonly titolo = computed(() => this.proposta() ? 'Conferma proposta'
+  readonly titolo = computed(() => this.scheda() === 'assenza' ? 'Nuova assenza'
+    : this.proposta() ? 'Conferma proposta'
     : this.chiaveCoda() ? (this.erroreCoda() ? 'Da correggere' : 'Da inviare')
       : this.id() ? (this.admin() ? 'Correggi intervento' : 'Intervento') : 'Nuovo intervento');
 
@@ -483,12 +510,14 @@ export class InterventoPage implements ViewWillEnter {
   async ionViewWillEnter() {
     this.reimposta();
     this.admin.set(this.route.snapshot.data['admin'] === true);
+    this.schede.set(this.route.snapshot.data['schede'] === true);
     const param = this.route.snapshot.paramMap.get('id');
     const id = param && param !== 'nuovo' ? Number(param) : null;
     this.id.set(id);
     const q = this.route.snapshot.queryParamMap;
     const data = q.get('data');
     if (!id && data && data <= this.oggi) this.data.set(data);
+    this.giornoAssenza.set(this.data());
     const propostaId = Number(q.get('proposta') ?? 0);
     const chiave = !id && !this.admin() ? q.get('coda') : null;
     const lavoroId = !id && !this.admin() ? Number(q.get('lavoro') ?? 0) : 0;
@@ -516,6 +545,7 @@ export class InterventoPage implements ViewWillEnter {
     this.chiaveCoda.set(null);
     this.erroreCoda.set(null);
     this.data.set(this.oggi);
+    this.scheda.set('attivita');
     this.clienteId.set(null);
     this.indirizzoId.set(null);
     this.cerca.set('');
@@ -918,6 +948,12 @@ export class InterventoPage implements ViewWillEnter {
     await this.coda.accoda(richiesta, richiesta.chiaveClient);
     this.api.ricordaMezzoUsato(richiesta.mezzoId);
     return null;
+  }
+
+  /** Ferie o permesso registrati dalla seconda scheda: conferma e ritorno alla giornata. */
+  async assenzaSalvata(e: EsitoAssenza) {
+    await this.avvisa(messaggioAssenzeSalvate(e.dato), 'success');
+    await this.indietro(this.giornoAssenza());
   }
 
   async elimina() {

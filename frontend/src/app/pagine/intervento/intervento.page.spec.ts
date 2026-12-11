@@ -1,9 +1,10 @@
 import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { NavController, ToastController, provideIonicAngular } from '@ionic/angular';
 import { vi } from 'vitest';
 import { AgendaService } from '../../core/agenda.service';
+import { AssenzeService } from '../../core/assenze.service';
 import { BozzaInterventoService } from '../../core/bozza-intervento.service';
 import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
@@ -34,13 +35,15 @@ describe('InterventoPage: registrazione da un lavoro pianificato', () => {
   const bozza = { leggi: vi.fn(async () => null), salva: vi.fn(), scarta: vi.fn(async () => undefined) };
   const coda = { accoda: vi.fn(async () => undefined), modifica: vi.fn(async () => undefined), leggi: vi.fn() };
   const online = signal(true);
+  let fixture: ComponentFixture<InterventoPage>;
 
-  async function monta(query: Record<string, string>) {
+  async function monta(query: Record<string, string>, data: Record<string, unknown> = {}) {
     await TestBed.configureTestingModule({
       imports: [InterventoPage],
       providers: [
         provideRouter([]), provideIonicAngular(),
-        { provide: ActivatedRoute, useValue: { snapshot: { data: {}, paramMap: convertToParamMap({}), queryParamMap: convertToParamMap(query) } } },
+        { provide: ActivatedRoute, useValue: { snapshot: { data, paramMap: convertToParamMap({}), queryParamMap: convertToParamMap(query) } } },
+        { provide: AssenzeService, useValue: {} },
         { provide: AgendaService, useValue: { elenco: async () => ({ voci: [lavoro], datiDel: new Date() }) } },
         { provide: InterventiService, useValue: api },
         { provide: BozzaInterventoService, useValue: bozza },
@@ -58,12 +61,15 @@ describe('InterventoPage: registrazione da un lavoro pianificato', () => {
         { provide: ClientiService, useValue: { clienti: signal([{ id: 12, nome: 'Giulia Verdi', indirizzi: [indirizzo] }]), carica: async () => undefined } },
       ],
     }).compileComponents();
-    const pagina = TestBed.createComponent(InterventoPage).componentInstance;
+    fixture = TestBed.createComponent(InterventoPage);
+    const pagina = fixture.componentInstance;
     await pagina.ionViewWillEnter();
     return pagina;
   }
 
   beforeEach(() => {
+    // jsdom non ha scrollTo, che ion-segment usa per mostrare la scelta attiva.
+    HTMLElement.prototype.scrollTo = () => undefined;
     vi.clearAllMocks();
     online.set(true);
   });
@@ -144,6 +150,49 @@ describe('InterventoPage: registrazione da un lavoro pianificato', () => {
     p.righe.set([{ tipoAttivitaId: 1, minuti: 60, descrizione: '' }]);
     await p.salva();
     expect(bozza.scarta).not.toHaveBeenCalled();
+  });
+
+  const elemento = (testid: string) => {
+    fixture.detectChanges();
+    return (fixture.nativeElement as HTMLElement).querySelector(`[data-testid="${testid}"]`);
+  };
+
+  it('senza la rotta del "+" le schede non compaiono', async () => {
+    await monta({ data: oggi });
+    expect(elemento('campo-data')).not.toBeNull();
+    expect(elemento('scheda-attivita')).toBeNull();
+    expect(elemento('scheda-assenza')).toBeNull();
+  });
+
+  it('dal "+" si apre su "Attività" e il titolo segue la scheda', async () => {
+    const p = await monta({ data: oggi }, { schede: true });
+    expect(elemento('scheda-attivita')).not.toBeNull();
+    expect([p.scheda(), p.titolo()]).toEqual(['attivita', 'Nuovo intervento']);
+    expect(elemento('salva')).not.toBeNull();
+
+    p.scheda.set('assenza');
+    expect(elemento('giorno-assenza')).not.toBeNull();
+    expect(elemento('salva-assenza')).not.toBeNull();
+    expect(elemento('campo-data')).toBeNull();
+    expect(elemento('salva')).toBeNull();
+    expect(p.titolo()).toBe('Nuova assenza');
+  });
+
+  it('cambiando scheda il cliente scelto resta', async () => {
+    const p = await monta({ data: oggi }, { schede: true });
+    p.scegliCliente({ id: 12, nome: 'Giulia Verdi', indirizzi: [indirizzo] });
+    p.scheda.set('assenza');
+    expect(elemento('cliente-scelto')).toBeNull();
+    p.scheda.set('attivita');
+    expect(elemento('cliente-scelto')?.textContent).toContain('Giulia Verdi');
+  });
+
+  it('l\'assenza è del giorno di partenza e, salvata, si torna a quella giornata', async () => {
+    const p = await monta({ data: '2026-01-07' }, { schede: true });
+    p.data.set(oggi);
+    expect(p.giornoAssenza()).toBe('2026-01-07');
+    await p.assenzaSalvata({ ruolo: 'salvato', dato: [] });
+    expect(TestBed.inject(NavController).navigateBack).toHaveBeenCalledWith(['/oggi'], { queryParams: { data: '2026-01-07' } });
   });
 
   it('un intervento qualunque non invia il collegamento', async () => {

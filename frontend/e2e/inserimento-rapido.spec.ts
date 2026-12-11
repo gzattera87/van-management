@@ -120,9 +120,8 @@ test.describe('con la posizione del telefono', () => {
     let interazioni = 0;
     const tocca = async (testId: string) => { interazioni++; await page.getByTestId(testId).click(); };
 
-    // Menu "+": Intervento o Assenza.
+    // "+": si apre subito il modulo.
     await tocca('nuovo');
-    await tocca('nuovo-intervento');
     // Cliente proposto dalla posizione (80 m dalla villa).
     await expect(page.getByTestId('vicino-a-te')).toContainText('Trovato vicino a te');
     await expect(page.getByTestId('cliente-scelto')).toContainText('Giulia Verdi · Villa');

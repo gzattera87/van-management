@@ -159,7 +159,6 @@ test('background: 2 minuti non bloccano, 10 sì; il modulo resta compilato', asy
   await prepara(page);
   await attiva(page);
   await page.getByTestId('nuovo').click();
-  await page.getByTestId('nuovo-intervento').click();
   await page.getByTestId('cerca-cliente').locator('input').fill('verdi');
   await page.getByTestId('opzione-cliente').click();
   await expect(page.getByTestId('cliente-scelto')).toContainText('Giulia Verdi');
@@ -194,12 +193,10 @@ test('dal blocco: uscita con interventi in coda, annullata e poi confermata; nuo
 
   // Con ng serve non c'è il service worker: il modulo si apre una volta finché c'è rete.
   await page.getByTestId('nuovo').click();
-  await page.getByTestId('nuovo-intervento').click();
   await expect(page.getByTestId('salva')).toBeVisible();
   await page.goBack();
   await context.setOffline(true);
   await page.getByTestId('nuovo').click();
-  await page.getByTestId('nuovo-intervento').click();
   await page.getByTestId('cerca-cliente').locator('input').fill('verdi');
   await page.getByTestId('opzione-cliente').click();
   await page.getByTestId('mezzo-2').click();

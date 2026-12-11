@@ -3,16 +3,16 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { ActivatedRoute, Router } from '@angular/router';
 import { addIcons } from 'ionicons';
 import {
-  add, alertCircleOutline, airplaneOutline, calendarOutline, chevronBack, chevronForward, cloudUploadOutline, constructOutline,
+  add, alertCircleOutline, calendarOutline, chevronBack, chevronForward, cloudUploadOutline,
   ellipsisVertical, lockClosedOutline, peopleOutline,
 } from 'ionicons/icons';
 import {
   ActionSheetController, AlertController, IonBadge, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle,
-  IonCardTitle, IonContent, IonFab, IonFabButton, IonFabList, IonHeader, IonIcon, IonLabel, IonNote, IonText, IonTitle,
+  IonCardTitle, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonNote, IonText, IonTitle,
   IonToolbar, ModalController, ToastController, ViewWillEnter,
 } from '@ionic/angular';
 import { AgendaService, GIORNI_AGENDA } from '../../core/agenda.service';
-import { AssenzeService, COLORI_ASSENZA, descriviAssenza } from '../../core/assenze.service';
+import { AssenzeService, COLORI_ASSENZA, messaggioAssenzeSalvate } from '../../core/assenze.service';
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
@@ -26,8 +26,8 @@ import { StatoMeseService } from '../../core/periodi.service';
 import { ModaleAssenza } from './modale-assenza';
 
 /**
- * Scheda "Oggi": assenze e proposte dei colleghi in testa, interventi della giornata scelta con il totale ore, il menu
- * "+" per aggiungere un intervento o un'assenza e il menu per copiare un'altra giornata. I lavori pianificati della
+ * Scheda "Oggi": assenze e proposte dei colleghi in testa, interventi della giornata scelta con il totale ore, il "+"
+ * per aggiungere un intervento o un'assenza e il menu per copiare un'altra giornata. I lavori pianificati della
  * giornata si registrano con "Registra"; oggi si vedono anche quelli dei prossimi giorni. Un giorno futuro (dal link di
  * una notifica) mostra solo i lavori pianificati.
  */
@@ -35,7 +35,7 @@ import { ModaleAssenza } from './modale-assenza';
   selector: 'app-oggi',
   imports: [
     IonHeader, IonToolbar, IonButtons, IonButton, IonIcon, IonTitle, IonContent, IonCard, IonCardHeader, IonCardTitle,
-    IonCardSubtitle, IonCardContent, IonNote, IonText, IonFab, IonFabButton, IonFabList, IonLabel, IonBadge,
+    IonCardSubtitle, IonCardContent, IonNote, IonText, IonFab, IonFabButton, IonBadge,
   ],
   styles: `
     .totale { text-align: center; padding: 8px 16px 0; }
@@ -53,11 +53,6 @@ import { ModaleAssenza } from './modale-assenza';
     .in-coda { border-left: 4px solid var(--ion-color-warning); }
     .in-coda.da-correggere { border-left-color: var(--ion-color-danger); }
     .in-coda ion-badge { float: right; }
-    ion-fab-list ion-fab-button { --background: var(--ion-color-light); }
-    ion-fab-list ion-label {
-      position: absolute; right: 56px; white-space: nowrap; background: var(--ion-color-light); padding: 4px 8px;
-      border-radius: 6px; font-size: 0.85rem; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-    }
   `,
   template: `
     <ion-header>
@@ -237,15 +232,7 @@ import { ModaleAssenza } from './modale-assenza';
         <p class="ion-text-center" data-testid="mese-chiuso"><ion-note><ion-icon name="lock-closed-outline" /> Mese chiuso alle modifiche</ion-note></p>
       } @else {
         <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-          <ion-fab-button aria-label="Aggiungi" data-testid="nuovo"><ion-icon name="add" /></ion-fab-button>
-          <ion-fab-list side="top">
-            <ion-fab-button (click)="nuovaAssenza()" aria-label="Nuova assenza" data-testid="nuova-assenza">
-              <ion-icon name="airplane-outline" /><ion-label>Assenza</ion-label>
-            </ion-fab-button>
-            <ion-fab-button (click)="nuovo()" aria-label="Nuovo intervento" data-testid="nuovo-intervento">
-              <ion-icon name="construct-outline" /><ion-label>Intervento</ion-label>
-            </ion-fab-button>
-          </ion-fab-list>
+          <ion-fab-button (click)="nuovo()" aria-label="Aggiungi" data-testid="nuovo"><ion-icon name="add" /></ion-fab-button>
         </ion-fab>
       }
     </ion-content>`,
@@ -305,8 +292,8 @@ export class OggiPage implements ViewWillEnter {
 
   constructor() {
     addIcons({
-      add, chevronBack, chevronForward, alertCircleOutline, lockClosedOutline, ellipsisVertical, peopleOutline, airplaneOutline,
-      constructOutline, cloudUploadOutline, calendarOutline,
+      add, chevronBack, chevronForward, alertCircleOutline, lockClosedOutline, ellipsisVertical, peopleOutline,
+      cloudUploadOutline, calendarOutline,
     });
     // Interventi della coda accettati dal server: si rilegge la giornata (ora sono interventi del server).
     let primo = true;
@@ -437,7 +424,7 @@ export class OggiPage implements ViewWillEnter {
     return i.attrezzature.map((u) => `${u.nome} ${numeroIt(u.quantita)} ${u.unitaMisura}`).join(' · ');
   }
 
-  nuovo() { return this.router.navigate(['/oggi', 'nuovo'], { queryParams: { data: this.data() } }); }
+  nuovo() { return this.router.navigate(['/oggi', 'aggiungi'], { queryParams: { data: this.data() } }); }
   apriCoda(e: ElementoCodaAzienda) { return this.router.navigate(['/oggi', 'nuovo'], { queryParams: { coda: e.chiave } }); }
 
   // --- Coda del dispositivo ---
@@ -473,21 +460,16 @@ export class OggiPage implements ViewWillEnter {
 
   // --- Assenze ---
 
-  nuovaAssenza() { return this.moduloAssenza(); }
+  apriAssenza(a: Assenza) { return this.modificabile() ? this.modificaAssenza(a) : undefined; }
 
-  apriAssenza(a: Assenza) { return this.modificabile() ? this.moduloAssenza(a) : undefined; }
-
-  private async moduloAssenza(dato?: Assenza) {
+  private async modificaAssenza(dato: Assenza) {
     let passo = 15;
     try { passo = (await this.cataloghi.carica()).passoMinuti; } catch { /* passo predefinito: decide il server */ }
     const m = await this.modal.create({ component: ModaleAssenza, componentProps: { data: this.data(), dato, passo } });
     await m.present();
     const { data, role } = await m.onWillDismiss<Assenza[] | Assenza | undefined>();
     if (role === 'salvato') {
-      const salvate = Array.isArray(data) ? data : data ? [data] : [];
-      const testo = salvate.length > 1 ? `${salvate.length} giorni di ${salvate[0].tipo.toLowerCase()} registrati`
-        : salvate.length ? `${descriviAssenza(salvate[0])} registrata` : 'Assenza registrata';
-      await this.avvisa(testo, 'success');
+      await this.avvisa(messaggioAssenzeSalvate(data), 'success');
     } else if (role === 'eliminato') {
       await this.avvisa('Assenza eliminata', 'medium');
     }

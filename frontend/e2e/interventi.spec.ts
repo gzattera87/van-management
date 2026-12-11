@@ -134,7 +134,6 @@ test('Operatore registra da smartphone un intervento completo', async ({ page })
   await expect(page.getByTestId('totale-ore')).toHaveText('0 h');
   await expect(page.getByTestId('giorno-successivo')).toHaveAttribute('disabled');
   await page.getByTestId('nuovo').click();
-  await page.getByTestId('nuovo-intervento').click();
 
   // 1. Cliente: ricerca senza accenti/maiuscole; si preseleziona l'indirizzo predefinito.
   await page.getByTestId('cerca-cliente').locator('input').fill('VERDI');
@@ -192,7 +191,6 @@ test('Operatore registra da smartphone un intervento completo', async ({ page })
 
   // Il prossimo intervento propone l'ultimo mezzo usato.
   await page.getByTestId('nuovo').click();
-  await page.getByTestId('nuovo-intervento').click();
   await expect(page.getByTestId('mezzo-2')).toHaveClass(/segment-button-checked/);
 });
 

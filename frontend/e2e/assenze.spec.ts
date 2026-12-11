@@ -17,7 +17,7 @@ async function accedi(page: Page, ruolo: 'Operatore' | 'Amministratore') {
 
 type Assenza = { id: number; dipendenteId: number; dipendenteNome: string; data: string; tipo: string; giornataIntera: boolean; minuti: number | null; note: string | null };
 
-/** API operatore simulata: nessun intervento, assenze in memoria; `scritture` raccoglie le POST/PUT/DELETE. */
+/** API operatore simulata: un cliente, nessun intervento, assenze in memoria; `scritture` raccoglie le POST/PUT/DELETE. */
 async function simulaApi(page: Page) {
   const assenze: Assenza[] = [];
   const scritture: { metodo: string; percorso: string; corpo: Record<string, unknown> | null }[] = [];
@@ -31,17 +31,28 @@ async function simulaApi(page: Page) {
     if (percorso === 'cataloghi') return r.fulfill({ json: { attivita: [], attrezzature: [], mezzi: [], passoMinuti: 15 } });
     if (/^periodi\/\d+\/\d+$/.test(percorso)) return r.fulfill({ json: { anno: 2026, mese: 12, stato: 'Aperto', modificabile: true } });
     // Anche le letture della sincronizzazione offline (un 404 sotto /aziende riporta alla home).
-    if (percorso === 'proposte' || percorso === 'interventi' || percorso === 'clienti') return r.fulfill({ json: [] });
+    if (percorso === 'proposte' || percorso === 'interventi') return r.fulfill({ json: [] });
+    if (percorso === 'clienti') {
+      const indirizzo = { id: 41, etichetta: null, indirizzoCompleto: 'Via Roma 1, Torino', latitudine: null, longitudine: null, noteAccesso: null, predefinito: true };
+      return r.fulfill({ json: [{ id: 12, nome: 'Giulia Verdi', indirizzi: [indirizzo] }] });
+    }
+    // Letture del modulo di intervento, la scheda su cui si apre il "+".
+    if (percorso === 'interventi/suggerimenti') return r.fulfill({ json: { indirizziRecenti: [], attivitaFrequenti: [], attrezzatureFrequenti: [], ultimoMezzoId: null } });
+    if (percorso === 'interventi/ultima-visita') return r.fulfill({ status: 204 });
     if (percorso === 'interventi/riepilogo-mese') return r.fulfill({ json: { giorni: [], minutiTotali: 0 } });
     if (percorso === 'assenze' && req.method() === 'GET') {
       const [dal, al] = [url.searchParams.get('dal')!, url.searchParams.get('al')!];
       return r.fulfill({ json: assenze.filter((a) => a.data >= dal && a.data <= al) });
     }
     if (percorso === 'assenze' && req.method() === 'POST') {
-      const c = corpo as { dal: string; tipo: string; giornataIntera: boolean; minuti: number | null; note: string | null };
-      const nuova = { id: 100 + assenze.length, dipendenteId: 10, dipendenteNome: 'Luca', data: c.dal, tipo: c.tipo, giornataIntera: c.giornataIntera, minuti: c.minuti, note: c.note };
-      assenze.push(nuova);
-      return r.fulfill({ status: 201, json: [nuova] });
+      const c = corpo as { dal: string; al: string | null; tipo: string; giornataIntera: boolean; minuti: number | null; note: string | null };
+      // Un'assenza per giorno dell'intervallo (qui senza escludere i festivi, che è compito del server).
+      const nuove: Assenza[] = [];
+      for (const g = new Date(`${c.dal}T12:00`); iso(g) <= (c.al ?? c.dal); g.setDate(g.getDate() + 1)) {
+        nuove.push({ id: 100 + assenze.length + nuove.length, dipendenteId: 10, dipendenteNome: 'Luca', data: iso(g), tipo: c.tipo, giornataIntera: c.giornataIntera, minuti: c.minuti, note: c.note });
+      }
+      assenze.push(...nuove);
+      return r.fulfill({ status: 201, json: nuove });
     }
     const id = /^assenze\/(\d+)$/.exec(percorso);
     if (id && req.method() === 'DELETE') {
@@ -54,17 +65,18 @@ async function simulaApi(page: Page) {
   return { scritture };
 }
 
-test('Operatore registra un giorno di maltempo dal menu "+"', async ({ page }) => {
+test('Operatore registra un giorno di maltempo dal "+"', async ({ page }) => {
   await accedi(page, 'Operatore');
   const { scritture } = await simulaApi(page);
   await page.goto('/oggi');
   await expect(page.getByTestId('giornata-vuota')).toBeVisible();
 
   await page.getByTestId('nuovo').click();
-  await expect(page.getByTestId('nuovo-intervento')).toBeVisible();
-  await page.getByTestId('nuova-assenza').click();
+  await page.getByTestId('scheda-assenza').click();
   await page.getByTestId('tipo-Maltempo').click();
   await page.getByTestId('salva-assenza').click();
+  await expect(page).toHaveURL(new RegExp(`/oggi\\?data=${oggi}$`));
+  await expect(page.locator('ion-toast')).toContainText('Maltempo · giornata intera registrata');
 
   // Card in testa alla giornata e nessun avviso di giornata vuota.
   await expect(page.getByTestId('card-assenza')).toContainText('Maltempo');
@@ -81,13 +93,30 @@ test('Operatore registra un giorno di maltempo dal menu "+"', async ({ page }) =
   await expect(page.getByTestId('legenda-assenze')).toContainText('Maltempo');
 });
 
+test('Ferie di più giorni dalla scheda "Ferie o permessi"', async ({ page }) => {
+  await accedi(page, 'Operatore');
+  const { scritture } = await simulaApi(page);
+  const fine = new Date();
+  fine.setDate(fine.getDate() + 2);
+  await page.goto('/oggi');
+
+  await page.getByTestId('nuovo').click();
+  await page.getByTestId('scheda-assenza').click();
+  await page.getByTestId('campo-al').locator('input').fill(iso(fine));
+  await page.getByTestId('salva-assenza').click();
+
+  await expect(page.locator('ion-toast')).toContainText('3 giorni di ferie registrati');
+  await expect(page.getByTestId('card-assenza')).toContainText('Ferie');
+  expect(scritture[0].corpo).toMatchObject({ dal: oggi, al: iso(fine), tipo: 'Ferie' });
+});
+
 test('Permesso a ore con il passo delle durate', async ({ page }) => {
   await accedi(page, 'Operatore');
   const { scritture } = await simulaApi(page);
   await page.goto('/oggi');
 
   await page.getByTestId('nuovo').click();
-  await page.getByTestId('nuova-assenza').click();
+  await page.getByTestId('scheda-assenza').click();
   await page.getByTestId('tipo-Permesso').click();
   await page.getByTestId('campo-giornata-intera').click();
   await expect(page.getByTestId('durata-assenza')).toHaveText('2 h');
@@ -108,6 +137,23 @@ test('Permesso a ore con il passo delle durate', async ({ page }) => {
   await page.locator('ion-alert').getByRole('button', { name: 'Elimina' }).click();
   await expect(page.getByTestId('card-assenza')).toHaveCount(0);
   expect(scritture.at(-1)).toMatchObject({ metodo: 'DELETE', percorso: 'assenze/100' });
+});
+
+test('Passando a "Ferie o permessi" e tornando ad "Attività" i dati restano', async ({ page }) => {
+  await accedi(page, 'Operatore');
+  const { scritture } = await simulaApi(page);
+  await page.goto('/oggi');
+
+  await page.getByTestId('nuovo').click();
+  await page.getByTestId('opzione-cliente').click();
+  await page.getByTestId('scheda-assenza').click();
+  await expect(page.getByTestId('giorno-assenza')).toBeVisible();
+  await expect(page.getByTestId('cliente-scelto')).toHaveCount(0);
+  await page.getByTestId('scheda-attivita').click();
+
+  await expect(page.getByTestId('cliente-scelto')).toContainText('Giulia Verdi');
+  await expect(page.getByTestId('salva')).toBeVisible();
+  expect(scritture).toEqual([]);
 });
 
 test('Amministratore: tab Ore della scheda Mese ed export per le paghe', async ({ page }) => {

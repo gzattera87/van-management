@@ -208,7 +208,7 @@ test('Operatore: mese chiuso alle modifiche in Oggi e Storico', async ({ page })
 
   await page.goto('/oggi');
   await expect(page.getByTestId('mese-chiuso')).toHaveText(/Mese chiuso alle modifiche/);
-  await expect(page.getByTestId('nuovo-intervento')).toHaveCount(0);
+  await expect(page.getByTestId('nuovo')).toHaveCount(0);
 
   await page.goto('/storico');
   await expect(page.getByTestId('mese-chiuso')).toHaveText(/Mese chiuso alle modifiche/);

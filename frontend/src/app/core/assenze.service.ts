@@ -26,6 +26,13 @@ export function descriviAssenza(a: Pick<Assenza, 'tipo' | 'giornataIntera' | 'mi
   return `${a.tipo} · ${a.giornataIntera ? 'giornata intera' : durata(a.minuti ?? 0)}`;
 }
 
+/** Conferma dopo il salvataggio: "3 giorni di ferie registrati", "Maltempo · giornata intera registrata". */
+export function messaggioAssenzeSalvate(dato: Assenza[] | Assenza | void): string {
+  const salvate = Array.isArray(dato) ? dato : dato ? [dato] : [];
+  if (salvate.length > 1) return `${salvate.length} giorni di ${salvate[0].tipo.toLowerCase()} registrati`;
+  return salvate.length ? `${descriviAssenza(salvate[0])} registrata` : 'Assenza registrata';
+}
+
 /** Ore decimali con la virgola, senza zeri inutili: 90 → "1,5", 0 → "". */
 export function oreDecimali(minuti: number): string {
   if (!minuti) return '';

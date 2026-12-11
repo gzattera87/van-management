@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { environment } from '../../environments/environment';
-import { AssenzeService, descriviAssenza, oreDecimali, ProspettoOreService } from './assenze.service';
+import { AssenzeService, descriviAssenza, messaggioAssenzeSalvate, oreDecimali, ProspettoOreService } from './assenze.service';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 
 const base = `${environment.apiBase}/api/v1/aziende/5`;
@@ -56,6 +56,14 @@ describe('formati delle assenze', () => {
   it('descrive giornata intera e ore', () => {
     expect(descriviAssenza({ tipo: 'Maltempo', giornataIntera: true, minuti: null })).toBe('Maltempo · giornata intera');
     expect(descriviAssenza({ tipo: 'Permesso', giornataIntera: false, minuti: 150 })).toBe('Permesso · 2 h 30');
+  });
+
+  it('conferma il salvataggio di uno o più giorni', () => {
+    const ferie = { id: 1, dipendenteId: 3, dipendenteNome: 'Luca Neri', data: '2026-12-22', tipo: 'Ferie' as const, giornataIntera: true, minuti: null, note: null };
+    expect(messaggioAssenzeSalvate([ferie])).toBe('Ferie · giornata intera registrata');
+    expect(messaggioAssenzeSalvate(ferie)).toBe('Ferie · giornata intera registrata');
+    expect(messaggioAssenzeSalvate([ferie, ferie, ferie])).toBe('3 giorni di ferie registrati');
+    expect(messaggioAssenzeSalvate([])).toBe('Assenza registrata');
   });
 
   it('mostra le ore in centesimi senza zeri', () => {

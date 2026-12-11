@@ -31,6 +31,7 @@ describe('OggiPage: lavori pianificati', () => {
     ics: vi.fn(async () => ({ blob: new Blob(['x']), nome: 'lavoro-1.ics' })),
   };
   const coda = { elementi: signal<unknown[]>([]), inviati: signal(0) };
+  let modificabile = true;
 
   async function monta(dataLink: string | null = null) {
     await TestBed.configureTestingModule({
@@ -44,7 +45,7 @@ describe('OggiPage: lavori pianificati', () => {
         { provide: InterventiService, useValue: { elenco: async () => [] } },
         { provide: ProposteService, useValue: { elenco: async () => [] } },
         { provide: AssenzeService, useValue: { elenco: async () => [] } },
-        { provide: StatoMeseService, useValue: { leggi: async () => ({ modificabile: true }) } },
+        { provide: StatoMeseService, useValue: { leggi: async () => ({ modificabile }) } },
         { provide: CataloghiService, useValue: { cataloghi: signal(null), carica: async () => undefined } },
         { provide: ClientiService, useValue: { clienti: signal(null), carica: async () => undefined } },
         { provide: ToastController, useValue: { create: async () => ({ present: async () => undefined }) } },
@@ -66,6 +67,7 @@ describe('OggiPage: lavori pianificati', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     coda.elementi.set([]);
+    modificabile = true;
     risposta = { voci: [voce(1, oggi), voce(2, domani)], datiDel: null };
   });
 
@@ -104,6 +106,21 @@ describe('OggiPage: lavori pianificati', () => {
     coda.elementi.set([{ chiave: 'k', stato: 'DaInviare', payload: { data: oggi, lavoroPianificatoId: 3, attivita: [], attrezzature: [] } }]);
     const { pagina } = await monta();
     expect(pagina.lavori().map((v) => pagina.registrabile(v))).toEqual([false, false]);
+  });
+
+  it('il "+" apre subito la schermata di aggiunta per la giornata mostrata', async () => {
+    const { tutti } = await monta();
+    const naviga = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    expect(tutti('nuovo').length).toBe(1);
+    (tutti('nuovo')[0] as HTMLElement).click();
+    expect(naviga).toHaveBeenCalledWith(['/oggi', 'aggiungi'], { queryParams: { data: oggi } });
+  });
+
+  it('in un mese non modificabile il "+" non c\'è', async () => {
+    modificabile = false;
+    const { tutti } = await monta();
+    expect(tutti('mese-chiuso').length).toBe(1);
+    expect(tutti('nuovo').length).toBe(0);
   });
 
   it('senza rete indica l\'ora dei dati', async () => {

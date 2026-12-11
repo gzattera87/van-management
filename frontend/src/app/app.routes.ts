@@ -18,6 +18,8 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', canActivate: [schedaIniziale], children: [] },
       { path: 'oggi', loadComponent: () => import('./pagine/oggi/oggi.page').then((m) => m.OggiPage) },
       { path: 'oggi/nuovo', loadComponent: intervento },
+      // Il "+" di Oggi: stesso modulo, con la scheda per ferie e permessi.
+      { path: 'oggi/aggiungi', data: { schede: true }, loadComponent: intervento },
       { path: 'oggi/:id', loadComponent: intervento },
       { path: 'storico', loadComponent: () => import('./pagine/storico/storico.page').then((m) => m.StoricoPage) },
       { path: 'pianificazione', canActivate: [soloAmministratore], loadComponent: () => import('./pagine/pianificazione/pianificazione.page').then((m) => m.PianificazionePage) },
