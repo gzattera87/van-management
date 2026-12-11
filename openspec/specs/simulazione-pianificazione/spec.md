@@ -29,8 +29,12 @@ le ore. A parità di dati la proposta MUST essere sempre la stessa.
 - **THEN** nessuna proposta cade di sabato o di domenica
 
 #### Scenario: Voci chiuse o pianificate
-- **WHEN** una voce è Chiusa o ha 0 h residue
+- **WHEN** una voce è Chiusa, a mano o dalle ore registrate, o ha 0 h residue
 - **THEN** la simulazione non la propone
+
+#### Scenario: Voce Parziale
+- **WHEN** in modalità Parziale una voce da 20 h ha 6 h registrate e nessun lavoro collegato ancora da svolgere
+- **THEN** la simulazione propone al massimo le 14 h residue
 
 #### Scenario: Stessi dati
 - **WHEN** l'Amministratore lancia due volte la simulazione senza modifiche nel frattempo
@@ -177,6 +181,10 @@ Se una proposta non è più valida il sistema MUST rifiutare l'intera conferma.
 #### Scenario: Voce cambiata nel frattempo
 - **WHEN** tra simulazione e conferma una voce è stata chiusa o le sue ore residue sono scese sotto i minuti proposti
 - **THEN** il sistema risponde 409, non crea nessun lavoro e l'app invita a rilanciare la simulazione
+
+#### Scenario: Voce chiusa dalle ore registrate nel frattempo
+- **WHEN** tra simulazione e conferma un dipendente registra l'intervento di un lavoro collegato e, in modalità Totale, la voce si chiude
+- **THEN** il sistema risponde 409 e non crea nessun lavoro
 
 #### Scenario: Anagrafica disattivata nel frattempo
 - **WHEN** tra simulazione e conferma il cliente, l'indirizzo o il tipo di attività di una voce è stato disattivato
