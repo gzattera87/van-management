@@ -109,6 +109,8 @@ public class RapportiniDbContext(
             e.HasIndex(x => x.TokenCalendario).IsUnique().HasFilter("\"TokenCalendario\" IS NOT NULL");
             e.Property(x => x.CostoOrario).HasPrecision(10, 2);
             e.Property(x => x.CostoInternoOrario).HasPrecision(10, 2);
+            // Sentinel 8 (il default): un valore diverso, anche 0, arriva sempre al database (e al suo check).
+            e.Property(x => x.OreGiornata).HasPrecision(4, 2).HasDefaultValue(8m).HasSentinel(8m);
             // Sentinel true: un false esplicito in inserimento arriva al database invece del default.
             e.Property(x => x.PromemoriaAttivi).HasDefaultValue(true).HasSentinel(true);
             e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
@@ -116,6 +118,7 @@ public class RapportiniDbContext(
             {
                 t.HasCheckConstraint("CK_Dipendenti_CostoOrario", "\"CostoOrario\" >= 0");
                 t.HasCheckConstraint("CK_Dipendenti_CostoInternoOrario", "\"CostoInternoOrario\" >= 0");
+                t.HasCheckConstraint("CK_Dipendenti_OreGiornata", "\"OreGiornata\" > 0 AND \"OreGiornata\" <= 24");
             });
         });
 

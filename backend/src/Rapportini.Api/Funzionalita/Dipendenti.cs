@@ -8,10 +8,10 @@ using Rapportini.Infrastructure.Persistenza;
 namespace Rapportini.Api.Funzionalita;
 
 public record DipendenteDto(int Id, string Nome, string Cognome, string Email, RuoloDipendente Ruolo, bool RegistraOre,
-    decimal? CostoOrario, decimal? CostoInternoOrario, bool Attivo, bool Collegato);
+    decimal? CostoOrario, decimal? CostoInternoOrario, bool Attivo, bool Collegato, decimal OreGiornata);
 
 public record DipendenteRequest(string Nome, string Cognome, string Email, RuoloDipendente Ruolo, bool RegistraOre,
-    decimal? CostoOrario, decimal? CostoInternoOrario);
+    decimal? CostoOrario, decimal? CostoInternoOrario, decimal OreGiornata = 8m);
 
 public sealed class DipendenteValidator : AbstractValidator<DipendenteRequest>
 {
@@ -25,6 +25,8 @@ public sealed class DipendenteValidator : AbstractValidator<DipendenteRequest>
             .WithMessage("Il costo orario è obbligatorio per chi registra le ore");
         RuleFor(x => x.CostoOrario).Importo(10, 2);
         RuleFor(x => x.CostoInternoOrario).Importo(10, 2);
+        RuleFor(x => x.OreGiornata).GreaterThan(0m).LessThanOrEqualTo(24m).WithMessage("Tra 0 e 24 ore")
+            .PrecisionScale(4, 2, true).WithMessage("Al massimo 2 decimali");
     }
 }
 
@@ -97,7 +99,7 @@ public static class DipendentiEndpoints
 
     private static readonly System.Linq.Expressions.Expression<Func<Dipendente, DipendenteDto>> Dto = d =>
         new DipendenteDto(d.Id, d.Nome, d.Cognome, d.Email, d.Ruolo, d.RegistraOre,
-            d.CostoOrario, d.CostoInternoOrario, d.Attivo, d.UtenteId != null);
+            d.CostoOrario, d.CostoInternoOrario, d.Attivo, d.UtenteId != null, d.OreGiornata);
     private static readonly Func<Dipendente, DipendenteDto> DtoDi = Dto.Compile();
 
     internal static void Applica(Dipendente d, DipendenteRequest req)
@@ -108,6 +110,7 @@ public static class DipendentiEndpoints
         d.RegistraOre = req.RegistraOre;
         d.CostoOrario = req.CostoOrario;
         d.CostoInternoOrario = req.CostoInternoOrario;
+        d.OreGiornata = req.OreGiornata;
     }
 
     private static async Task<IResult> ImpostaAttivoAsync(int id, bool attivo, RapportiniDbContext db,

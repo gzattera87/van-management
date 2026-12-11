@@ -90,6 +90,12 @@ const erroreTpl = `@if (errore()) { <ion-text color="danger"><p class="ion-paddi
           <ion-input label="Costo interno (€/h, facoltativo)" labelPlacement="floating" type="number" inputmode="decimal" min="0" step="0.01"
             [(ngModel)]="costoInternoOrario" helperText="Serve solo per la marginalità" />
         </ion-item>
+        @if (registraOre) {
+          <ion-item>
+            <ion-input label="Ore di lavoro al giorno" labelPlacement="floating" type="number" inputmode="decimal" min="0.5" max="24" step="0.5"
+              [(ngModel)]="oreGiornata" data-testid="campo-ore-giornata" helperText="Capienza giornaliera nella pianificazione" />
+          </ion-item>
+        }
       </ion-list>
       ${erroreTpl}
       @if (dato) {
@@ -131,25 +137,33 @@ export class ModaleDipendente extends Modale {
   titolo() { return this.dato ? 'Dipendente' : 'Nuovo dipendente'; }
   nome = ''; cognome = ''; email = ''; ruolo: Ruolo = 'Operatore'; registraOre = true;
   costoOrario: number | string | null = null; costoInternoOrario: number | string | null = null;
+  oreGiornata: number | string | null = 8;
 
   ngOnInit() {
     const d = this.dato;
     if (!d) return;
     Object.assign(this, {
       nome: d.nome, cognome: d.cognome, email: d.email, ruolo: d.ruolo, registraOre: d.registraOre,
-      costoOrario: d.costoOrario, costoInternoOrario: d.costoInternoOrario,
+      costoOrario: d.costoOrario, costoInternoOrario: d.costoInternoOrario, oreGiornata: d.oreGiornata,
     });
   }
 
   valido() {
     return !!this.nome.trim() && !!this.cognome.trim() && /\S+@\S+\.\S+/.test(this.email)
-      && (!this.registraOre || numero(this.costoOrario) !== null);
+      && (!this.registraOre || (numero(this.costoOrario) !== null && this.oreValide()));
+  }
+
+  private oreValide() {
+    const ore = numero(this.oreGiornata);
+    return ore !== null && ore > 0 && ore <= 24;
   }
 
   salva() {
     return this.esegui(() => this.api.salvaDipendente({
       nome: this.nome.trim(), cognome: this.cognome.trim(), email: this.email.trim(), ruolo: this.ruolo,
       registraOre: this.registraOre, costoOrario: numero(this.costoOrario), costoInternoOrario: numero(this.costoInternoOrario),
+      // Il campo è nascosto per chi non registra ore: resta il valore salvato.
+      oreGiornata: this.registraOre ? numero(this.oreGiornata)! : (this.dato?.oreGiornata ?? 8),
     }, this.dato?.id), 'salvato');
   }
 

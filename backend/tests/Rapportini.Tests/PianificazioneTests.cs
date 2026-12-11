@@ -352,6 +352,152 @@ public class PianificazioneTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await x.Luca.PostAsJsonAsync(Admin(x.AziendaA, "lavori-pianificati"), Richiesta(x, Domani))).StatusCode);
     }
 
+    // --- Occupazione (modify-planner) ---
+
+    /// <summary>Un giorno lontano da oggi, per non dipendere dai default dell'intervallo.</summary>
+    private static readonly DateOnly Giorno = Oggi.AddDays(30);
+
+    private static LavoroPianificatoRequest Con(Scenario x, DateOnly data, int[] dipendenti, int? minuti, TimeOnly? ora = null)
+        => Richiesta(x, data, ora, dipendenti, attivita: [new AttivitaPrevistaRequest(x.Potatura, minuti, null)]);
+
+    private static async Task<OccupazioneDto> Occupazione(HttpClient c, int azienda, DateOnly dal, DateOnly al, string altro = "")
+    {
+        var r = await c.GetAsync(Admin(azienda, $"lavori-pianificati/occupazione?dal={dal:yyyy-MM-dd}&al={al:yyyy-MM-dd}{altro}"));
+        Assert.True(r.StatusCode == HttpStatusCode.OK, await r.Content.ReadAsStringAsync());
+        return await Leggi<OccupazioneDto>(r);
+    }
+
+    private async Task AssenzaAsync(Scenario x, int dipendenteId, DateOnly data, bool giornataIntera, int? minuti = null)
+        => await _f.SeedAsync(async db =>
+        {
+            db.Assenze.Add(new Assenza
+            {
+                AziendaId = x.AziendaA, DipendenteId = dipendenteId, Data = data,
+                Tipo = giornataIntera ? TipoAssenza.Ferie : TipoAssenza.Permesso, GiornataIntera = giornataIntera, Minuti = minuti,
+                CreatoDaId = dipendenteId, ModificatoDaId = dipendenteId,
+            });
+            await db.SaveChangesAsync();
+        });
+
+    private static (int Pianificati, int Capienza) Di(GiornoOccupazioneDto g, int dipendenteId)
+    {
+        var d = g.Dipendenti.Single(x => x.DipendenteId == dipendenteId);
+        return (d.MinutiPianificati, d.MinutiCapienza);
+    }
+
+    [Fact]
+    public async Task Occupazione_per_giorno_e_dipendente_con_ore_del_dipendente()
+    {
+        var x = await PreparaAsync();
+        var adminId = await _f.LeggiAsync(db => db.Dipendenti.IgnoreQueryFilters()
+            .Where(d => d.Email == x.D.EmailAdminA).Select(d => d.Id).SingleAsync());
+        await Pianifica(x, Con(x, Giorno, [x.LucaId, x.MarcoId], 180, new TimeOnly(8, 0)));
+        await Pianifica(x, Con(x, Giorno, [x.LucaId], 120));
+        var annullato = await Pianifica(x, Con(x, Giorno, [x.LucaId], 240));
+        await x.Admin.PostAsync(Admin(x.AziendaA, $"lavori-pianificati/{annullato.Id}/annulla"), null);
+        await AssenzaAsync(x, x.MarcoId, Giorno, giornataIntera: false, minuti: 120);
+        // Un dipendente disattivato dopo l'assegnazione resta tra quelli considerati.
+        await _f.SeedAsync(db => db.Dipendenti.IgnoreQueryFilters().Where(d => d.Id == x.DisattivatoId)
+            .ExecuteUpdateAsync(u => u.SetProperty(d => d.Attivo, true)));
+        await Pianifica(x, Con(x, Giorno.AddDays(1), [x.DisattivatoId], 60));
+        await _f.SeedAsync(db => db.Dipendenti.IgnoreQueryFilters().Where(d => d.Id == x.DisattivatoId)
+            .ExecuteUpdateAsync(u => u.SetProperty(d => d.Attivo, false)));
+
+        var o = await Occupazione(x.Admin, x.AziendaA, Giorno, Giorno.AddDays(2));
+        Assert.Equal([Giorno, Giorno.AddDays(1), Giorno.AddDays(2)], o.Giorni.Select(g => g.Data));
+        var g = o.Giorni[0];
+        // Paola non registra ore: non c'è. In ordine di Id.
+        Assert.Equal(new[] { adminId, x.LucaId, x.MarcoId, x.DisattivatoId }.Order(), g.Dipendenti.Select(d => d.DipendenteId));
+        Assert.Equal((300, 480), Di(g, x.LucaId));
+        Assert.Equal((180, 360), Di(g, x.MarcoId));
+        Assert.Equal((0, 480), Di(g, adminId));
+        Assert.Equal(120, g.Dipendenti.Single(d => d.DipendenteId == x.MarcoId).MinutiAssenza);
+        Assert.Equal((480, 1800), (g.MinutiPianificati, g.MinutiCapienza));
+        Assert.False(g.Stima);
+        Assert.Equal((60, 480), Di(o.Giorni[1], x.DisattivatoId));
+        Assert.Equal((0, 1920), (o.Giorni[2].MinutiPianificati, o.Giorni[2].MinutiCapienza));
+
+        // Le ore di Luca passano a 6: cambia solo la sua capienza.
+        var luca = (await x.Admin.GetFromJsonAsync<DipendenteDto>(Admin(x.AziendaA, $"dipendenti/{x.LucaId}"), Json))!;
+        Assert.Equal(HttpStatusCode.OK, (await x.Admin.PutAsJsonAsync(Admin(x.AziendaA, $"dipendenti/{x.LucaId}"),
+            new DipendenteRequest(luca.Nome, luca.Cognome, luca.Email, luca.Ruolo, luca.RegistraOre, luca.CostoOrario,
+                luca.CostoInternoOrario, 6m), Json)).StatusCode);
+        // Le ore giornaliere dell'azienda (prospetto ore) non entrano nella capienza.
+        await _f.SeedAsync(db => db.Aziende.Where(a => a.Id == x.AziendaA).ExecuteUpdateAsync(u => u.SetProperty(a => a.OreGiornata, 4m)));
+
+        var dopo = (await Occupazione(x.Admin, x.AziendaA, Giorno, Giorno)).Giorni[0];
+        Assert.Equal((300, 360), Di(dopo, x.LucaId));
+        Assert.Equal(6m, dopo.Dipendenti.Single(d => d.DipendenteId == x.LucaId).OreGiornata);
+        Assert.Equal((180, 360), Di(dopo, x.MarcoId));
+        Assert.Equal((0, 480), Di(dopo, adminId));
+    }
+
+    [Fact]
+    public async Task Occupazione_della_squadra_con_un_dipendente_in_ferie()
+    {
+        var x = await PreparaAsync();
+        await _f.SeedAsync(async db =>
+        {
+            var ahmed = AppFactory.NuovoDipendente(x.AziendaA, $"ahmed-{Guid.NewGuid():N}@test.it");
+            db.Dipendenti.Add(ahmed);
+            await db.SaveChangesAsync();
+        });
+        await AssenzaAsync(x, x.MarcoId, Giorno, giornataIntera: true);
+        await Pianifica(x, Con(x, Giorno, [x.MarcoId], null));
+        await Pianifica(x, Con(x, Giorno, [x.LucaId], null, new TimeOnly(8, 0)));
+
+        var g = (await Occupazione(x.Admin, x.AziendaA, Giorno, Giorno)).Giorni[0];
+        Assert.Equal(4, g.Dipendenti.Count);
+        Assert.Equal(24 * 60, g.MinutiCapienza);
+        var marco = g.Dipendenti.Single(d => d.DipendenteId == x.MarcoId);
+        Assert.True(marco.AssenteGiornata);
+        // Assente ma con un lavoro di giornata intera senza durate: vale la giornata piena, oltre la capienza.
+        Assert.Equal((480, 0), (marco.MinutiPianificati, marco.MinutiCapienza));
+        Assert.Equal((60, 480), Di(g, x.LucaId));
+        Assert.True(g.Stima);
+        Assert.Equal(540, g.MinutiPianificati);
+    }
+
+    [Fact]
+    public async Task Occupazione_isolata_tra_aziende_senza_importi_e_solo_per_l_amministratore()
+    {
+        var x = await PreparaAsync();
+        await Pianifica(x, Con(x, Giorno, [x.LucaId], 180));
+        var adminB = x.D.AdminB();
+        var r = await adminB.PostAsJsonAsync(Admin(x.AziendaB, "lavori-pianificati"), new LavoroPianificatoRequest(Giorno, null,
+            x.ClienteB, x.IndirizzoB, [x.CollegaBId], [new AttivitaPrevistaRequest(x.AttivitaB, 300, null)], null));
+        Assert.Equal(HttpStatusCode.Created, r.StatusCode);
+        var percorso = Admin(x.AziendaA, $"lavori-pianificati/occupazione?dal={Giorno:yyyy-MM-dd}&al={Giorno:yyyy-MM-dd}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await x.Luca.GetAsync(percorso)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await adminB.GetAsync(percorso)).StatusCode);
+
+        // Il dipendente di B non esiste per A: nessun dato, né suo né dei lavori di B.
+        var altra = (await Occupazione(x.Admin, x.AziendaA, Giorno, Giorno, $"&dipendenteId={x.CollegaBId}")).Giorni[0];
+        Assert.Empty(altra.Dipendenti);
+        Assert.Equal((0, 0), (altra.MinutiPianificati, altra.MinutiCapienza));
+        var tutti = (await Occupazione(x.Admin, x.AziendaA, Giorno, Giorno)).Giorni[0];
+        Assert.DoesNotContain(tutti.Dipendenti, d => d.DipendenteId == x.CollegaBId);
+        Assert.Equal(180, tutti.MinutiPianificati);
+
+        var soloLuca = (await Occupazione(x.Admin, x.AziendaA, Giorno, Giorno, $"&dipendenteId={x.LucaId}")).Giorni[0];
+        Assert.Equal((180, 480), Di(soloLuca, x.LucaId));
+        Assert.Single(soloLuca.Dipendenti);
+
+        var testo = (await x.Admin.GetStringAsync(percorso)).ToLowerInvariant();
+        foreach (var vietata in new[] { "tariffa", "costo", "importo", "prezzo" }) Assert.DoesNotContain(vietata, testo);
+
+        await Rifiutata(await x.Admin.GetAsync(Admin(x.AziendaA,
+            $"lavori-pianificati/occupazione?dal={Giorno:yyyy-MM-dd}&al={Giorno.AddDays(89):yyyy-MM-dd}")), "al");
+        await Rifiutata(await x.Admin.GetAsync(Admin(x.AziendaA,
+            $"lavori-pianificati/occupazione?dal={Giorno:yyyy-MM-dd}&al={Giorno.AddDays(-1):yyyy-MM-dd}")), "al");
+        // Senza parametri: la settimana corrente, da lunedì.
+        var settimana = await x.Admin.GetFromJsonAsync<OccupazioneDto>(Admin(x.AziendaA, "lavori-pianificati/occupazione"), Json);
+        Assert.Equal(7, settimana!.Giorni.Count);
+        Assert.Equal(DayOfWeek.Monday, settimana.Giorni[0].Data.DayOfWeek);
+        Assert.Contains(settimana.Giorni, g => g.Data == Oggi);
+    }
+
     // --- Agenda e collegamento agli interventi ---
 
     [Fact]
@@ -375,7 +521,7 @@ public class PianificazioneTests(PostgresFixture pg) : IAsyncLifetime
         Assert.DoesNotContain(await Agenda(x.Luca, x.AziendaA), v => v.LavoroId == lontano.Id);
 
         var testo = (await x.Luca.GetStringAsync(Op(x.AziendaA, "agenda"))).ToLowerInvariant();
-        foreach (var vietata in new[] { "tariffa", "costo", "importo", "prezzo" }) Assert.DoesNotContain(vietata, testo);
+        foreach (var vietata in new[] { "tariffa", "costo", "importo", "prezzo", "oregiornata" }) Assert.DoesNotContain(vietata, testo);
     }
 
     [Fact]

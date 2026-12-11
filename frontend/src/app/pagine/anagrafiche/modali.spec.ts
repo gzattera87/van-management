@@ -3,9 +3,10 @@ import { ModalController, provideIonicAngular } from '@ionic/angular';
 import { vi } from 'vitest';
 
 import { AnagraficheService } from '../../core/anagrafiche.service';
-import type { Attrezzatura, UnitaMisura } from '../../core/modelli';
+import type { Attrezzatura, Dipendente, UnitaMisura } from '../../core/modelli';
+import { PianificazioneService } from '../../core/pianificazione.service';
 
-import { ModaleAttrezzatura } from './modali';
+import { ModaleAttrezzatura, ModaleDipendente } from './modali';
 
 const unita = (id: number, sigla: string, extra: Partial<UnitaMisura> = {}): UnitaMisura => ({
   id,
@@ -87,5 +88,78 @@ describe('ModaleAttrezzatura: scelta dell’unità di misura', () => {
       { nome: 'Tosaerba', tipoCosto: 'Orario', costo: 4, unitaMisuraId: null, attivo: true },
       undefined,
     );
+  });
+});
+
+describe('ModaleDipendente: ore di lavoro al giorno', () => {
+  const api = { salvaDipendente: vi.fn(() => Promise.resolve({})) };
+  const modal = { dismiss: vi.fn(() => Promise.resolve(true)) };
+
+  const luca: Dipendente = {
+    id: 4,
+    nome: 'Luca',
+    cognome: 'Bianchi',
+    email: 'luca@test.it',
+    ruolo: 'Operatore',
+    registraOre: true,
+    costoOrario: 32,
+    costoInternoOrario: null,
+    oreGiornata: 6,
+    attivo: true,
+    collegato: true,
+  };
+
+  async function monta(dato?: Dipendente) {
+    await TestBed.configureTestingModule({
+      imports: [ModaleDipendente],
+      providers: [
+        provideIonicAngular(),
+        { provide: AnagraficheService, useValue: api },
+        { provide: PianificazioneService, useValue: {} },
+        { provide: ModalController, useValue: modal },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ModaleDipendente);
+    Object.assign(fixture.componentInstance, { dato });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  const campo = (f: { nativeElement: HTMLElement }) =>
+    f.nativeElement.querySelector('[data-testid="campo-ore-giornata"]');
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('propone 8 ore e le invia nella richiesta', async () => {
+    const f = await monta();
+    const m = f.componentInstance;
+    expect(m.oreGiornata).toBe(8);
+    expect(campo(f)).not.toBeNull();
+    Object.assign(m, { nome: 'Ahmed', cognome: 'Rossi', email: 'ahmed@test.it', costoOrario: 30, oreGiornata: '4' });
+    await m.salva();
+    expect(api.salvaDipendente).toHaveBeenCalledWith(expect.objectContaining({ oreGiornata: 4 }), undefined);
+  });
+
+  it('non è valida con 0 o 25 ore', async () => {
+    const m = (await monta(luca)).componentInstance;
+    expect(m.oreGiornata).toBe(6);
+    expect(m.valido()).toBe(true);
+    m.oreGiornata = 0;
+    expect(m.valido()).toBe(false);
+    m.oreGiornata = 25;
+    expect(m.valido()).toBe(false);
+  });
+
+  it('nasconde il campo senza RegistraOre e mantiene il valore salvato', async () => {
+    const f = await monta(luca);
+    const m = f.componentInstance;
+    m.registraOre = false;
+    m.oreGiornata = 0;
+    f.detectChanges();
+    expect(campo(f)).toBeNull();
+    expect(m.valido()).toBe(true);
+    await m.salva();
+    expect(api.salvaDipendente).toHaveBeenCalledWith(expect.objectContaining({ oreGiornata: 6 }), 4);
   });
 });

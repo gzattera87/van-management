@@ -54,6 +54,23 @@ async function sessione(page: Page, archivio: Archivio, dipendenteId: number, ru
     }
     if (percorso === 'interventi/ultima-visita') return r.fulfill({ status: 204 });
 
+    if (percorso === 'admin/lavori-pianificati/occupazione') {
+      // Due dipendenti da 8 h; il lavoro (se c'è) occupa le sue durate per ogni assegnato.
+      const url = new URL(req.url());
+      const giorni = [];
+      for (let d = new Date(`${url.searchParams.get('dal')}T12:00:00`); iso(d) <= url.searchParams.get('al')!; d.setDate(d.getDate() + 1)) {
+        const data = iso(d);
+        const minuti = l && l.data === data ? l.attivita.reduce((s, a) => s + (a.minuti ?? 0), 0) : 0;
+        const dipendenti = persone.map((p) => ({
+          dipendenteId: p.id, minutiPianificati: l?.dipendentiIds.includes(p.id) ? minuti : 0, minutiCapienza: 480, stima: false,
+          assenteGiornata: false, minutiAssenza: 0, oreGiornata: 8,
+        }));
+        giorni.push({
+          data, minutiPianificati: dipendenti.reduce((s, x) => s + x.minutiPianificati, 0), minutiCapienza: 960, stima: false, dipendenti,
+        });
+      }
+      return r.fulfill({ json: { giorni } });
+    }
     if (percorso === 'admin/lavori-pianificati') {
       if (req.method() === 'POST') {
         archivio.lavoro = req.postDataJSON() as Lavoro;
@@ -126,4 +143,33 @@ test('dal lavoro pianificato all\'intervento registrato', async ({ browser }) =>
   await ufficio.reload();
   await expect(ufficio.getByTestId('stato-10')).toContainText('Svolto');
   await expect(ufficio.getByTestId('stato-11')).toContainText('Da fare');
+});
+
+test('vista mensile: occupazione del giorno e ritorno alla settimana', async ({ page }) => {
+  const archivio: Archivio = {
+    lavoro: {
+      data: oggi, oraInizio: null, clienteId: 12, indirizzoClienteId: 41, dipendentiIds: [10, 11],
+      attivita: [{ tipoAttivitaId: 2, minuti: 120, descrizione: null }], note: null,
+    },
+    svolti: new Map(), interventi: [],
+  };
+  await sessione(page, archivio, 1, 'Amministratore');
+  await page.goto('/pianificazione');
+  await expect(page.getByTestId('stato-10')).toContainText('Da fare');
+
+  await page.getByTestId('vista-mese').click();
+  await expect(page.getByTestId('griglia-mese')).toBeVisible();
+  const giorno = page.getByTestId(`giorno-mese-${oggi}`);
+  await expect(giorno.getByTestId('lavori-giorno')).toHaveText('1 lavoro');
+  await expect(giorno.getByTestId('occupazione')).toContainText('4/16');
+
+  await giorno.click();
+  await expect(page.getByTestId('griglia-mese')).toHaveCount(0);
+  await expect(page.getByTestId('stato-10')).toContainText('Da fare');
+  await expect(page.locator(`#giorno-${oggi}`).getByTestId('occupazione')).toContainText('4/16 h');
+
+  // La vista scelta resta: tornando su "Mese" e ricaricando la pagina si riapre il mese.
+  await page.getByTestId('vista-mese').click();
+  await page.reload();
+  await expect(page.getByTestId('griglia-mese')).toBeVisible();
 });

@@ -2,8 +2,8 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AziendaCorrenteService } from './azienda-corrente.service';
-import { daIso, spostaGiorni } from './formati';
-import { AssegnazioneLavoro, LavoroPianificato, LavoroPianificatoInput } from './modelli';
+import { daIso, isoData, spostaGiorni } from './formati';
+import { AssegnazioneLavoro, LavoroPianificato, LavoroPianificatoInput, Occupazione } from './modelli';
 
 export interface FiltroLavori { dipendenteId?: number | null; clienteId?: number | null }
 
@@ -11,6 +11,40 @@ export interface FiltroLavori { dipendenteId?: number | null; clienteId?: number
 export const lunediDi = (s: string) => spostaGiorni(s, -((daIso(s).getDay() + 6) % 7));
 
 export const giorniSettimana = (lunedi: string) => Array.from({ length: 7 }, (_, n) => spostaGiorni(lunedi, n));
+
+/** Il primo del mese di `s` (yyyy-MM-01). */
+export const primoDelMese = (s: string): string => `${s.slice(0, 7)}-01`;
+
+/** Il primo del mese spostato di `mesi`. */
+export function spostaMesi(primo: string, mesi: number): string {
+  const d = daIso(primo);
+  return isoData(new Date(d.getFullYear(), d.getMonth() + mesi, 1));
+}
+
+/**
+ * Giorni della griglia di un mese: dal lunedì della settimana del primo alla domenica della settimana dell'ultimo
+ * (35 o 42 giorni, sempre entro i 62 dell'API).
+ */
+export function giorniMese(primo: string): string[] {
+  const d = daIso(primo);
+  const ultimo = isoData(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+  const fine = spostaGiorni(lunediDi(ultimo), 6);
+  const giorni: string[] = [];
+  for (let g = lunediDi(primo); g <= fine; g = spostaGiorni(g, 1)) giorni.push(g);
+  return giorni;
+}
+
+export type LivelloOccupazione = 'libera' | 'parziale' | 'piena' | 'oltre';
+
+/** Livello dell'indicatore: Piena dal 90% al 100%, Oltre sopra il 100% o con minuti su capienza 0. */
+export function livelloOccupazione(pianificati: number, capienza: number): LivelloOccupazione {
+  if (pianificati <= 0) return 'libera';
+  if (pianificati > capienza) return 'oltre';
+  return pianificati * 10 >= capienza * 9 ? 'piena' : 'parziale';
+}
+
+/** Sabato o domenica (senza lavori non mostrano l'occupazione). */
+export const weekend = (s: string): boolean => [0, 6].includes(daIso(s).getDay());
 
 export const perGiorno = (lavori: LavoroPianificato[], giorni: string[]) =>
   giorni.map((data) => ({ data, lavori: lavori.filter((l) => l.data === data) }));
@@ -52,6 +86,13 @@ export class PianificazioneService {
     if (f.dipendenteId) params['dipendenteId'] = f.dipendenteId;
     if (f.clienteId) params['clienteId'] = f.clienteId;
     return firstValueFrom(this.http.get<LavoroPianificato[]>(this.url(), { params }));
+  }
+
+  /** Occupazione per giorno e dipendente; riguarda le persone, quindi senza filtro per cliente. */
+  occupazione(dal: string, al: string, dipendenteId?: number | null): Promise<Occupazione> {
+    const params: Record<string, string | number> = { dal, al };
+    if (dipendenteId) params['dipendenteId'] = dipendenteId;
+    return firstValueFrom(this.http.get<Occupazione>(this.url('/occupazione'), { params }));
   }
 
   crea(x: LavoroPianificatoInput) { return firstValueFrom(this.http.post<LavoroPianificato>(this.url(), x)); }

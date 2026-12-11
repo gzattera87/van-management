@@ -547,6 +547,12 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 
+                    b.Property<decimal>("OreGiornata")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(4, 2)
+                        .HasColumnType("numeric(4,2)")
+                        .HasDefaultValue(8m);
+
                     b.Property<bool>("PromemoriaAttivi")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -592,6 +598,8 @@ namespace Rapportini.Infrastructure.Persistenza.Migrations
                             t.HasCheckConstraint("CK_Dipendenti_CostoInternoOrario", "\"CostoInternoOrario\" >= 0");
 
                             t.HasCheckConstraint("CK_Dipendenti_CostoOrario", "\"CostoOrario\" >= 0");
+
+                            t.HasCheckConstraint("CK_Dipendenti_OreGiornata", "\"OreGiornata\" > 0 AND \"OreGiornata\" <= 24");
                         });
                 });
 

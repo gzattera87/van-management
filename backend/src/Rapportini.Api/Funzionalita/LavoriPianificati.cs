@@ -1,5 +1,6 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Rapportini.Domain.Calcolo;
 using Rapportini.Domain.Contesto;
 using Rapportini.Domain.Entita;
 using Rapportini.Infrastructure.Contesto;
@@ -127,17 +128,23 @@ public static class LavoriPianificatiEndpoints
             CancellationToken ct) =>
         {
             var oggi = await OggiAsync(s.Db, s.Ctx.AziendaId, s.Clock, ct);
-            var da = dal ?? al?.AddDays(-6) ?? oggi.AddDays(-(((int)oggi.DayOfWeek + 6) % 7));
-            var a = al ?? da.AddDays(6);
-            if (a < da) return Esiti.Campo("al", "La data finale precede quella iniziale");
-            if (a.DayNumber - da.DayNumber >= InterventiEndpoints.GiorniMassimiElenco)
-                return Esiti.Campo("al", $"Al massimo {InterventiEndpoints.GiorniMassimiElenco} giorni alla volta");
+            var (da, a, errore) = Intervallo(dal, al, oggi);
+            if (errore is not null) return errore;
 
             var q = ConDettagli(s.Db).AsNoTracking().Where(l => l.Data >= da && l.Data <= a);
             if (clienteId is { } cli) q = q.Where(l => l.ClienteId == cli);
             if (dipendenteId is { } dip) q = q.Where(l => l.Assegnazioni.Any(x => x.DipendenteId == dip));
             var elenco = await q.ToListAsync(ct);
             return Results.Ok(await DtoAsync(s.Db, Ordinati(elenco), oggi, ct));
+        });
+
+        // Occupazione per giorno e dipendente: riguarda le persone, quindi nessun filtro per cliente.
+        g.MapGet("/occupazione", async (DateOnly? dal, DateOnly? al, int? dipendenteId, [AsParameters] Servizi s,
+            CancellationToken ct) =>
+        {
+            var (da, a, errore) = Intervallo(dal, al, await OggiAsync(s.Db, s.Ctx.AziendaId, s.Clock, ct));
+            if (errore is not null) return errore;
+            return Results.Ok(await OccupazioneLavori.CalcolaAsync(s.Db, da, a, dipendenteId, ct));
         });
 
         g.MapGet("/{id:int}", async (int id, [AsParameters] Servizi s, CancellationToken ct) =>
@@ -280,6 +287,18 @@ public static class LavoriPianificatiEndpoints
         return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), EsecuzionePromemoria.Fuso(fuso)).DateTime);
     }
 
+    /// <summary>Intervallo dell'elenco e dell'occupazione: per default la settimana corrente (da lunedì), al massimo
+    /// <see cref="InterventiEndpoints.GiorniMassimiElenco"/> giorni.</summary>
+    private static (DateOnly Dal, DateOnly Al, IResult? Errore) Intervallo(DateOnly? dal, DateOnly? al, DateOnly oggi)
+    {
+        var da = dal ?? al?.AddDays(-6) ?? oggi.AddDays(-(((int)oggi.DayOfWeek + 6) % 7));
+        var a = al ?? da.AddDays(6);
+        if (a < da) return (da, a, Esiti.Campo("al", "La data finale precede quella iniziale"));
+        if (a.DayNumber - da.DayNumber >= InterventiEndpoints.GiorniMassimiElenco)
+            return (da, a, Esiti.Campo("al", $"Al massimo {InterventiEndpoints.GiorniMassimiElenco} giorni alla volta"));
+        return (da, a, null);
+    }
+
     internal static IQueryable<LavoroPianificato> ConDettagli(RapportiniDbContext db) => db.LavoriPianificati
         .Include(l => l.Cliente).Include(l => l.IndirizzoCliente)
         .Include(l => l.Assegnazioni).ThenInclude(a => a.Dipendente)
@@ -397,5 +416,65 @@ public static class NotificheLavori
             return new Notifica(d.UtenteId, TestiNotifiche.TitoloPer(ragioneSociale, d.Aziende > 1), a.Testo,
                 TestiNotifiche.LinkOggi(aziendaId, a.Data));
         }).ToList(), ct);
+    }
+}
+
+// --- Occupazione ---
+
+/// <summary>Occupazione di un intervallo: un elemento per ogni data, anche senza lavori.</summary>
+public record OccupazioneDto(List<GiornoOccupazioneDto> Giorni);
+/// <summary>Totali della squadra (somma dei dipendenti) e dettaglio per dipendente, in ordine di Id.</summary>
+public record GiornoOccupazioneDto(DateOnly Data, int MinutiPianificati, int MinutiCapienza, bool Stima,
+    List<OccupazioneDipendenteDto> Dipendenti);
+public record OccupazioneDipendenteDto(int DipendenteId, int MinutiPianificati, int MinutiCapienza, bool Stima,
+    bool AssenteGiornata, int MinutiAssenza, decimal OreGiornata);
+
+/// <summary>Legge lavori, assenze e dipendenti dell'intervallo e applica <see cref="CalcoloOccupazione"/>.</summary>
+public static class OccupazioneLavori
+{
+    public static async Task<OccupazioneDto> CalcolaAsync(RapportiniDbContext db, DateOnly dal, DateOnly al,
+        int? dipendenteId, CancellationToken ct)
+    {
+        var assegnazioni = await db.LavoriPianificatiDipendenti.AsNoTracking()
+            .Where(x => x.Lavoro!.Data >= dal && x.Lavoro.Data <= al && x.Lavoro.Stato == StatoLavoroPianificato.Pianificato)
+            .Where(x => dipendenteId == null || x.DipendenteId == dipendenteId)
+            .Select(x => new
+            {
+                x.DipendenteId,
+                x.Lavoro!.Data,
+                x.Lavoro.OraInizio,
+                Minuti = x.Lavoro.Attivita.Any(r => r.Minuti != null) ? (int?)x.Lavoro.Attivita.Sum(r => r.Minuti ?? 0) : null,
+            })
+            .ToListAsync(ct);
+        var assenze = await db.Assenze.AsNoTracking()
+            .Where(x => x.Data >= dal && x.Data <= al && (dipendenteId == null || x.DipendenteId == dipendenteId))
+            .Select(x => new { x.DipendenteId, x.Data, x.GiornataIntera, x.Minuti })
+            .ToListAsync(ct);
+        // Chi registra le ore, più chi è assegnato a un lavoro dell'intervallo (es. disattivato dopo l'assegnazione).
+        var assegnati = assegnazioni.Select(x => x.DipendenteId).Distinct().ToList();
+        var dipendenti = await db.Dipendenti.AsNoTracking()
+            .Where(d => (d.Attivo && d.RegistraOre) || assegnati.Contains(d.Id))
+            .Where(d => dipendenteId == null || d.Id == dipendenteId)
+            .OrderBy(d => d.Id)
+            .Select(d => new { d.Id, d.OreGiornata })
+            .ToListAsync(ct);
+
+        var lavoriPer = assegnazioni.ToLookup(x => (x.DipendenteId, x.Data),
+            x => new LavoroDaOccupare(x.OraInizio, x.Minuti));
+        var assenzePer = assenze.ToLookup(x => (x.DipendenteId, x.Data), x => new AssenzaDaOccupare(x.GiornataIntera, x.Minuti));
+
+        var giorni = new List<GiornoOccupazioneDto>();
+        for (var data = dal; data <= al; data = data.AddDays(1))
+        {
+            var perDipendente = dipendenti.Select(d =>
+            {
+                var o = CalcoloOccupazione.Calcola(d.OreGiornata, assenzePer[(d.Id, data)], lavoriPer[(d.Id, data)]);
+                return new OccupazioneDipendenteDto(d.Id, o.MinutiPianificati, o.MinutiCapienza, o.Stima,
+                    o.AssenteGiornata, o.MinutiAssenza, d.OreGiornata);
+            }).ToList();
+            giorni.Add(new GiornoOccupazioneDto(data, perDipendente.Sum(x => x.MinutiPianificati),
+                perDipendente.Sum(x => x.MinutiCapienza), perDipendente.Any(x => x.Stima), perDipendente));
+        }
+        return new OccupazioneDto(giorni);
     }
 }

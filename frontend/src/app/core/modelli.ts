@@ -37,6 +37,8 @@ export interface Dipendente {
   registraOre: boolean;
   costoOrario: number | null;
   costoInternoOrario: number | null;
+  /** Ore di lavoro al giorno: capienza giornaliera nella pianificazione (default 8). */
+  oreGiornata: number;
   attivo: boolean;
   /** Collegato a un account (ha già fatto accesso con quell'email). */
   collegato: boolean;
@@ -611,6 +613,30 @@ export interface LavoroPianificatoInput {
   attivita: { tipoAttivitaId: number; minuti: number | null; descrizione: string | null }[];
   note: string | null;
 }
+
+/** Occupazione di un dipendente in un giorno: minuti pianificati su capienza (ore di lavoro meno assenze). */
+export interface OccupazioneDipendente {
+  dipendenteId: number;
+  minutiPianificati: number;
+  minutiCapienza: number;
+  /** Almeno un lavoro senza durate previste: il valore è stimato. */
+  stima: boolean;
+  assenteGiornata: boolean;
+  minutiAssenza: number;
+  oreGiornata: number;
+}
+
+/** Occupazione di un giorno: totali della squadra e dettaglio per dipendente. */
+export interface GiornoOccupazione {
+  /** yyyy-MM-dd */
+  data: string;
+  minutiPianificati: number;
+  minutiCapienza: number;
+  stima: boolean;
+  dipendenti: OccupazioneDipendente[];
+}
+
+export interface Occupazione { giorni: GiornoOccupazione[] }
 
 /** Un proprio lavoro nell'agenda. */
 export interface AgendaVoce {

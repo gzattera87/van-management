@@ -63,6 +63,34 @@ public class AnagraficheTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Ore_di_lavoro_al_giorno_predefinite_part_time_e_fuori_intervallo()
+    {
+        var d = await _f.CreaDueAziendeAsync();
+        var admin = d.AdminA();
+
+        // Senza il campo (client vecchi, importazione): 8 ore.
+        var r = await admin.PostAsJsonAsync(Admin(d.AziendaA, "dipendenti"), NuovoDipendente("ore@test.it"));
+        Assert.Equal(HttpStatusCode.Created, r.StatusCode);
+        var dip = await Leggi<DipendenteDto>(r);
+        Assert.Equal(8m, dip.OreGiornata);
+
+        // Part-time: 4 ore.
+        var ahmed = new { nome = "Ahmed", cognome = "Rossi", email = "ore@test.it", ruolo = "Operatore", registraOre = true,
+            costoOrario = 30m, oreGiornata = 4m };
+        var put = await admin.PutAsJsonAsync(Admin(d.AziendaA, $"dipendenti/{dip.Id}"), ahmed);
+        Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+        Assert.Equal(4m, (await Leggi<DipendenteDto>(put)).OreGiornata);
+        Assert.Equal(4m, (await TrovaDipendente(admin, d.AziendaA, "ore@test.it")).OreGiornata);
+
+        foreach (var ore in new[] { 0m, 25m })
+        {
+            var ko = await admin.PostAsJsonAsync(Admin(d.AziendaA, "dipendenti"), ahmed with { email = $"ore{ore}@test.it", oreGiornata = ore });
+            Assert.Equal(HttpStatusCode.BadRequest, ko.StatusCode);
+            Assert.True((await Leggi<JsonElement>(ko)).GetProperty("errors").TryGetProperty("oreGiornata", out _));
+        }
+    }
+
+    [Fact]
     public async Task Costo_negativo_400()
     {
         var d = await _f.CreaDueAziendeAsync();
