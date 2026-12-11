@@ -22,6 +22,9 @@ public class LavoroPianificato : IDiAzienda, IConAudit
     public int IndirizzoClienteId { get; set; }
     public IndirizzoCliente? IndirizzoCliente { get; set; }
     public string? Note { get; set; }
+    /// <summary>Voce della lista lavori da cui nasce; null se pianificato direttamente.</summary>
+    public int? LavoroDaFareId { get; set; }
+    public LavoroDaFare? LavoroDaFare { get; set; }
     public StatoLavoroPianificato Stato { get; set; } = StatoLavoroPianificato.Pianificato;
     /// <summary>SEQUENCE iCalendar: cresce a ogni modifica salvata, così i calendari aggiornano l'evento.</summary>
     public int Sequenza { get; set; }

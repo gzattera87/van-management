@@ -3,10 +3,14 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { environment } from '../../environments/environment';
 import { AziendaCorrenteService } from './azienda-corrente.service';
-import { AssegnazioneLavoro, LavoroPianificato, LavoroPianificatoInput } from './modelli';
+import {
+  AssegnazioneLavoro, LavoroDaFareInput, LavoroPianificato, LavoroPianificatoInput, OccupazioneDipendente, PropostaSimulazione,
+  Simulazione,
+} from './modelli';
 import {
   giorniMese, giorniSettimana, livelloOccupazione, lunediDi, perDipendente, perGiorno, PianificazioneService, primoDelMese, spostaMesi,
   weekend,
+  occupazioneAnteprima, propostePerCella,
 } from './pianificazione.service';
 
 const base = `${environment.apiBase}/api/v1/aziende/5`;
@@ -160,5 +164,103 @@ describe('griglia del mese', () => {
       .toEqual(['2027-01-01', '2026-11-01', '2026-12-01']);
     expect(primoDelMese('2026-12-17')).toBe('2026-12-01');
     expect(['2026-12-18', '2026-12-19', '2026-12-20'].map(weekend)).toEqual([false, true, true]);
+  });
+});
+
+describe('PianificazioneService: lista lavori e simulazione', () => {
+  const lista = `${base}/admin/lista-lavori`;
+  const voce: LavoroDaFareInput = {
+    tipoAttivitaId: 1, descrizione: 'Prato', clienteId: 12, indirizzoClienteId: 41, dipendentePreferitoId: null, stimaMinuti: 1200,
+    nonPrimaDel: null, entroIl: '2026-12-23', note: null,
+  };
+  let http: HttpTestingController;
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    await TestBed.inject(AziendaCorrenteService).imposta(5);
+  });
+
+  afterEach(() => http.verify());
+
+  it('elenca le voci aperte per default, con i filtri scelti', async () => {
+    const s = TestBed.inject(PianificazioneService);
+    const senza = s.voci();
+    const a = http.expectOne((r) => r.url === lista);
+    expect([a.request.method, a.request.params.keys(), a.request.params.get('stato')]).toEqual(['GET', ['stato'], 'aperte']);
+    a.flush([]);
+    await senza;
+
+    const con = s.voci({ stato: 'chiuse', clienteId: 12, dipendenteId: 10 });
+    const b = http.expectOne((r) => r.url === lista);
+    expect(['stato', 'clienteId', 'dipendenteId'].map((p) => b.request.params.get(p))).toEqual(['chiuse', '12', '10']);
+    b.flush([]);
+    await con;
+  });
+
+  it('dettaglio, creazione, modifica, chiusura, riapertura ed eliminazione di una voce', async () => {
+    const s = TestBed.inject(PianificazioneService);
+    const casi: [() => Promise<unknown>, string, string, unknown][] = [
+      [() => s.voce(3), 'GET', `${lista}/3`, null],
+      [() => s.creaVoce(voce), 'POST', lista, voce],
+      [() => s.modificaVoce(3, voce), 'PUT', `${lista}/3`, voce],
+      [() => s.chiudiVoce(3), 'POST', `${lista}/3/chiudi`, {}],
+      [() => s.riapriVoce(3), 'POST', `${lista}/3/riapri`, {}],
+      [() => s.eliminaVoce(3), 'DELETE', `${lista}/3`, null],
+    ];
+    for (const [azione, metodo, indirizzo, corpo] of casi) {
+      const attesa = azione();
+      const r = http.expectOne(indirizzo);
+      expect([r.request.method, r.request.body]).toEqual([metodo, corpo]);
+      r.flush({});
+      await attesa;
+    }
+  });
+
+  it('simula la settimana e conferma le proposte', async () => {
+    const s = TestBed.inject(PianificazioneService);
+    const simulazione = s.simula('2026-12-14');
+    const a = http.expectOne(`${url}/simulazione`);
+    expect([a.request.method, a.request.body]).toEqual(['POST', { lunedi: '2026-12-14' }]);
+    a.flush({});
+    await simulazione;
+
+    const proposte = [{ lavoroDaFareId: 3, data: '2026-12-14', oraInizio: '08:00:00', dipendenteId: 10, minuti: 240 }];
+    const conferma = s.confermaSimulazione(proposte);
+    const b = http.expectOne(`${url}/simulazione/conferma`);
+    expect([b.request.method, b.request.body]).toEqual(['POST', { proposte }]);
+    b.flush([]);
+    await conferma;
+  });
+});
+
+describe('Anteprima della simulazione', () => {
+  const proposta = (dipendenteId: number, data: string, minuti: number, ordine = 0) =>
+    ({ dipendenteId, data, minuti, ordine }) as PropostaSimulazione;
+  const dip = (dipendenteId: number, minutiPianificati: number) =>
+    ({ dipendenteId, minutiPianificati, minutiCapienza: 480 }) as OccupazioneDipendente;
+
+  it('togliere una proposta da 4 h abbassa di 4 h il dipendente e la squadra', () => {
+    const s = {
+      proposte: [proposta(10, '2026-12-14', 240), proposta(10, '2026-12-14', 120), proposta(11, '2026-12-14', 240)],
+      occupazione: {
+        giorni: [{ data: '2026-12-14', minutiPianificati: 600, minutiCapienza: 960, stima: false, dipendenti: [dip(10, 360), dip(11, 240)] }],
+      },
+    } as Simulazione;
+
+    expect(occupazioneAnteprima(s, new Set()).giorni[0].minutiPianificati).toBe(600);
+    const [giorno] = occupazioneAnteprima(s, new Set([0])).giorni;
+    expect(giorno.minutiPianificati).toBe(360);
+    expect(giorno.dipendenti.map((d) => d.minutiPianificati)).toEqual([120, 240]);
+    // La simulazione ricevuta non cambia: reincludendo si torna al totale.
+    expect(s.occupazione.giorni[0].minutiPianificati).toBe(600);
+  });
+
+  it('raggruppa le proposte per dipendente e giorno in ordine di giro, con la posizione originale', () => {
+    const celle = propostePerCella([
+      proposta(10, '2026-12-14', 60, 1), proposta(11, '2026-12-14', 60), proposta(10, '2026-12-14', 60, 0), proposta(10, '2026-12-15', 60),
+    ]);
+    expect([...celle.keys()]).toEqual(['10|2026-12-14', '11|2026-12-14', '10|2026-12-15']);
+    expect(celle.get('10|2026-12-14')!.map((v) => v.indice)).toEqual([2, 0]);
   });
 });

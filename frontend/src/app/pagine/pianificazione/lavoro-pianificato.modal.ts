@@ -10,7 +10,7 @@ import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { durata, spostaGiorni } from '../../core/formati';
-import { ClienteOperatore, LavoroPianificato, LavoroPianificatoInput } from '../../core/modelli';
+import { ClienteOperatore, LavoroDaFare, LavoroPianificato, LavoroPianificatoInput } from '../../core/modelli';
 import { PersonaGriglia, PianificazioneService } from '../../core/pianificazione.service';
 import { DURATE_RAPIDE } from '../intervento/intervento.page';
 
@@ -89,6 +89,16 @@ const normalizza = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, 
           } @empty {
             <ion-item lines="none"><ion-note>Nessun cliente trovato</ion-note></ion-item>
           }
+        }
+
+        @if (cliente() && opzioniVoci().length) {
+          <ion-item>
+            <ion-select label="Dalla lista lavori" labelPlacement="stacked" interface="action-sheet" [value]="voceId()"
+              (ionChange)="scegliVoce($event.detail.value)" data-testid="lavoro-voce">
+              <ion-select-option [value]="null">Nessuna</ion-select-option>
+              @for (v of opzioniVoci(); track v.id) { <ion-select-option [value]="v.id">{{ v.testo }}</ion-select-option> }
+            </ion-select>
+          </ion-item>
         }
 
         <ion-list-header><ion-label>Chi ci va</ion-label></ion-list-header>
@@ -176,6 +186,10 @@ export class ModaleLavoro implements OnInit {
   readonly dipendentiIds = signal<number[]>([]);
   readonly righe = signal<Riga[]>([]);
   readonly note = signal('');
+  /** Voce della lista lavori collegata, facoltativa. */
+  readonly voceId = signal<number | null>(null);
+  /** Voci aperte del cliente scelto. */
+  private readonly voci = signal<LavoroDaFare[]>([]);
   readonly errore = signal('');
   readonly inCorso = signal(false);
   private readonly dipendenti = signal<PersonaGriglia[]>([]);
@@ -222,6 +236,15 @@ export class ModaleLavoro implements OnInit {
     return elenco;
   });
 
+  /** Le voci aperte del cliente, più quella già collegata anche se nel frattempo chiusa. */
+  readonly opzioniVoci = computed(() => {
+    const elenco = this.voci().map((v) => ({ id: v.id, testo: v.minutiResidui ? `${v.descrizione} · restano ${durata(v.minutiResidui)}` : v.descrizione }));
+    const l = this.originale();
+    if (l?.lavoroDaFareId && l.clienteId === this.clienteId() && !elenco.some((v) => v.id === l.lavoroDaFareId))
+      elenco.push({ id: l.lavoroDaFareId, testo: l.lavoroDaFareDescrizione ?? 'Lavoro in lista' });
+    return elenco;
+  });
+
   readonly valido = computed(() =>
     !!this.data() && this.clienteId() !== null && this.indirizzoId() !== null && this.dipendentiIds().length > 0
     && this.righe().every((r) => r.tipoAttivitaId !== null));
@@ -241,6 +264,7 @@ export class ModaleLavoro implements OnInit {
       this.dipendentiIds.set(l.dipendenti.map((d) => d.dipendenteId));
       this.righe.set(l.attivita.map((a) => ({ tipoAttivitaId: a.tipoAttivitaId, minuti: a.minuti ?? 0, descrizione: a.descrizione ?? '' })));
       this.note.set(l.note ?? '');
+      this.voceId.set(l.lavoroDaFareId ?? null);
       this.iniziale.set(JSON.stringify(this.richiesta()));
     } else {
       this.data.set(this.dataIniziale);
@@ -253,18 +277,41 @@ export class ModaleLavoro implements OnInit {
     } catch (e) {
       this.errore.set(messaggioErroreApi(e));
     }
+    if (l) await this.caricaVoci(l.clienteId);
   }
 
   scegliCliente(c: ClienteOperatore) {
     this.clienteId.set(c.id);
     const predefinito = c.indirizzi.find((i) => i.predefinito) ?? (c.indirizzi.length === 1 ? c.indirizzi[0] : null);
     this.indirizzoId.set(predefinito?.id ?? null);
+    return this.caricaVoci(c.id);
   }
 
   cambiaCliente() {
     this.clienteId.set(null);
     this.indirizzoId.set(null);
+    this.voceId.set(null);
+    this.voci.set([]);
     this.cerca.set('');
+  }
+
+  /** Il collegamento è facoltativo: se l'elenco non si carica, il lavoro si pianifica lo stesso. */
+  private async caricaVoci(clienteId: number) {
+    try {
+      const voci = await this.api.voci({ clienteId });
+      if (this.clienteId() === clienteId) this.voci.set(voci);
+    } catch {
+      this.voci.set([]);
+    }
+  }
+
+  /** Collega la voce e, se attività o note sono vuote, le riprende dalla voce. */
+  scegliVoce(id: number | null) {
+    this.voceId.set(id);
+    const v = this.voci().find((x) => x.id === id);
+    if (!v) return;
+    if (!this.righe().length) this.righe.set([{ tipoAttivitaId: v.tipoAttivitaId, minuti: 0, descrizione: v.descrizione }]);
+    if (!this.note().trim()) this.note.set(v.note ?? '');
   }
 
   cambiaDipendente(id: number) {
@@ -287,6 +334,7 @@ export class ModaleLavoro implements OnInit {
       dipendentiIds: this.dipendentiIds(),
       attivita: this.righe().map((r) => ({ tipoAttivitaId: r.tipoAttivitaId!, minuti: r.minuti || null, descrizione: r.descrizione.trim() || null })),
       note: this.note().trim() || null,
+      lavoroDaFareId: this.voceId(),
     };
   }
 

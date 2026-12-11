@@ -47,6 +47,7 @@ async function sessione(page: Page, archivio: Archivio, dipendenteId: number, ru
     if (percorso === 'cataloghi') return r.fulfill({ json: cataloghi });
     if (percorso === 'clienti') return r.fulfill({ json: clienti });
     if (percorso === 'admin/dipendenti') return r.fulfill({ json: persone });
+    if (percorso === 'admin/lista-lavori') return r.fulfill({ json: [] });
     if (/^periodi\/\d+\/\d+$/.test(percorso)) return r.fulfill({ json: { anno: 2026, mese: 12, stato: 'Aperto', modificabile: true } });
     if (percorso === 'proposte' || percorso === 'assenze') return r.fulfill({ json: [] });
     if (percorso === 'interventi/suggerimenti') {

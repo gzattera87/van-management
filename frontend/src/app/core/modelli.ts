@@ -604,6 +604,9 @@ export interface LavoroPianificato {
   minutiPrevisti: number | null;
   attivita: AttivitaPrevista[];
   dipendenti: AssegnazioneLavoro[];
+  /** Voce della lista lavori da cui nasce. */
+  lavoroDaFareId?: number | null;
+  lavoroDaFareDescrizione?: string | null;
 }
 
 export interface LavoroPianificatoInput {
@@ -614,6 +617,7 @@ export interface LavoroPianificatoInput {
   dipendentiIds: number[];
   attivita: { tipoAttivitaId: number; minuti: number | null; descrizione: string | null }[];
   note: string | null;
+  lavoroDaFareId?: number | null;
 }
 
 /** Occupazione di un dipendente in un giorno: minuti pianificati su capienza (ore di lavoro meno assenze). */
@@ -660,3 +664,79 @@ export interface AgendaVoce {
 
 /** Link del proprio feed iCalendar. */
 export interface LinkCalendario { url: string; webcalUrl: string; googleUrl: string }
+
+// --- Lista lavori e simulazione (senza prezzi) ---
+
+export type StatoLavoroDaFare = 'DaPianificare' | 'InParte' | 'Pianificato' | 'Chiuso';
+
+export interface LavoroDaFare {
+  id: number;
+  tipoAttivitaId: number;
+  tipoAttivitaNome: string;
+  descrizione: string;
+  clienteId: number;
+  clienteNome: string;
+  indirizzoClienteId: number;
+  indirizzo: string;
+  indirizzoEtichetta: string | null;
+  dipendentePreferitoId: number | null;
+  dipendentePreferitoNome: string | null;
+  /** Stima in minuti-persona. */
+  stimaMinuti: number;
+  /** yyyy-MM-dd */
+  nonPrimaDel: string | null;
+  entroIl: string | null;
+  note: string | null;
+  stato: StatoLavoroDaFare;
+  minutiPianificati: number;
+  minutiResidui: number;
+  minutiOltre: number;
+  /** Almeno un lavoro collegato non ha durate previste. */
+  stima: boolean;
+  scaduta: boolean;
+}
+
+export interface LavoroDaFareInput {
+  tipoAttivitaId: number;
+  descrizione: string;
+  clienteId: number;
+  indirizzoClienteId: number;
+  dipendentePreferitoId: number | null;
+  stimaMinuti: number;
+  nonPrimaDel: string | null;
+  entroIl: string | null;
+  note: string | null;
+}
+
+export type SegnalazioneProposta = 'Scaduta' | 'NonAlPreferito' | 'PosizioneSconosciuta';
+export type MotivoNonCollocata = 'InizioDopoLaSettimana' | 'CapienzaInsufficienteEntroScadenza' | 'CapienzaInsufficiente'
+  | 'AnagraficaDisattivata' | 'ResiduoSottoIlPasso';
+
+export interface PropostaSimulazione {
+  lavoroDaFareId: number;
+  descrizione: string;
+  clienteId: number;
+  clienteNome: string;
+  indirizzo: string;
+  data: string;
+  /** HH:mm:ss */
+  oraInizio: string;
+  dipendenteId: number;
+  minuti: number;
+  /** Posizione nel giro della giornata del dipendente. */
+  ordine: number;
+  segnalazioni: SegnalazioneProposta[];
+}
+
+export interface NonCollocata { lavoroDaFareId: number; descrizione: string; minutiNonCollocati: number; motivo: MotivoNonCollocata }
+
+export interface Simulazione {
+  dal: string;
+  al: string;
+  proposte: PropostaSimulazione[];
+  nonCollocate: NonCollocata[];
+  /** Occupazione dei giorni simulati con le proposte già incluse. */
+  occupazione: Occupazione;
+}
+
+export type PropostaInput = Pick<PropostaSimulazione, 'lavoroDaFareId' | 'data' | 'oraInizio' | 'dipendenteId' | 'minuti'>;

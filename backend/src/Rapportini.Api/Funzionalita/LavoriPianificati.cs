@@ -13,7 +13,7 @@ namespace Rapportini.Api.Funzionalita;
 
 public record AttivitaPrevistaRequest(int TipoAttivitaId, int? Minuti, string? Descrizione);
 public record LavoroPianificatoRequest(DateOnly Data, TimeOnly? OraInizio, int ClienteId, int IndirizzoClienteId,
-    List<int>? DipendentiIds, List<AttivitaPrevistaRequest>? Attivita, string? Note);
+    List<int>? DipendentiIds, List<AttivitaPrevistaRequest>? Attivita, string? Note, int? LavoroDaFareId = null);
 public record DuplicaLavoroRequest(DateOnly Data);
 
 /// <summary>Stato del lavoro per un assegnato: si calcola in lettura, non si salva.</summary>
@@ -23,7 +23,8 @@ public record AttivitaPrevistaDto(int TipoAttivitaId, string Nome, int? Minuti, 
 public record AssegnazioneDto(int DipendenteId, string Nome, string Cognome, StatoAssegnazione Stato, bool Assente, int? InterventoId);
 public record LavoroPianificatoDto(int Id, DateOnly Data, TimeOnly? OraInizio, int ClienteId, string ClienteNome,
     int IndirizzoClienteId, string Indirizzo, string? IndirizzoEtichetta, string? Note, StatoLavoroPianificato Stato,
-    int? MinutiPrevisti, List<AttivitaPrevistaDto> Attivita, List<AssegnazioneDto> Dipendenti);
+    int? MinutiPrevisti, List<AttivitaPrevistaDto> Attivita, List<AssegnazioneDto> Dipendenti,
+    int? LavoroDaFareId, string? LavoroDaFareDescrizione);
 
 // --- Validazione ---
 
@@ -87,6 +88,15 @@ public sealed class ValidatoreLavoro(RapportiniDbContext db, IAziendaCorrente az
         if (ind is null) Errore("indirizzoClienteId", "Indirizzo non trovato");
         else if (ind.ClienteId != req.ClienteId) Errore("indirizzoClienteId", "L'indirizzo non appartiene al cliente");
         else if (!ind.Attivo && esistente?.IndirizzoClienteId != ind.Id) Errore("indirizzoClienteId", "Indirizzo disattivato");
+
+        // Voce della lista lavori: dello stesso cliente e aperta, salvo il collegamento che il lavoro aveva già.
+        if (req.LavoroDaFareId is { } voceId)
+        {
+            var voce = await db.LavoriDaFare.AsNoTracking().FirstOrDefaultAsync(v => v.Id == voceId, ct);
+            if (voce is null) Errore("lavoroDaFareId", "Voce della lista lavori non trovata");
+            else if (voce.ClienteId != req.ClienteId) Errore("lavoroDaFareId", "La voce è di un altro cliente");
+            else if (voce.Chiuso && esistente?.LavoroDaFareId != voceId) Errore("lavoroDaFareId", "La voce è chiusa");
+        }
 
         var attivita = req.Attivita ?? [];
         var passo = await db.Aziende.Where(a => a.Id == azienda.Id).Select(a => (int)a.ArrotondamentoMinuti).FirstAsync(ct);
@@ -187,10 +197,14 @@ public static class LavoriPianificatiEndpoints
         {
             var l = await PerModificaAsync(s.Db, id, ct);
             if (l is null) return Results.NotFound();
+            // Il collegamento si copia, salvo che la voce non lo ammetta più per un lavoro nuovo (chiusa o di altro cliente).
+            var voceId = await s.Db.LavoriDaFare
+                .Where(v => v.Id == l.LavoroDaFareId && !v.Chiuso && v.ClienteId == l.ClienteId)
+                .Select(v => (int?)v.Id).FirstOrDefaultAsync(ct);
             var copia = new LavoroPianificatoRequest(req.Data, l.OraInizio, l.ClienteId, l.IndirizzoClienteId,
                 l.Assegnazioni.OrderBy(a => a.Id).Select(a => a.DipendenteId).ToList(),
                 l.Attivita.OrderBy(a => a.Ordine).Select(a => new AttivitaPrevistaRequest(a.TipoAttivitaId, a.Minuti, a.Descrizione)).ToList(),
-                l.Note);
+                l.Note, voceId);
             return await CreaAsync(copia, s, ct);
         }).Valida<DuplicaLavoroRequest>();
 
@@ -252,6 +266,7 @@ public static class LavoriPianificatiEndpoints
         l.ClienteId = req.ClienteId;
         l.IndirizzoClienteId = req.IndirizzoClienteId;
         l.Note = string.IsNullOrWhiteSpace(req.Note) ? null : req.Note.Trim();
+        l.LavoroDaFareId = req.LavoroDaFareId;
         l.ModificatoDaId = ctx.DipendenteId;
         l.Attivita.Clear();
         var righe = req.Attivita ?? [];
@@ -300,7 +315,7 @@ public static class LavoriPianificatiEndpoints
     }
 
     internal static IQueryable<LavoroPianificato> ConDettagli(RapportiniDbContext db) => db.LavoriPianificati
-        .Include(l => l.Cliente).Include(l => l.IndirizzoCliente)
+        .Include(l => l.Cliente).Include(l => l.IndirizzoCliente).Include(l => l.LavoroDaFare)
         .Include(l => l.Assegnazioni).ThenInclude(a => a.Dipendente)
         .Include(l => l.Attivita.OrderBy(a => a.Ordine)).ThenInclude(a => a.TipoAttivita)
         .AsSplitQuery();
@@ -336,7 +351,7 @@ public static class LavoriPianificatiEndpoints
         => l.Attivita.OrderBy(a => a.Ordine)
             .Select(a => new AttivitaPrevistaDto(a.TipoAttivitaId, a.TipoAttivita!.Nome, a.Minuti, a.Descrizione)).ToList();
 
-    private static async Task<List<LavoroPianificatoDto>> DtoAsync(RapportiniDbContext db, List<LavoroPianificato> lavori,
+    internal static async Task<List<LavoroPianificatoDto>> DtoAsync(RapportiniDbContext db, List<LavoroPianificato> lavori,
         DateOnly oggi, CancellationToken ct)
     {
         var date = lavori.Select(l => l.Data).Distinct().ToList();
@@ -351,7 +366,8 @@ public static class LavoriPianificatiEndpoints
             l.Assegnazioni.OrderBy(a => a.Dipendente!.Cognome).ThenBy(a => a.Dipendente!.Nome).ThenBy(a => a.DipendenteId)
                 .Select(a => new AssegnazioneDto(a.DipendenteId, a.Dipendente!.Nome, a.Dipendente.Cognome, Stato(a, l.Data, oggi),
                     assenti.Contains((a.DipendenteId, l.Data)), a.InterventoId))
-                .ToList())).ToList();
+                .ToList(),
+            l.LavoroDaFareId, l.LavoroDaFare?.Descrizione)).ToList();
     }
 }
 

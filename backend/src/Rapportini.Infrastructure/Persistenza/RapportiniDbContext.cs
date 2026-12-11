@@ -37,6 +37,7 @@ public class RapportiniDbContext(
     public DbSet<AttivitaPrevista> LavoriPianificatiAttivita => Set<AttivitaPrevista>();
     public DbSet<InvitoDipendente> InvitiDipendenti => Set<InvitoDipendente>();
     public DbSet<LogoAzienda> LoghiAzienda => Set<LogoAzienda>();
+    public DbSet<LavoroDaFare> LavoriDaFare => Set<LavoroDaFare>();
 
     /// <summary>Indice UNIQUE sulla chiave client degli interventi: la sua violazione indica un invio ripetuto concorrente.</summary>
     public const string IndiceChiaveClient = "UX_Interventi_ChiaveClient";
@@ -498,6 +499,46 @@ public class RapportiniDbContext(
             e.HasMany(x => x.Attivita).WithOne().HasForeignKey(a => a.LavoroPianificatoId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.AziendaId, x.Data });
             e.HasIndex(x => new { x.AziendaId, x.ClienteId });
+            // MATCH SIMPLE: con LavoroDaFareId NULL il vincolo non si applica.
+            e.HasOne(x => x.LavoroDaFare).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.LavoroDaFareId }).HasPrincipalKey(v => new { v.AziendaId, v.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AziendaId, x.LavoroDaFareId });
+        });
+
+        // Lista lavori: riferimenti con FK composite; come per la pianificazione la FK verso l'indirizzo è ON UPDATE
+        // CASCADE (SQL nella migration AddListaLavori) per l'unione di clienti.
+        b.Entity<LavoroDaFare>(e =>
+        {
+            e.ToTable("LavoriDaFare", t =>
+            {
+                t.HasCheckConstraint("CK_LavoriDaFare_StimaMinuti", "\"StimaMinuti\" > 0");
+                t.HasCheckConstraint("CK_LavoriDaFare_Date",
+                    "\"EntroIl\" IS NULL OR \"NonPrimaDel\" IS NULL OR \"EntroIl\" >= \"NonPrimaDel\"");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Descrizione).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Note).HasMaxLength(1000);
+            e.Property(x => x.Chiuso).HasDefaultValue(false);
+            e.Property(x => x.ChiusoIl).HasColumnType("timestamptz");
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.TipoAttivita).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.TipoAttivitaId }).HasPrincipalKey(t => new { t.AziendaId, t.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Cliente).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.ClienteId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.IndirizzoCliente).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.ClienteId, x.IndirizzoClienteId })
+                .HasPrincipalKey(i => new { i.AziendaId, i.ClienteId, i.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.DipendentePreferito).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.DipendentePreferitoId }).HasPrincipalKey(d => new { d.AziendaId, d.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AziendaId, x.Chiuso, x.EntroIl });
         });
 
         // L'intervento che soddisfa l'assegnazione ha una FK semplice ON DELETE SET NULL, come per le proposte.

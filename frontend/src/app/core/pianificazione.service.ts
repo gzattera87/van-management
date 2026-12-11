@@ -3,9 +3,15 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import { daIso, isoData, spostaGiorni } from './formati';
-import { AssegnazioneLavoro, LavoroPianificato, LavoroPianificatoInput, Occupazione } from './modelli';
+import {
+  AssegnazioneLavoro, LavoroDaFare, LavoroDaFareInput, LavoroPianificato, LavoroPianificatoInput, Occupazione, PropostaInput,
+  PropostaSimulazione, Simulazione,
+} from './modelli';
 
 export interface FiltroLavori { dipendenteId?: number | null; clienteId?: number | null }
+export interface FiltroVoci extends FiltroLavori { stato?: 'aperte' | 'chiuse' | 'tutte' }
+/** Una proposta con la sua posizione nell'elenco della simulazione, che la identifica quando la si esclude. */
+export interface PropostaIndicizzata { indice: number; proposta: PropostaSimulazione }
 
 /** Il lunedì della settimana di `s` (yyyy-MM-dd). */
 export const lunediDi = (s: string) => spostaGiorni(s, -((daIso(s).getDay() + 6) % 7));
@@ -74,6 +80,38 @@ export function perDipendente(lavori: LavoroPianificato[], persone: PersonaGrigl
     }));
 }
 
+/** Chiave di una cella dipendente × giorno. */
+export const chiaveCella = (dipendenteId: number, data: string) => `${dipendenteId}|${data}`;
+
+/** Le proposte di ogni dipendente e giorno, in ordine di giro. */
+export function propostePerCella(proposte: PropostaSimulazione[]): Map<string, PropostaIndicizzata[]> {
+  const celle = new Map<string, PropostaIndicizzata[]>();
+  proposte.forEach((proposta, indice) => {
+    const chiave = chiaveCella(proposta.dipendenteId, proposta.data);
+    celle.set(chiave, [...(celle.get(chiave) ?? []), { indice, proposta }]);
+  });
+  for (const voci of celle.values()) voci.sort((a, b) => a.proposta.ordine - b.proposta.ordine);
+  return celle;
+}
+
+/** L'occupazione della simulazione, che comprende tutte le proposte, al netto di quelle escluse. */
+export function occupazioneAnteprima(s: Simulazione, esclusi: ReadonlySet<number>): Occupazione {
+  const tolti = new Map<string, number>();
+  s.proposte.forEach((p, indice) => {
+    if (!esclusi.has(indice)) return;
+    const chiave = chiaveCella(p.dipendenteId, p.data);
+    tolti.set(chiave, (tolti.get(chiave) ?? 0) + p.minuti);
+  });
+  return {
+    giorni: s.occupazione.giorni.map((g) => {
+      const dipendenti = g.dipendenti.map((d) => ({
+        ...d, minutiPianificati: d.minutiPianificati - (tolti.get(chiaveCella(d.dipendenteId, g.data)) ?? 0),
+      }));
+      return { ...g, dipendenti, minutiPianificati: dipendenti.reduce((somma, d) => somma + d.minutiPianificati, 0) };
+    }),
+  };
+}
+
 /** Lavori pianificati dell'azienda corrente (area amministrativa). */
 @Injectable({ providedIn: 'root' })
 export class PianificazioneService {
@@ -100,6 +138,34 @@ export class PianificazioneService {
   duplica(id: number, data: string) { return firstValueFrom(this.http.post<LavoroPianificato>(this.url(`/${id}/duplica`), { data })); }
   annulla(id: number) { return firstValueFrom(this.http.post<LavoroPianificato>(this.url(`/${id}/annulla`), {})); }
   elimina(id: number) { return firstValueFrom(this.http.delete<void>(this.url(`/${id}`))); }
+
+  // --- Lista lavori ---
+
+  private urlLista(p = '') { return this.azienda.url(`admin/lista-lavori${p}`); }
+
+  voci(f: FiltroVoci = {}) {
+    const params: Record<string, string | number> = { stato: f.stato ?? 'aperte' };
+    if (f.clienteId) params['clienteId'] = f.clienteId;
+    if (f.dipendenteId) params['dipendenteId'] = f.dipendenteId;
+    return firstValueFrom(this.http.get<LavoroDaFare[]>(this.urlLista(), { params }));
+  }
+
+  voce(id: number) { return firstValueFrom(this.http.get<LavoroDaFare>(this.urlLista(`/${id}`))); }
+  creaVoce(x: LavoroDaFareInput) { return firstValueFrom(this.http.post<LavoroDaFare>(this.urlLista(), x)); }
+  modificaVoce(id: number, x: LavoroDaFareInput) { return firstValueFrom(this.http.put<LavoroDaFare>(this.urlLista(`/${id}`), x)); }
+  chiudiVoce(id: number) { return firstValueFrom(this.http.post<LavoroDaFare>(this.urlLista(`/${id}/chiudi`), {})); }
+  riapriVoce(id: number) { return firstValueFrom(this.http.post<LavoroDaFare>(this.urlLista(`/${id}/riapri`), {})); }
+  eliminaVoce(id: number) { return firstValueFrom(this.http.delete<void>(this.urlLista(`/${id}`))); }
+
+  // --- Simulazione ---
+
+  /** Proposta per la settimana che inizia quel lunedì; non salva nulla. */
+  simula(lunedi: string) { return firstValueFrom(this.http.post<Simulazione>(this.url('/simulazione'), { lunedi })); }
+
+  /** Crea un lavoro per ogni proposta inclusa, tutto o niente. */
+  confermaSimulazione(proposte: PropostaInput[]) {
+    return firstValueFrom(this.http.post<LavoroPianificato[]>(this.url('/simulazione/conferma'), { proposte }));
+  }
 
   /** Il link del calendario di quel dipendente smette subito di funzionare. */
   revocaCalendario(dipendenteId: number) {

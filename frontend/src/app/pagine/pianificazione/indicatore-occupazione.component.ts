@@ -50,6 +50,8 @@ export class IndicatoreOccupazioneComponent {
   readonly minuti = input.required<number>();
   readonly capienza = input.required<number>();
   readonly stima = input(false);
+  /** Cosa misura la barra, per chi usa un lettore di schermo. */
+  readonly nome = input('Occupazione');
   /** Variante stretta (celle della griglia, mese): senza "h". */
   readonly compatto = input(false, { transform: booleanAttribute });
 
@@ -63,7 +65,7 @@ export class IndicatoreOccupazioneComponent {
   });
   readonly testo = computed(() => `${ore(this.minuti())}/${ore(this.capienza())}${this.compatto() ? '' : ' h'}`);
   readonly descrizione = computed(() => {
-    const base = `Occupazione ${ore(this.minuti())} ore su ${ore(this.capienza())}, ${ETICHETTE[this.livello()]}`;
+    const base = `${this.nome()} ${ore(this.minuti())} ore su ${ore(this.capienza())}, ${ETICHETTE[this.livello()]}`;
     return this.stima() ? `${base}. ${SPIEGAZIONE_STIMA}` : base;
   });
 }
