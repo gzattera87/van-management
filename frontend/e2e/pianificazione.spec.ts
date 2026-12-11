@@ -174,3 +174,156 @@ test('vista mensile: occupazione del giorno e ritorno alla settimana', async ({ 
   await page.reload();
   await expect(page.getByTestId('griglia-mese')).toBeVisible();
 });
+
+// --- Trascinamento dei lavori ---
+
+const dipendentiDrag = [...persone, { id: 12, nome: 'Anna', cognome: 'Verdi', email: 'anna@test.it', ruolo: 'Operatore', registraOre: true, attivo: true, collegato: true }];
+const lunedi = (() => {
+  const d = new Date();
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d;
+})();
+const giornoSettimana = (n: number) => iso(new Date(lunedi.getFullYear(), lunedi.getMonth(), lunedi.getDate() + n));
+const giovedi = giornoSettimana(3);
+const venerdi = giornoSettimana(4);
+
+interface LavoroServer { id: number; data: string; clienteNome: string; dipendenti: number[] }
+
+/** Un "server" con due lavori di giovedì (uno di Luca, uno di squadra con Marco) che sa spostarli. */
+async function sessioneTrascinamento(page: Page, lavori: LavoroServer[]) {
+  await page.addInitScript(() => localStorage.setItem('e2e-utente', '1'));
+  await page.route('**/api/v1/me', (r) => r.fulfill({
+    json: {
+      id: 1, email: 'x@test.it', nomeVisualizzato: null, gestorePiattaforma: false,
+      aziende: [{ id: 1, ragioneSociale: 'Verde srl', dipendenteId: 1, ruolo: 'Amministratore', registraOre: false }],
+    },
+  }));
+  const dto = (l: LavoroServer) => ({
+    id: l.id, data: l.data, oraInizio: null, clienteId: 12, clienteNome: l.clienteNome, indirizzoClienteId: 41,
+    indirizzo: 'Via Roma 12, 20900 Monza (MB)', indirizzoEtichetta: 'Villa', note: null, stato: 'Pianificato', minutiPrevisti: 120,
+    attivita: [], lavoroDaFareId: null, lavoroDaFareDescrizione: null,
+    dipendenti: l.dipendenti.map((id) => {
+      const p = dipendentiDrag.find((x) => x.id === id)!;
+      return { dipendenteId: id, nome: p.nome, cognome: p.cognome, stato: 'DaFare', assente: false, interventoId: null };
+    }),
+  });
+  await page.route('**/api/v1/aziende/1/**', async (r: Route) => {
+    const req = r.request();
+    const url = new URL(req.url());
+    const percorso = url.pathname.replace('/api/v1/aziende/1/', '');
+    if (percorso === 'clienti') return r.fulfill({ json: clienti });
+    if (percorso === 'cataloghi') return r.fulfill({ json: cataloghi });
+    if (percorso === 'admin/dipendenti') return r.fulfill({ json: dipendentiDrag });
+    if (percorso === 'admin/lista-lavori') return r.fulfill({ json: [] });
+    if (['interventi', 'proposte', 'assenze'].includes(percorso)) return r.fulfill({ json: [] });
+    if (percorso === 'admin/lavori-pianificati/occupazione') {
+      const giorni = [];
+      for (let d = new Date(`${url.searchParams.get('dal')}T12:00:00`); iso(d) <= url.searchParams.get('al')!; d.setDate(d.getDate() + 1)) {
+        const data = iso(d);
+        const dipendenti = dipendentiDrag.map((p) => ({
+          dipendenteId: p.id, minutiPianificati: lavori.filter((l) => l.data === data && l.dipendenti.includes(p.id)).length * 120,
+          minutiCapienza: 480, stima: false, assenteGiornata: false, minutiAssenza: 0, oreGiornata: 8,
+        }));
+        giorni.push({
+          data, minutiPianificati: dipendenti.reduce((s, x) => s + x.minutiPianificati, 0), minutiCapienza: 480 * dipendenti.length,
+          stima: false, dipendenti,
+        });
+      }
+      return r.fulfill({ json: { giorni } });
+    }
+    if (percorso === 'admin/lavori-pianificati') return r.fulfill({ json: lavori.map(dto) });
+    const sposta = /^admin\/lavori-pianificati\/(\d+)\/sposta$/.exec(percorso);
+    if (sposta && req.method() === 'POST') {
+      const l = lavori.find((x) => x.id === Number(sposta[1]))!;
+      const corpo = req.postDataJSON() as { data: string; daDipendenteId?: number; aDipendenteId?: number };
+      l.data = corpo.data;
+      if (corpo.aDipendenteId != null) l.dipendenti = l.dipendenti.map((id) => (id === corpo.daDipendenteId ? corpo.aDipendenteId! : id));
+      return r.fulfill({ json: dto(l) });
+    }
+    return r.fulfill({ status: 404, json: {} });
+  });
+}
+
+const nuoviLavori = (): LavoroServer[] => [
+  { id: 7, data: giovedi, clienteNome: 'Giulia Verdi', dipendenti: [10] },
+  { id: 8, data: giovedi, clienteNome: 'Condominio Le Rose', dipendenti: [10, 11] },
+];
+
+async function trascina(page: Page, da: ReturnType<Page['locator']>, a: ReturnType<Page['locator']>) {
+  const origine = (await da.boundingBox())!;
+  const destinazione = (await a.boundingBox())!;
+  await page.mouse.move(origine.x + origine.width / 2, origine.y + origine.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(origine.x + origine.width / 2 + 12, origine.y + origine.height / 2 + 12, { steps: 3 });
+  await page.mouse.move(destinazione.x + destinazione.width / 2, destinazione.y + 20, { steps: 12 });
+  await page.mouse.up();
+}
+
+test.describe('schermo largo', () => {
+  test.use({ viewport: { width: 1280, height: 900 }, hasTouch: false, isMobile: false });
+
+  test('trascina un lavoro nella cella di un altro dipendente e un altro giorno, poi Annulla', async ({ page }) => {
+    const lavori = nuoviLavori();
+    await sessioneTrascinamento(page, lavori);
+    await page.goto('/pianificazione');
+    const voce = page.getByTestId(`cella-10-${giovedi}`).getByTestId('voce-griglia').filter({ hasText: 'Giulia Verdi' });
+    await expect(voce).toBeVisible();
+
+    await trascina(page, voce, page.getByTestId(`cella-12-${venerdi}`));
+    await expect(page.getByTestId(`cella-12-${venerdi}`).getByTestId('voce-griglia')).toContainText('Giulia Verdi');
+    await expect(page.getByTestId(`cella-10-${giovedi}`).getByTestId('voce-griglia').filter({ hasText: 'Giulia Verdi' })).toHaveCount(0);
+    await expect(page.getByTestId(`cella-12-${venerdi}`).getByTestId('occupazione')).toContainText('2/8');
+    expect(lavori[0]).toMatchObject({ data: venerdi, dipendenti: [12] });
+
+    await page.getByRole('button', { name: 'Annulla' }).click();
+    await expect(page.getByTestId(`cella-10-${giovedi}`).getByTestId('voce-griglia').filter({ hasText: 'Giulia Verdi' })).toBeVisible();
+    await expect(page.getByTestId(`cella-12-${venerdi}`).getByTestId('voce-griglia')).toHaveCount(0);
+    expect(lavori[0]).toMatchObject({ data: giovedi, dipendenti: [10] });
+  });
+
+  test('un lavoro di squadra spostato di giorno chiede conferma', async ({ page }) => {
+    const lavori = nuoviLavori();
+    await sessioneTrascinamento(page, lavori);
+    await page.goto('/pianificazione');
+    const voce = () => page.getByTestId(`cella-10-${giovedi}`).getByTestId('voce-griglia').filter({ hasText: 'Condominio Le Rose' });
+
+    await trascina(page, voce(), page.getByTestId(`cella-10-${venerdi}`));
+    await expect(page.getByText('Il lavoro si sposta anche per Marco')).toBeVisible();
+    await page.getByRole('button', { name: 'Annulla' }).click();
+    await expect(voce()).toBeVisible();
+    await expect(page.locator('ion-alert')).toHaveCount(0);
+    expect(lavori[1].data).toBe(giovedi);
+
+    await trascina(page, voce(), page.getByTestId(`cella-10-${venerdi}`));
+    await page.getByRole('button', { name: 'Sposta' }).click();
+    await expect(page.getByTestId(`cella-10-${venerdi}`).getByTestId('voce-griglia')).toContainText('Condominio Le Rose');
+    await expect(page.getByTestId(`cella-11-${venerdi}`).getByTestId('voce-griglia')).toContainText('Condominio Le Rose');
+    expect(lavori[1].data).toBe(venerdi);
+  });
+});
+
+test('telefono: pressione prolungata e rilascio su un giorno della barra', async ({ page }) => {
+  const lavori = nuoviLavori();
+  await sessioneTrascinamento(page, lavori);
+  await page.goto('/pianificazione');
+  const voce = page.getByTestId('gruppo-' + giovedi).getByTestId('voce-lavoro').filter({ hasText: 'Giulia Verdi' });
+  await voce.scrollIntoViewIfNeeded();
+  const box = (await voce.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+
+  const cdp = await page.context().newCDPSession(page);
+  const tocco = (type: string, px: number, py: number) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py }] });
+  await tocco('touchStart', x, y);
+  await page.waitForTimeout(500); // ritardo di pressione prolungata
+  for (let n = 1; n <= 4; n++) { await tocco('touchMove', x, y + 6 * n); await page.waitForTimeout(16); }
+  const barra = page.getByTestId('barra-' + venerdi);
+  await expect(page.getByTestId('barra-giorni')).toHaveClass(/attiva/);
+  const b = (await barra.boundingBox())!;
+  for (let n = 1; n <= 20; n++) { await tocco('touchMove', b.x + b.width / 2, y + 24 + ((b.y + b.height / 2 - y - 24) * n) / 20); await page.waitForTimeout(16); }
+  await tocco('touchEnd', 0, 0);
+
+  await expect(page.getByTestId('gruppo-' + venerdi).getByTestId('voce-lavoro').filter({ hasText: 'Giulia Verdi' })).toBeVisible();
+  expect(lavori[0]).toMatchObject({ data: venerdi, dipendenti: [10] });
+});

@@ -7,17 +7,19 @@ import {
   IonItem, IonLabel, IonList, IonListHeader, IonNote, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonTitle,
   IonToolbar, ModalController, ToastController, ViewWillEnter,
 } from '@ionic/angular';
+import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { AnagraficheService } from '../../core/anagrafiche.service';
 import { ClientiService } from '../../core/clienti.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { daIso, dataIt, durata, etichettaGiorno, etichettaMese, oggiIso, oraBreve, spostaGiorni } from '../../core/formati';
 import {
   AssegnazioneLavoro, GiornoOccupazione, LavoroPianificato, MotivoNonCollocata, Occupazione, OccupazioneDipendente,
-  SegnalazioneProposta, Simulazione,
+  SegnalazioneProposta, Simulazione, SpostaLavoroInput,
 } from '../../core/modelli';
 import {
-  chiaveCella, giorniMese, giorniSettimana, lunediDi, occupazioneAnteprima, perDipendente, perGiorno, PersonaGriglia,
-  PianificazioneService, primoDelMese, PropostaIndicizzata, propostePerCella, spostaMesi, weekend,
+  applicaSpostamento, chiaveCella, giorniMese, giorniSettimana, inverso, lunediDi, occupazioneAnteprima, perDipendente, perGiorno,
+  PersonaGriglia, PianificazioneService, PosizioneLavoro, primoDelMese, PropostaIndicizzata, propostePerCella, spostamento, spostaMesi,
+  trascinabile, weekend,
 } from '../../core/pianificazione.service';
 import { IndicatoreOccupazioneComponent } from './indicatore-occupazione.component';
 import { ModaleLavoro } from './lavoro-pianificato.modal';
@@ -31,6 +33,15 @@ export const CHIAVE_VISTA = 'pianificazione.vista';
 export type VistaPianificazione = 'settimana' | 'mese' | 'lista';
 
 const INTESTAZIONI_MESE = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
+
+/** Sul tocco il trascinamento parte dopo una pressione prolungata, così lo scorrimento non sposta lavori. */
+const RITARDO_GRIGLIA = { touch: 300, mouse: 0 };
+const RITARDO_ELENCO = { touch: 400, mouse: 0 };
+/** Dopo un trascinamento il browser può emettere un click: per questo tempo si ignora. */
+const MS_CLICK_IGNORATO = 300;
+
+/** Ciò che si trascina: il lavoro e, nella griglia, la persona della cella da cui parte. */
+export interface DatiTrascinamento { lavoro: LavoroPianificato; dipendenteId?: number }
 
 const comeVista = (v: unknown): VistaPianificazione => (v === 'mese' || v === 'lista' ? v : 'settimana');
 
@@ -77,7 +88,7 @@ function ripristina(controllo: EventTarget | null | undefined, valore: unknown) 
   imports: [
     IonHeader, IonToolbar, IonButtons, IonButton, IonIcon, IonTitle, IonContent, IonList, IonListHeader, IonItem, IonLabel,
     IonNote, IonChip, IonBadge, IonSelect, IonSelectOption, IonFab, IonFabButton, IonSegment, IonSegmentButton,
-    IonFooter, IndicatoreOccupazioneComponent, ListaLavoriComponent,
+    IonFooter, IndicatoreOccupazioneComponent, ListaLavoriComponent, CdkDropListGroup, CdkDropList, CdkDrag,
   ],
   styles: `
     .filtri { display: flex; flex-wrap: wrap; }
@@ -122,6 +133,14 @@ function ripristina(controllo: EventTarget | null | undefined, valore: unknown) 
     .barra-anteprima .azioni strong { margin-right: auto; }
     .barra-anteprima ul { margin: 4px 0; padding-left: 20px; font-size: 0.85rem; }
     summary { cursor: pointer; }
+    .trascinabile { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+    td.cdk-drop-list-dragging { background: var(--ion-color-light); outline: 2px dashed var(--ion-color-primary); outline-offset: -2px; }
+    .cdk-drag-placeholder { opacity: 0.3; }
+    .cdk-drag-animating { transition: transform 150ms ease; }
+    .barra-giorni { display: flex; gap: 4px; left: 0; right: 0; bottom: 0; padding: 8px; background: var(--ion-background-color); opacity: 0; pointer-events: none; }
+    .barra-giorni.attiva { opacity: 1; pointer-events: auto; box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.2); }
+    .barra-giorni > div { flex: 1; padding: 12px 0; text-align: center; font-size: 0.8rem; border: 1px solid var(--ion-color-light-shade); border-radius: 6px; }
+    .barra-giorni > div.cdk-drop-list-dragging { background: var(--ion-color-primary); color: var(--ion-color-primary-contrast); }
   `,
   template: `
     <ion-header>
@@ -162,7 +181,7 @@ function ripristina(controllo: EventTarget | null | undefined, valore: unknown) 
       }
     </ion-header>
 
-    <ion-content>
+    <ion-content cdkDropListGroup>
       @if (vista() === 'lista') {
         <app-lista-lavori [persone]="persone()" />
       } @else {
@@ -217,12 +236,18 @@ function ripristina(controllo: EventTarget | null | undefined, valore: unknown) 
                 <tr [attr.data-testid]="'riga-dipendente-' + r.persona.dipendenteId">
                   <th scope="row">{{ r.persona.nome }} {{ r.persona.cognome }}</th>
                   @for (c of r.celle; track c.data) {
-                    <td [attr.data-testid]="'cella-' + r.persona.dipendenteId + '-' + c.data">
+                    <td [attr.data-testid]="'cella-' + r.persona.dipendenteId + '-' + c.data" cdkDropList
+                      [cdkDropListData]="{ data: c.data, dipendenteId: r.persona.dipendenteId }" cdkDropListSortingDisabled
+                      [cdkDropListEnterPredicate]="ammette" (cdkDropListDropped)="rilascia($event)">
                       @if (occupazioneDipendente(c.data, r.persona.dipendenteId); as o) {
                         <app-occupazione compatto [minuti]="o.minutiPianificati" [capienza]="o.minutiCapienza" [stima]="o.stima" />
                       }
                       @for (v of c.voci; track v.lavoro.id) {
                         <button type="button" class="voce" [class]="v.assegnazione.stato" [class.annullato]="v.lavoro.stato === 'Annullato'"
+                          [class.trascinabile]="trascinabileOra(v.lavoro)" [attr.aria-description]="trascinabileOra(v.lavoro) ? descrizioneTrascinamento : null"
+                          cdkDrag [cdkDragData]="{ lavoro: v.lavoro, dipendenteId: r.persona.dipendenteId }"
+                          [cdkDragDisabled]="!trascinabileOra(v.lavoro)" [cdkDragStartDelay]="ritardoGriglia"
+                          (cdkDragEnded)="finisciTrascinamento()"
                           (click)="apri(v.lavoro)" [disabled]="!!anteprima()" data-testid="voce-griglia">
                           <strong>{{ v.lavoro.oraInizio ? ora(v.lavoro.oraInizio) + ' · ' : '' }}{{ v.lavoro.clienteNome }}</strong><br />
                           {{ v.lavoro.indirizzoEtichetta ?? v.lavoro.indirizzo }}<br />
@@ -251,6 +276,8 @@ function ripristina(controllo: EventTarget | null | undefined, valore: unknown) 
       } @else if (vista() === 'settimana') {
         <ion-list lines="full">
           @for (g of elenco(); track g.data) {
+            <div cdkDropList [cdkDropListData]="{ data: g.data }" cdkDropListSortingDisabled (cdkDropListDropped)="rilascia($event)"
+              [attr.data-testid]="'gruppo-' + g.data">
             <ion-list-header data-testid="giorno-pianificazione" [id]="'giorno-' + g.data">
               <ion-label>
                 {{ etichetta(g.data) }}
@@ -273,7 +300,10 @@ function ripristina(controllo: EventTarget | null | undefined, valore: unknown) 
               </div>
             }
             @for (l of g.lavori; track l.id) {
-              <ion-item button (click)="apri(l)" [disabled]="!!anteprima()" [class.annullato]="l.stato === 'Annullato'" data-testid="voce-lavoro">
+              <ion-item button (click)="apri(l)" [disabled]="!!anteprima()" [class.annullato]="l.stato === 'Annullato'" data-testid="voce-lavoro"
+                [class.trascinabile]="trascinabileOra(l)" [attr.aria-description]="trascinabileOra(l) ? descrizioneTrascinamento : null"
+                cdkDrag [cdkDragData]="{ lavoro: l }" [cdkDragDisabled]="!trascinabileOra(l)"
+                [cdkDragStartDelay]="ritardoElenco" (cdkDragStarted)="trascinando.set(true)" (cdkDragEnded)="finisciTrascinamento()">
                 <ion-label class="ion-text-wrap">
                   <h2>{{ l.oraInizio ? ora(l.oraInizio) + ' · ' : '' }}{{ l.clienteNome }}{{ l.indirizzoEtichetta ? ' · ' + l.indirizzoEtichetta : '' }}</h2>
                   <p>{{ l.indirizzo }}</p>
@@ -295,8 +325,19 @@ function ripristina(controllo: EventTarget | null | undefined, valore: unknown) 
                 @for (x of p.proposta.segnalazioni; track x) { <ion-badge color="warning">{{ segnalazioni[x] }}</ion-badge> }
               </button>
             }
+            </div>
           }
         </ion-list>
+      }
+
+      @if (vista() === 'settimana' && !largo()) {
+        <!-- Sempre presente (così i giorni sono già collegati alla partenza del trascinamento) ma visibile solo durante -->
+        <div slot="fixed" class="barra-giorni" [class.attiva]="trascinando()" aria-hidden="true" data-testid="barra-giorni">
+          @for (g of giorni(); track g) {
+            <div cdkDropList [cdkDropListData]="{ data: g }" cdkDropListSortingDisabled (cdkDropListDropped)="rilascia($event)"
+              [attr.data-testid]="'barra-' + g">{{ siglaGiorno(g) }}</div>
+          }
+        </div>
       }
 
       @if (!anteprima()) {
@@ -373,6 +414,14 @@ export class PianificazionePage implements ViewWillEnter {
   readonly largo = signal(false);
   readonly ora = oraBreve;
   readonly etichetta = etichettaGiorno;
+  readonly ritardoGriglia = RITARDO_GRIGLIA;
+  readonly ritardoElenco = RITARDO_ELENCO;
+  readonly descrizioneTrascinamento = 'Trascina per spostare';
+  /** Un trascinamento dell'elenco è in corso: compare la barra dei giorni. */
+  readonly trascinando = signal(false);
+  /** Uno spostamento è in corso (conferma o richiesta): niente altri trascinamenti. */
+  readonly spostando = signal(false);
+  private ignoraClick = false;
 
   readonly clienti = computed(() => this.clientiSrv.clienti() ?? []);
   readonly giorni = computed(() => giorniSettimana(this.lunedi()));
@@ -688,7 +737,101 @@ export class PianificazionePage implements ViewWillEnter {
     return this.modulo({ dataIniziale: proposta, dipendenteIniziale: dipendenteId });
   }
 
-  apri(lavoro: LavoroPianificato) { return this.modulo({ lavoro }); }
+  apri(lavoro: LavoroPianificato) {
+    if (this.ignoraClick) return; // il click che segue il rilascio di un trascinamento
+    return this.modulo({ lavoro });
+  }
+
+  // --- Trascinamento ---
+
+  trascinabileOra(l: LavoroPianificato): boolean {
+    return trascinabile(l) && !this.anteprima() && !this.confermando() && !this.spostando();
+  }
+
+  /** Le celle di chi è già assegnato al lavoro non accettano il rilascio (tranne quella di partenza). */
+  readonly ammette = (drag: CdkDrag<DatiTrascinamento>, drop: CdkDropList<PosizioneLavoro>): boolean => {
+    const { lavoro, dipendenteId } = drag.data;
+    const verso = drop.data.dipendenteId;
+    return verso == null || verso === dipendenteId || !lavoro.dipendenti.some((a) => a.dipendenteId === verso);
+  };
+
+  siglaGiorno(data: string): string {
+    return `${INTESTAZIONI_MESE[(daIso(data).getDay() + 6) % 7]} ${daIso(data).getDate()}`;
+  }
+
+  finisciTrascinamento() {
+    this.trascinando.set(false);
+    this.ignoraClick = true;
+    setTimeout(() => (this.ignoraClick = false), MS_CLICK_IGNORATO);
+  }
+
+  async rilascia(e: CdkDragDrop<any, any, any>): Promise<void> {
+    const { lavoro } = e.item.data as DatiTrascinamento;
+    const origine = e.previousContainer.data as PosizioneLavoro;
+    const req = spostamento(lavoro, origine, e.container.data as PosizioneLavoro);
+    if (!req || this.spostando()) return;
+    // Un lavoro di squadra che cambia giorno si sposta anche per gli altri: si chiede conferma.
+    // Nell'elenco per giorno non c'è una persona di partenza: il lavoro si sposta per tutti, quindi conta se sono più d'uno.
+    const hoOrigine = origine.dipendenteId != null;
+    const altri = lavoro.dipendenti.filter((a) => a.dipendenteId !== origine.dipendenteId).map((a) => a.nome);
+    const squadra = hoOrigine ? altri.length > 0 : lavoro.dipendenti.length > 1;
+    if (req.data !== lavoro.data && squadra && !(await this.confermaSquadra(req.data, altri, hoOrigine))) return;
+    await this.eseguiSposta(lavoro, req, true);
+  }
+
+  private async confermaSquadra(data: string, altri: string[], hoOrigine: boolean): Promise<boolean> {
+    const nomi = altri.length > 1 ? `${altri.slice(0, -1).join(', ')} e ${altri[altri.length - 1]}` : altri[0];
+    this.spostando.set(true);
+    try {
+      const a = await this.alert.create({
+        header: `Spostare il lavoro a ${etichettaGiorno(data)}?`,
+        message: `Il lavoro si sposta ${hoOrigine ? 'anche ' : ''}per ${nomi}`,
+        buttons: [{ text: 'Annulla', role: 'cancel' }, { text: 'Sposta', role: 'confirm' }],
+      });
+      await a.present();
+      return (await a.onDidDismiss()).role === 'confirm';
+    } finally {
+      this.spostando.set(false);
+    }
+  }
+
+  /** Aggiorna subito la vista, poi chiede lo spostamento al server; in errore ricarica la settimana. */
+  private async eseguiSposta(prima: LavoroPianificato, req: SpostaLavoroInput, annullabile: boolean): Promise<void> {
+    const nuovo = this.persone().find((p) => p.dipendenteId === req.aDipendenteId);
+    this.spostando.set(true);
+    this.lavori.update((ls) => ls.map((l) => (l.id === prima.id ? applicaSpostamento(l, req, nuovo) : l)));
+    try {
+      const dopo = await this.api.sposta(prima.id, req);
+      this.lavori.update((ls) => ls.map((l) => (l.id === prima.id ? dopo : l)));
+      await this.ricaricaOccupazione();
+      if (annullabile) await this.avvisaSpostato(prima, req);
+      else await this.avvisa('Spostamento annullato', 'success');
+    } catch (e) {
+      await this.avvisa(messaggioErroreApi(e), 'danger');
+      await this.carica();
+    } finally {
+      this.spostando.set(false);
+    }
+  }
+
+  private async avvisaSpostato(prima: LavoroPianificato, req: SpostaLavoroInput) {
+    const t = await this.toast.create({
+      message: 'Lavoro spostato', duration: 5000, color: 'success', position: 'top',
+      buttons: [{ text: 'Annulla', role: 'cancel', handler: () => void this.eseguiSposta(prima, inverso(req, prima), false) }],
+    });
+    await t.present();
+  }
+
+  private async ricaricaOccupazione() {
+    const giorni = this.intervallo();
+    const n = this.ultima;
+    try {
+      const o = await this.api.occupazione(giorni[0], giorni[giorni.length - 1], this.dipendenteId());
+      if (n === this.ultima) this.occupazione.set(o);
+    } catch {
+      // restano gli indicatori di prima
+    }
+  }
 
   private async modulo(componentProps: Record<string, unknown>) {
     const m = await this.modal.create({ component: ModaleLavoro, componentProps });

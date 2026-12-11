@@ -832,4 +832,134 @@ public class PianificazioneTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(2, (await Lavoro(x, l.Id)).Dipendenti.Count);
         Assert.Empty(_f.Fcm.Inviati);
     }
+
+    // --- Spostamento (trascinamento) ---
+
+    private static string Sposta(Scenario x, int id) => Admin(x.AziendaA, $"lavori-pianificati/{id}/sposta");
+    private static object Spostamento(DateOnly data, int? da = null, int? a = null)
+        => new { data = data.ToString("yyyy-MM-dd"), daDipendenteId = da, aDipendenteId = a };
+
+    private async Task<int> AnnaAsync(Scenario x)
+        => await _f.LeggiAsync(db => db.Dipendenti.IgnoreQueryFilters()
+            .Where(d => d.Email == x.D.EmailAdminA).Select(d => d.Id).SingleAsync());
+
+    [Fact]
+    public async Task Sposta_cambia_giorno_persona_o_entrambi_e_notifica()
+    {
+        var x = await PreparaAsync();
+        var anna = await AnnaAsync(x);
+        var it = System.Globalization.CultureInfo.GetCultureInfo("it-IT");
+        var g1 = Domani.ToString("ddd dd/MM", it);
+        var g2 = Oggi.AddDays(2).ToString("ddd dd/MM", it);
+        string[] Testi(string token) => _f.Fcm.A(token).Select(m => m.Testo).ToArray();
+        var l = await Pianifica(x, Richiesta(x, Domani, new TimeOnly(8, 0)));
+
+        // Cambio di giorno: per tutti gli assegnati, stessa ora e stesse attività.
+        _f.Fcm.Svuota();
+        var r = await x.Admin.PostAsJsonAsync(Sposta(x, l.Id), Spostamento(Oggi.AddDays(2)));
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var giorno = await Leggi<LavoroPianificatoDto>(r);
+        Assert.Equal((Oggi.AddDays(2), new TimeOnly(8, 0), 2), (giorno.Data, giorno.OraInizio!.Value, giorno.Dipendenti.Count));
+        Assert.Equal(l.Attivita.Select(a => a.TipoAttivitaId), giorno.Attivita.Select(a => a.TipoAttivitaId));
+        Assert.Equal([$"Lavoro spostato: Giulia Verdi · {g2} 8:00"], Testi(x.TokenLuca));
+        Assert.Equal([$"Lavoro spostato: Giulia Verdi · {g2} 8:00"], Testi(x.TokenMarco));
+
+        // Cambio di dipendente: Luca → Anna, Marco resta.
+        _f.Fcm.Svuota();
+        var persona = await Leggi<LavoroPianificatoDto>(
+            await x.Admin.PostAsJsonAsync(Sposta(x, l.Id), Spostamento(Oggi.AddDays(2), x.LucaId, anna)));
+        Assert.Equal(new[] { anna, x.MarcoId }.Order(), persona.Dipendenti.Select(d => d.DipendenteId).Order());
+        Assert.Equal([$"Lavoro annullato: Giulia Verdi · {g2}"], Testi(x.TokenLuca));
+        Assert.Empty(_f.Fcm.A(x.TokenMarco));
+
+        // Giorno e persona insieme: Anna → Luca, a domani; Marco riceve "spostato".
+        _f.Fcm.Svuota();
+        var entrambi = await Leggi<LavoroPianificatoDto>(
+            await x.Admin.PostAsJsonAsync(Sposta(x, l.Id), Spostamento(Domani, anna, x.LucaId)));
+        Assert.Equal(Domani, entrambi.Data);
+        Assert.Equal(new[] { x.LucaId, x.MarcoId }.Order(), entrambi.Dipendenti.Select(d => d.DipendenteId).Order());
+        Assert.Equal([$"Nuovo lavoro: Giulia Verdi · {g1} 8:00"], Testi(x.TokenLuca));
+        Assert.Equal([$"Lavoro spostato: Giulia Verdi · {g1} 8:00"], Testi(x.TokenMarco));
+
+        // Destinazione uguale all'origine: nessun cambiamento e nessuna notifica.
+        _f.Fcm.Svuota();
+        var uguale = await x.Admin.PostAsJsonAsync(Sposta(x, l.Id), Spostamento(Domani, x.LucaId, x.LucaId));
+        Assert.Equal(HttpStatusCode.OK, uguale.StatusCode);
+        Assert.Equal(Domani, (await Leggi<LavoroPianificatoDto>(uguale)).Data);
+        Assert.Empty(_f.Fcm.Inviati);
+    }
+
+    [Fact]
+    public async Task Sposta_un_lavoro_della_lista_lavori_lascia_invariato_il_residuo()
+    {
+        var x = await PreparaAsync();
+        var r = await x.Admin.PostAsJsonAsync(Admin(x.AziendaA, "lista-lavori"),
+            new LavoroDaFareRequest(x.Potatura, "Rifacimento prato", x.Cliente, x.Villa, null, 600, null, null, null));
+        var voce = await Leggi<LavoroDaFareDto>(r);
+        var l = await Pianifica(x, Richiesta(x, Domani) with { LavoroDaFareId = voce.Id });
+        Task<LavoroDaFareDto> Voce() => x.Admin.GetFromJsonAsync<LavoroDaFareDto>(Admin(x.AziendaA, $"lista-lavori/{voce.Id}"), Json)!;
+        var prima = await Voce();
+
+        var spostato = await Leggi<LavoroPianificatoDto>(await x.Admin.PostAsJsonAsync(Sposta(x, l.Id), Spostamento(Oggi.AddDays(3))));
+        Assert.Equal((voce.Id, "Rifacimento prato"), (spostato.LavoroDaFareId, spostato.LavoroDaFareDescrizione));
+        var dopo = await Voce();
+        Assert.Equal((prima.MinutiPianificati, prima.MinutiResidui), (dopo.MinutiPianificati, dopo.MinutiResidui));
+    }
+
+    [Fact]
+    public async Task Sposta_rifiuta_lavori_e_destinazioni_non_ammessi()
+    {
+        var x = await PreparaAsync();
+        var anna = await AnnaAsync(x);
+        var l = await Pianifica(x, Richiesta(x, Domani));
+
+        // Validazione: data mancante, un solo id.
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await x.Admin.PostAsJsonAsync(Sposta(x, l.Id), new { daDipendenteId = x.LucaId, aDipendenteId = anna })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await x.Admin.PostAsJsonAsync(Sposta(x, l.Id), Spostamento(Domani, da: x.LucaId))).StatusCode);
+
+        // 409: destinazione già assegnata, origine non assegnata.
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await x.Admin.PostAsJsonAsync(Sposta(x, l.Id), Spostamento(Domani, x.LucaId, x.MarcoId))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await x.Admin.PostAsJsonAsync(Sposta(x, l.Id), Spostamento(Domani, anna, x.LucaId))).StatusCode);
+
+        // 400: destinazione disattivata, senza ore, di un'altra azienda, inesistente.
+        await Rifiutata(await x.Admin.PostAsJsonAsync(Sposta(x, l.Id), Spostamento(Domani, x.LucaId, x.DisattivatoId)), "aDipendenteId");
+        await Rifiutata(await x.Admin.PostAsJsonAsync(Sposta(x, l.Id), Spostamento(Domani, x.LucaId, x.SenzaOreId)), "aDipendenteId");
+        await Rifiutata(await x.Admin.PostAsJsonAsync(Sposta(x, l.Id), Spostamento(Domani, x.LucaId, x.CollegaBId)), "aDipendenteId");
+        await Rifiutata(await x.Admin.PostAsJsonAsync(Sposta(x, l.Id), Spostamento(Domani, x.LucaId, 999999)), "aDipendenteId");
+        Assert.Equal(Domani, (await Lavoro(x, l.Id)).Data);
+
+        // 409: lavoro già registrato da qualcuno.
+        var registrato = await Pianifica(x, Richiesta(x, Oggi));
+        await Registra(x.Luca, Op(x.AziendaA, "interventi"), Intervento(x, registrato.Id));
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await x.Admin.PostAsJsonAsync(Sposta(x, registrato.Id), Spostamento(Domani))).StatusCode);
+        Assert.Equal(Oggi, (await Lavoro(x, registrato.Id)).Data);
+
+        // 409: lavoro annullato.
+        await x.Admin.PostAsync(Admin(x.AziendaA, $"lavori-pianificati/{l.Id}/annulla"), null);
+        Assert.Equal(HttpStatusCode.Conflict, (await x.Admin.PostAsJsonAsync(Sposta(x, l.Id), Spostamento(Oggi.AddDays(2)))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Sposta_rispetta_permessi_e_isolamento_e_non_espone_prezzi()
+    {
+        var x = await PreparaAsync();
+        var l = await Pianifica(x, Richiesta(x, Domani));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await x.Luca.PostAsJsonAsync(Sposta(x, l.Id), Spostamento(Oggi.AddDays(2)))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await _f.Client("uid-estraneo", "estraneo@test.it").PostAsJsonAsync(Sposta(x, l.Id), Spostamento(Oggi.AddDays(2)))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await x.D.AdminB().PostAsJsonAsync(Admin(x.AziendaB, $"lavori-pianificati/{l.Id}/sposta"), Spostamento(Oggi.AddDays(2)))).StatusCode);
+        Assert.Equal(Domani, (await Lavoro(x, l.Id)).Data);
+
+        var json = await (await x.Admin.PostAsJsonAsync(Sposta(x, l.Id), Spostamento(Oggi.AddDays(2)))).Content.ReadAsStringAsync();
+        Assert.DoesNotContain("tariffa", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("importo", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("costo", json, StringComparison.OrdinalIgnoreCase);
+    }
 }

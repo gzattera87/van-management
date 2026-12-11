@@ -5,7 +5,7 @@ import { AziendaCorrenteService } from './azienda-corrente.service';
 import { daIso, isoData, spostaGiorni } from './formati';
 import {
   AssegnazioneLavoro, LavoroDaFare, LavoroDaFareInput, LavoroPianificato, LavoroPianificatoInput, Occupazione, PropostaInput,
-  PropostaSimulazione, Simulazione,
+  PropostaSimulazione, Simulazione, SpostaLavoroInput,
 } from './modelli';
 
 export interface FiltroLavori { dipendenteId?: number | null; clienteId?: number | null }
@@ -112,6 +112,42 @@ export function occupazioneAnteprima(s: Simulazione, esclusi: ReadonlySet<number
   };
 }
 
+/** Posizione di un lavoro nella griglia: giorno e, se nota, la persona (assente nell'elenco per giorno). */
+export interface PosizioneLavoro { data: string; dipendenteId?: number | null }
+
+/** Un lavoro si trascina se non è annullato e nessun assegnato lo ha già registrato. */
+export const trascinabile = (l: LavoroPianificato): boolean =>
+  l.stato !== 'Annullato' && l.dipendenti.every((a) => a.interventoId == null);
+
+/**
+ * Cosa chiedere al server per portare un lavoro dall'origine alla destinazione; null se non cambia nulla o se la persona
+ * di destinazione è già assegnata. Senza persona di destinazione (elenco per giorno) cambia solo la data.
+ */
+export function spostamento(l: LavoroPianificato, origine: PosizioneLavoro, destinazione: PosizioneLavoro): SpostaLavoroInput | null {
+  const a = destinazione.dipendenteId ?? null;
+  const da = origine.dipendenteId ?? null;
+  const cambiaPersona = a !== null && da !== null && a !== da;
+  if (cambiaPersona && l.dipendenti.some((x) => x.dipendenteId === a)) return null;
+  if (!cambiaPersona && destinazione.data === l.data) return null;
+  return cambiaPersona
+    ? { data: destinazione.data, daDipendenteId: da, aDipendenteId: a }
+    : { data: destinazione.data };
+}
+
+/** La richiesta che riporta il lavoro com'era prima di `req`. */
+export function inverso(req: SpostaLavoroInput, prima: LavoroPianificato): SpostaLavoroInput {
+  return req.aDipendenteId == null
+    ? { data: prima.data }
+    : { data: prima.data, daDipendenteId: req.aDipendenteId, aDipendenteId: req.daDipendenteId };
+}
+
+/** Il lavoro dopo lo spostamento, per l'aggiornamento ottimistico (`persona` è il nome del nuovo assegnato). */
+export function applicaSpostamento(l: LavoroPianificato, req: SpostaLavoroInput, persona?: { nome: string; cognome: string }): LavoroPianificato {
+  const dipendenti = req.aDipendenteId == null ? l.dipendenti : l.dipendenti.map((a) => a.dipendenteId !== req.daDipendenteId ? a
+    : { ...a, dipendenteId: req.aDipendenteId!, nome: persona?.nome ?? a.nome, cognome: persona?.cognome ?? a.cognome, assente: false });
+  return { ...l, data: req.data, dipendenti };
+}
+
 /** Lavori pianificati dell'azienda corrente (area amministrativa). */
 @Injectable({ providedIn: 'root' })
 export class PianificazioneService {
@@ -135,6 +171,8 @@ export class PianificazioneService {
 
   crea(x: LavoroPianificatoInput) { return firstValueFrom(this.http.post<LavoroPianificato>(this.url(), x)); }
   modifica(id: number, x: LavoroPianificatoInput) { return firstValueFrom(this.http.put<LavoroPianificato>(this.url(`/${id}`), x)); }
+  /** Sposta il lavoro su un'altra data e/o sostituisce un assegnato (trascinamento). */
+  sposta(id: number, x: SpostaLavoroInput) { return firstValueFrom(this.http.post<LavoroPianificato>(this.url(`/${id}/sposta`), x)); }
   duplica(id: number, data: string) { return firstValueFrom(this.http.post<LavoroPianificato>(this.url(`/${id}/duplica`), { data })); }
   annulla(id: number) { return firstValueFrom(this.http.post<LavoroPianificato>(this.url(`/${id}/annulla`), {})); }
   elimina(id: number) { return firstValueFrom(this.http.delete<void>(this.url(`/${id}`))); }

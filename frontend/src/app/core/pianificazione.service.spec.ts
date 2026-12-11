@@ -45,6 +45,15 @@ describe('PianificazioneService', () => {
     await con;
   });
 
+  it("sposta il lavoro con una POST su /sposta", async () => {
+    const s = TestBed.inject(PianificazioneService);
+    const p = s.sposta(7, { data: '2026-12-18', daDipendenteId: 10, aDipendenteId: 12 });
+    const r = http.expectOne(`${url}/7/sposta`);
+    expect([r.request.method, r.request.body]).toEqual(['POST', { data: '2026-12-18', daDipendenteId: 10, aDipendenteId: 12 }]);
+    r.flush({});
+    await p;
+  });
+
   it("chiede l'occupazione dell'intervallo, con il dipendente solo se scelto", async () => {
     const s = TestBed.inject(PianificazioneService);
     const tutti = s.occupazione('2026-11-30', '2027-01-10');

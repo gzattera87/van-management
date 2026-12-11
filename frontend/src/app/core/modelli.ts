@@ -620,6 +620,13 @@ export interface LavoroPianificatoInput {
   lavoroDaFareId?: number | null;
 }
 
+/** Spostamento di un lavoro: nuova data e/o sostituzione di un assegnato (i due id insieme o nessuno). */
+export interface SpostaLavoroInput {
+  data: string;
+  daDipendenteId?: number | null;
+  aDipendenteId?: number | null;
+}
+
 /** Occupazione di un dipendente in un giorno: minuti pianificati su capienza (ore di lavoro meno assenze). */
 export interface OccupazioneDipendente {
   dipendenteId: number;

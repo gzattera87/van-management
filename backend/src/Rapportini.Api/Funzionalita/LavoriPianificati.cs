@@ -15,6 +15,8 @@ public record AttivitaPrevistaRequest(int TipoAttivitaId, int? Minuti, string? D
 public record LavoroPianificatoRequest(DateOnly Data, TimeOnly? OraInizio, int ClienteId, int IndirizzoClienteId,
     List<int>? DipendentiIds, List<AttivitaPrevistaRequest>? Attivita, string? Note, int? LavoroDaFareId = null);
 public record DuplicaLavoroRequest(DateOnly Data);
+/// <summary>Spostamento atomico: nuova data e/o sostituzione di un assegnato (i due id insieme o nessuno).</summary>
+public record SpostaLavoroRequest(DateOnly Data, int? DaDipendenteId, int? ADipendenteId);
 
 /// <summary>Stato del lavoro per un assegnato: si calcola in lettura, non si salva.</summary>
 public enum StatoAssegnazione { DaFare, Svolto, NonSvolto }
@@ -52,6 +54,16 @@ public sealed class LavoroPianificatoValidator : AbstractValidator<LavoroPianifi
 public sealed class DuplicaLavoroValidator : AbstractValidator<DuplicaLavoroRequest>
 {
     public DuplicaLavoroValidator() => RuleFor(x => x.Data).NotEqual(default(DateOnly)).WithMessage("Indica la data");
+}
+
+public sealed class SpostaLavoroValidator : AbstractValidator<SpostaLavoroRequest>
+{
+    public SpostaLavoroValidator()
+    {
+        RuleFor(x => x.Data).NotEqual(default(DateOnly)).WithMessage("Indica la data");
+        RuleFor(x => x.DaDipendenteId).Must((x, _) => x.DaDipendenteId.HasValue == x.ADipendenteId.HasValue)
+            .WithMessage("Indica sia il dipendente di origine sia quello di destinazione");
+    }
 }
 
 /// <summary>
@@ -126,6 +138,8 @@ public static class LavoriPianificatiEndpoints
     public const string LavoroAnnullato = "Il lavoro è annullato";
     public const string GiaSvolto = "Non puoi togliere un dipendente che ha già svolto il lavoro";
     public const string ConInterventi = "Il lavoro ha interventi collegati: annullalo invece di eliminarlo";
+    public const string GiaRegistrato = "Il lavoro è già stato registrato: modificalo dal modulo";
+    public const string PianificazioneCambiata = "La pianificazione è cambiata: ricarica la settimana";
 
     /// <summary>Dipendenze degli endpoint, raccolte per non ripeterle.</summary>
     public sealed record Servizi(RapportiniDbContext Db, ContestoRichiesta Ctx, ValidatoreLavoro Validatore,
@@ -207,6 +221,53 @@ public static class LavoriPianificatiEndpoints
                 l.Note, voceId);
             return await CreaAsync(copia, s, ct);
         }).Valida<DuplicaLavoroRequest>();
+
+        // Spostamento da trascinamento: tocca solo la data e un'assegnazione, senza riconvalidare il resto del lavoro.
+        g.MapPost("/{id:int}/sposta", async (int id, SpostaLavoroRequest req, [AsParameters] Servizi s, CancellationToken ct) =>
+        {
+            await using var tx = await s.Db.Database.BeginTransactionAsync(ct);
+            await BloccaAsync(s.Db, s.Ctx.AziendaId, id, condiviso: false, ct);
+            var l = await PerModificaAsync(s.Db, id, ct);
+            if (l is null) return Results.NotFound();
+            if (l.Stato == StatoLavoroPianificato.Annullato) return Esiti.Conflitto(LavoroAnnullato);
+            if (l.Assegnazioni.Any(a => a.InterventoId != null)) return Esiti.Conflitto(GiaRegistrato);
+
+            // Con la stessa persona come origine e destinazione si cambia solo la data.
+            AssegnazioneLavoro? origine = null;
+            if (req.DaDipendenteId is { } da)
+            {
+                origine = l.Assegnazioni.FirstOrDefault(x => x.DipendenteId == da);
+                if (origine is null) return Esiti.Conflitto(PianificazioneCambiata);
+                if (req.ADipendenteId == da) origine = null;
+            }
+            if (origine is not null)
+            {
+                var a = req.ADipendenteId!.Value;
+                var dest = await s.Db.Dipendenti.AsNoTracking().FirstOrDefaultAsync(d => d.Id == a, ct);
+                if (dest is null) return Esiti.Campo("aDipendenteId", "Dipendente non trovato");
+                if (l.Assegnazioni.Any(x => x.DipendenteId == a))
+                    return Esiti.Conflitto($"{dest.Nome} {dest.Cognome} è già assegnato a questo lavoro");
+                if (!dest.Attivo) return Esiti.Campo("aDipendenteId", $"{dest.Nome} {dest.Cognome} è disattivato");
+                if (!dest.RegistraOre) return Esiti.Campo("aDipendenteId", $"{dest.Nome} {dest.Cognome} non registra ore");
+            }
+
+            if (origine is null && l.Data == req.Data) return Results.Ok(await LeggiAsync(id, s, ct));
+
+            var prima = Istantanea(l, l.Cliente!.Nome);
+            l.Data = req.Data;
+            if (origine is not null)
+            {
+                l.Assegnazioni.Remove(origine);
+                l.Assegnazioni.Add(new AssegnazioneLavoro { AziendaId = l.AziendaId, DipendenteId = req.ADipendenteId!.Value });
+            }
+            l.Sequenza++;
+            l.ModificatoDaId = s.Ctx.DipendenteId;
+            await s.Db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            await NotificaAsync(prima, Istantanea(l, l.Cliente.Nome), s, ct);
+            return Results.Ok(await LeggiAsync(id, s, ct));
+        }).Valida<SpostaLavoroRequest>();
 
         g.MapPost("/{id:int}/annulla", async (int id, [AsParameters] Servizi s, CancellationToken ct) =>
         {
