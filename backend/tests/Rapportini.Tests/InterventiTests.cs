@@ -445,6 +445,41 @@ public class InterventiTests(PostgresFixture pg) : IAsyncLifetime
         Assert.True((await Errori(senza)).TryGetProperty("dipendenteId", out _));
     }
 
+    // --- Giornata di un dipendente (area amministrativa) ---
+
+    [Fact]
+    public async Task Giornata_admin_solo_interventi_del_dipendente_e_della_data_con_avvisi()
+    {
+        var (d, a, b) = await PreparaAsync();
+        var perLuca = await Registra(a.Operatore, a.Id, Intervento(a, attivita: [new { tipoAttivitaId = a.Tosatura, minuti = 540 }]));
+        var secondo = await Registra(a.Operatore, a.Id, Intervento(a, attivita: [new { tipoAttivitaId = a.Tosatura, minuti = 90 }]));
+        await Registra(a.Operatore, a.Id, Intervento(a, data: Ieri.AddDays(-1)));
+        await Registra(a.Admin, a.Id, Intervento(a));
+
+        var elenco = (await a.Admin.GetFromJsonAsync<List<InterventoAdminDto>>(
+            Admin(a.Id, $"interventi/giornata?dipendenteId={a.OperatoreId}&data={Ieri:yyyy-MM-dd}"), Json))!;
+        Assert.Equal([perLuca.Id, secondo.Id], elenco.Select(i => i.Id));
+        Assert.All(elenco, i => Assert.Equal(a.OperatoreId, i.DipendenteId));
+        Assert.All(elenco, i => Assert.Equal(["oltre-10-ore"], i.Avvisi));
+        Assert.True(elenco[0].ImportoTotale > 0);
+
+        var soloAdmin = (await a.Admin.GetFromJsonAsync<List<InterventoAdminDto>>(
+            Admin(a.Id, $"interventi/giornata?dipendenteId={a.AdminId}&data={Ieri:yyyy-MM-dd}"), Json))!;
+        Assert.Single(soloAdmin);
+        Assert.Empty(soloAdmin[0].Avvisi);
+
+        // Dipendente di un'altra azienda o inesistente: 400 sul campo; senza dipendenteId: 400.
+        foreach (var id in new[] { b.OperatoreId, 0 })
+            Assert.True((await Errori(await a.Admin.GetAsync(
+                Admin(a.Id, $"interventi/giornata?dipendenteId={id}&data={Ieri:yyyy-MM-dd}")))).TryGetProperty("dipendenteId", out _));
+        Assert.True((await Errori(await a.Admin.GetAsync(Admin(a.Id, $"interventi/giornata?data={Ieri:yyyy-MM-dd}")))).TryGetProperty("dipendenteId", out _));
+
+        // Operatore: 403. Admin di un'altra azienda (non dipendente di A): 404.
+        var url = Admin(a.Id, $"interventi/giornata?dipendenteId={a.OperatoreId}&data={Ieri:yyyy-MM-dd}");
+        Assert.Equal(HttpStatusCode.Forbidden, (await a.Operatore.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await b.Admin.GetAsync(url)).StatusCode);
+    }
+
     [Fact]
     public async Task Vista_amministrativa_filtrata_per_mese_dipendente_e_cliente_con_totali()
     {

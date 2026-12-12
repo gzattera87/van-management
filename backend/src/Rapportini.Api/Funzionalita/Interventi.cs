@@ -374,6 +374,19 @@ public static class InterventiEndpoints
                 p, n, totali));
         });
 
+        // Giornata di un dipendente: interventi di quella data, con importi e avvisi come nell'elenco personale.
+        g.MapGet("/giornata", async (int? dipendenteId, DateOnly? data, RapportiniDbContext db, CancellationToken ct) =>
+        {
+            if (dipendenteId is not { } dip) return Esiti.Campo("dipendenteId", "Indica il dipendente");
+            if (data is not { } giorno) return Esiti.Campo("data", "Indica la data");
+            if (!await db.Dipendenti.AnyAsync(d => d.Id == dip, ct)) return Esiti.Campo("dipendenteId", "Dipendente non trovato");
+
+            var elenco = await ConDettagli(db).Where(i => i.DipendenteId == dip && i.Data == giorno).OrderBy(i => i.Id).ToListAsync(ct);
+            var assente = (await GiornateAssenzaAsync(db, giorno, giorno, dip, ct)).Count > 0;
+            var minuti = elenco.Sum(i => i.MinutiTotali);
+            return Results.Ok(elenco.Select(i => DtoAdmin(i, Avvisi(minuti, assente))).ToList());
+        });
+
         g.MapGet("/{id:int}", async (int id, RapportiniDbContext db, CancellationToken ct) =>
         {
             var i = await ConDettagli(db).FirstOrDefaultAsync(x => x.Id == id, ct);

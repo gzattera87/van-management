@@ -121,6 +121,7 @@ admin.MapGroup("/lavori-pianificati").MapLavoriPianificati();
 admin.MapGroup("/lavori-pianificati").MapSimulazionePianificazione();
 admin.MapGroup("/lista-lavori").MapListaLavori();
 azienda.MapGroup("/agenda").MapAgenda();
+admin.MapGroup("/agenda").MapAgendaAdmin();
 azienda.MapGroup("/calendario").MapCalendario();
 admin.MapGroup("/dipendenti").MapRevocaCalendario();
 admin.MapGroup("/dipendenti").MapInvitoDipendente();

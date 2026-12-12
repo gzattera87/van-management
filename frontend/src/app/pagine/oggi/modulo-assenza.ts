@@ -1,14 +1,16 @@
-import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { addIcons } from 'ionicons';
 import { add, remove } from 'ionicons/icons';
 import {
-  AlertController, IonButton, IonChip, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonText, IonToggle,
+  AlertController, IonButton, IonChip, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonSelect, IonSelectOption, IonText,
+  IonToggle,
 } from '@ionic/angular';
-import { AssenzeService, COLORI_ASSENZA, descriviAssenza } from '../../core/assenze.service';
+import { AdminAssenzeService, AssenzeService, COLORI_ASSENZA, descriviAssenza } from '../../core/assenze.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { durata, etichettaGiorno } from '../../core/formati';
 import { Assenza, AssenzaInput, TIPI_ASSENZA, TipoAssenza } from '../../core/modelli';
+import { PersonaScelta } from '../../core/persone.service';
 
 /** Quanto restituisce il server: le assenze create, quella modificata, niente dopo l'eliminazione. */
 type DatoEsito = Assenza[] | Assenza | void;
@@ -18,10 +20,16 @@ export interface EsitoAssenza { ruolo: 'salvato' | 'eliminato'; dato: DatoEsito 
  * Modulo di un'assenza propria: tipo, giornata intera o ore, nota. In creazione si può indicare "fino al" per registrare
  * più giorni (il server salta fine settimana e festivi). Lo usano la finestra di modifica e la schermata di aggiunta:
  * "Salva" è di chi lo ospita, che riceve l'`esito`.
+ *
+ * Con `dipendenteId` l'Amministratore registra per un'altra persona (API amministrative); con `persone` il modulo mostra il
+ * campo "Persona" in creazione, altrimenti la persona la sceglie chi lo ospita (scheda "Ferie o permessi").
  */
 @Component({
   selector: 'app-modulo-assenza',
-  imports: [FormsModule, IonButton, IonList, IonItem, IonLabel, IonInput, IonToggle, IonChip, IonIcon, IonNote, IonText],
+  imports: [
+    FormsModule, IonButton, IonList, IonItem, IonLabel, IonInput, IonToggle, IonChip, IonIcon, IonNote, IonText, IonSelect,
+    IonSelectOption,
+  ],
   styles: `
     :host { display: block; }
     .tipi { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px; }
@@ -32,6 +40,16 @@ export interface EsitoAssenza { ruolo: 'salvato' | 'eliminato'; dato: DatoEsito 
   template: `
     <ion-list lines="full">
       <ion-item lines="none"><ion-label><h2 data-testid="giorno-assenza">{{ etichetta() }}</h2></ion-label></ion-item>
+      @if (persone().length && !dato()) {
+        <ion-item>
+          <ion-select label="Persona" interface="popover" [value]="selezionata()" (ionChange)="scegli($event.detail.value)"
+            data-testid="campo-persona-assenza">
+            @for (p of persone(); track p.id) { <ion-select-option [value]="p.id">{{ p.nome }}</ion-select-option> }
+          </ion-select>
+        </ion-item>
+      } @else if (dato() && perConto()) {
+        <ion-item lines="none"><ion-label>Persona: <span data-testid="persona-assenza">{{ dato()!.dipendenteNome }}</span></ion-label></ion-item>
+      }
       <div class="tipi" role="radiogroup" aria-label="Tipo di assenza">
         @for (t of tipi; track t) {
           <ion-chip [outline]="tipo() !== t" [class.scelto]="tipo() === t" [style.--background]="tipo() === t ? colori[t] : null"
@@ -75,13 +93,24 @@ export interface EsitoAssenza { ruolo: 'salvato' | 'eliminato'; dato: DatoEsito 
 export class ModuloAssenza implements OnInit {
   private readonly alert = inject(AlertController);
   private readonly api = inject(AssenzeService);
+  private readonly apiAdmin = inject(AdminAssenzeService);
 
   /** Giorno della nuova assenza; in modifica vale quello di `dato`. */
   readonly data = input('');
   readonly dato = input<Assenza>();
   /** Passo delle durate in minuti. */
   readonly passo = input(15);
+  /** Persona dell'assenza se non è chi la registra (solo Amministratore); null/assente = la propria. */
+  readonly dipendenteId = input<number | null>(null);
+  /** Persone tra cui scegliere in creazione; vuoto = nessun campo "Persona" nel modulo. */
+  readonly persone = input<PersonaScelta[]>([]);
+  /** Id di chi registra: nel campo "Persona" rappresenta "me stesso". */
+  readonly proprioId = input<number | null>(null);
   readonly esito = output<EsitoAssenza>();
+  /** Persona scelta (segue `dipendenteId` quando cambia dall'esterno); null = la propria. */
+  private readonly scelta = linkedSignal(() => this.dipendenteId());
+  readonly perConto = computed(() => this.scelta() !== null);
+  readonly selezionata = computed(() => this.scelta() ?? this.proprioId());
   readonly giorno = computed(() => this.dato()?.data ?? this.data());
 
   readonly tipi = TIPI_ASSENZA;
@@ -109,6 +138,8 @@ export class ModuloAssenza implements OnInit {
     this.note = d.note ?? '';
   }
 
+  scegli(id: number) { this.scelta.set(id === this.proprioId() ? null : id); }
+
   etichetta() { return this.giorno() ? etichettaGiorno(this.giorno()) : ''; }
 
   cambia(verso: 1 | -1) {
@@ -131,7 +162,12 @@ export class ModuloAssenza implements OnInit {
   salva() {
     const x = this.richiesta();
     const d = this.dato();
-    return this.esegui(() => (d ? this.api.modifica(d.id, x) : this.api.crea(x)), 'salvato');
+    const persona = this.scelta();
+    return this.esegui(() => {
+      if (!persona) return d ? this.api.modifica(d.id, x) : this.api.crea(x);
+      // Per conto di altri: in creazione indica la persona, in modifica la persona resta quella dell'assenza.
+      return d ? this.apiAdmin.modifica(d.id, x) : this.apiAdmin.crea({ ...x, dipendenteId: persona });
+    }, 'salvato');
   }
 
   async elimina() {
@@ -144,7 +180,7 @@ export class ModuloAssenza implements OnInit {
     });
     await a.present();
     if ((await a.onDidDismiss()).role !== 'destructive') return;
-    await this.esegui(() => this.api.elimina(d.id), 'eliminato');
+    await this.esegui(() => (this.scelta() ? this.apiAdmin : this.api).elimina(d.id), 'eliminato');
   }
 
   private async esegui(azione: () => Promise<DatoEsito>, ruolo: EsitoAssenza['ruolo']) {

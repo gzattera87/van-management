@@ -14,6 +14,8 @@ export interface BozzaIntervento {
   note: string;
   kmManuali: string | number;
   colleghiIds: number[];
+  /** Altra persona per cui l'Amministratore sta registrando; assente = sé stesso. */
+  dipendenteId?: number | null;
 }
 
 export const RITARDO_BOZZA_MS = 500;

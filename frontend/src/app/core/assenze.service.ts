@@ -54,6 +54,24 @@ export class AssenzeService {
   elimina(id: number) { return firstValueFrom(this.http.delete<void>(this.url(`/${id}`))); }
 }
 
+/** Assenze di qualunque dipendente (area amministrativa e scheda Oggi dell'Amministratore). */
+@Injectable({ providedIn: 'root' })
+export class AdminAssenzeService {
+  private readonly http = inject(HttpClient);
+  private readonly azienda = inject(AziendaCorrenteService);
+  private url(p = '') { return this.azienda.url(`admin/assenze${p}`); }
+
+  /** Assenze di un dipendente dal giorno `dal` al giorno `al` compresi. */
+  elenco(dal: string, al: string, dipendenteId: number) {
+    return firstValueFrom(this.http.get<Assenza[]>(this.url(), { params: { dal, al, dipendenteId } }));
+  }
+  /** `dipendenteId` obbligatorio: l'assenza è di quel dipendente. */
+  crea(x: AssenzaInput & { dipendenteId: number }) { return firstValueFrom(this.http.post<Assenza[]>(this.url(), x)); }
+  /** Senza `dipendenteId`: la persona dell'assenza non cambia. */
+  modifica(id: number, x: Omit<AssenzaInput, 'dipendenteId'>) { return firstValueFrom(this.http.put<Assenza>(this.url(`/${id}`), x)); }
+  elimina(id: number) { return firstValueFrom(this.http.delete<void>(this.url(`/${id}`))); }
+}
+
 /** Prospetto ore del mese per le paghe (area amministrativa). */
 @Injectable({ providedIn: 'root' })
 export class ProspettoOreService {

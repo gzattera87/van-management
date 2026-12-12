@@ -4,15 +4,16 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { ActionSheetController, ModalController, ToastController, provideIonicAngular } from '@ionic/angular';
 import { vi } from 'vitest';
 import { AgendaService } from '../../core/agenda.service';
-import { AssenzeService } from '../../core/assenze.service';
+import { AdminAssenzeService, AssenzeService } from '../../core/assenze.service';
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
 import { CodaService } from '../../core/coda.service';
 import { oggiIso, spostaGiorni } from '../../core/formati';
-import { InterventiService, ProposteService } from '../../core/interventi.service';
-import { AgendaVoce } from '../../core/modelli';
+import { AdminInterventiService, InterventiService, ProposteService } from '../../core/interventi.service';
+import { AgendaVoce, InterventoAdmin } from '../../core/modelli';
 import { StatoMeseService } from '../../core/periodi.service';
+import { PersoneService } from '../../core/persone.service';
 import { ModaleAssenza } from './modale-assenza';
 import { OggiPage } from './oggi.page';
 
@@ -29,23 +30,37 @@ describe('OggiPage: lavori pianificati', () => {
   let risposta: { voci: AgendaVoce[]; datiDel: Date | null };
   const agenda = {
     elenco: vi.fn(async (dal: string, al = dal) => ({ ...risposta, voci: risposta.voci.filter((v) => v.data >= dal && v.data <= al) })),
+    elencoDi: vi.fn(async (_id: number, dal: string, al = dal) => risposta.voci.filter((v) => v.data >= dal && v.data <= al)),
     ics: vi.fn(async () => ({ blob: new Blob(['x']), nome: 'lavoro-1.ics' })),
   };
   const coda = { elementi: signal<unknown[]>([]), inviati: signal(0) };
   let modificabile = true;
+  const persone = [{ id: 1, nome: 'Anna Neri (io)' }, { id: 2, nome: 'Luca Bianchi' }, { id: 3, nome: 'Marco Verdi' }];
+  const proposte = vi.fn(async () => []);
+  const interventiPersonali = vi.fn(async () => []);
+  const assenzePersonali = vi.fn(async () => []);
+  const giornata = vi.fn(async (): Promise<InterventoAdmin[]> => []);
+  const assenzeAdmin = vi.fn(async () => []);
 
-  async function monta(dataLink: string | null = null) {
+  async function monta(dataLink: string | null = null, opz: { admin?: boolean; dipendente?: string } = {}) {
+    const admin = opz.admin ?? false;
+    const query: Record<string, string> = { ...(dataLink ? { data: dataLink } : {}), ...(opz.dipendente ? { dipendente: opz.dipendente } : {}) };
     await TestBed.configureTestingModule({
       imports: [OggiPage],
       providers: [
         provideRouter([]), provideIonicAngular(),
-        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(dataLink ? { data: dataLink } : {}) } } },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
         { provide: AgendaService, useValue: agenda },
         { provide: CodaService, useValue: coda },
-        { provide: AziendaCorrenteService, useValue: { registraOre: signal(true), aziendaId: signal(1) } },
-        { provide: InterventiService, useValue: { elenco: async () => [] } },
-        { provide: ProposteService, useValue: { elenco: async () => [] } },
-        { provide: AssenzeService, useValue: { elenco: async () => [] } },
+        { provide: AziendaCorrenteService, useValue: {
+          registraOre: signal(true), aziendaId: signal(1), amministratore: signal(admin), corrente: signal({ dipendenteId: 1 }),
+        } },
+        { provide: PersoneService, useValue: { elenco: async () => (admin ? persone : []) } },
+        { provide: InterventiService, useValue: { elenco: interventiPersonali } },
+        { provide: AdminInterventiService, useValue: { giornata } },
+        { provide: ProposteService, useValue: { elenco: proposte } },
+        { provide: AssenzeService, useValue: { elenco: assenzePersonali } },
+        { provide: AdminAssenzeService, useValue: { elenco: assenzeAdmin } },
         { provide: StatoMeseService, useValue: { leggi: async () => ({ modificabile }) } },
         { provide: CataloghiService, useValue: { cataloghi: signal(null), carica: async () => undefined } },
         { provide: ClientiService, useValue: { clienti: signal(null), carica: async () => undefined } },
@@ -58,11 +73,11 @@ describe('OggiPage: lavori pianificati', () => {
       await new Promise((r) => setTimeout(r));
       fixture.detectChanges();
     };
-    pagina.ionViewWillEnter();
+    await pagina.ionViewWillEnter();
     await aggiorna();
     const el = fixture.nativeElement as HTMLElement;
     const tutti = (id: string) => Array.from(el.querySelectorAll(`[data-testid="${id}"]`));
-    return { pagina, el, tutti, aggiorna };
+    return { pagina, el, tutti, aggiorna, fixture };
   }
 
   beforeEach(() => {
@@ -230,6 +245,127 @@ describe('OggiPage: lavori pianificati', () => {
       const props = (crea.mock.calls[0][0] as unknown as { componentProps: { dato: unknown; data: string } }).componentProps;
       expect(props.dato).toBe(assenza);
       expect(props.data).toBe(lunedi);
+    });
+  });
+
+  describe('filtro "Persona" dell\'Amministratore', () => {
+    const voceAdmin = (id: number, minuti: number, avvisi: string[] = []) => ({
+      id, data: oggi, dipendenteId: 2, dipendenteNome: 'Luca Bianchi', clienteId: 12, clienteNome: 'Giulia Verdi', indirizzoClienteId: 41,
+      indirizzo: 'Via Roma 1', indirizzoEtichetta: 'Villa', mezzoId: null, mezzoNome: null, kmManuali: null, note: null, minutiTotali: minuti,
+      attivita: [{ tipoAttivitaId: 1, nome: 'Tosatura', minuti, descrizione: null, tariffaApplicata: 32, importo: 99 }],
+      attrezzature: [], avvisi, importoTotale: 99,
+    }) as unknown as InterventoAdmin;
+
+    it('è preimpostato su sé stesso e mostra la giornata personale', async () => {
+      const { pagina, tutti } = await monta(null, { admin: true });
+      expect(tutti('filtro-persona').length).toBe(1);
+      expect(pagina.persona()).toBeNull();
+      expect(pagina.selezionata()).toBe(1);
+      expect(pagina.persone().map((p) => p.id)).toEqual([1, 2, 3]);
+      expect(interventiPersonali).toHaveBeenCalledWith(oggi);
+      expect(giornata).not.toHaveBeenCalled();
+      expect(agenda.elenco).toHaveBeenCalled();
+    });
+
+    it('all\'Operatore non compare, anche con ?dipendente= nell\'URL, e legge solo i propri dati', async () => {
+      const { pagina, tutti } = await monta(null, { admin: false, dipendente: '2' });
+      expect(tutti('filtro-persona').length).toBe(0);
+      expect(pagina.persona()).toBeNull();
+      expect(giornata).not.toHaveBeenCalled();
+      expect(assenzeAdmin).not.toHaveBeenCalled();
+      expect(agenda.elencoDi).not.toHaveBeenCalled();
+    });
+
+    it('ignora un param non valido o uguale a sé stesso', async () => {
+      expect((await monta(null, { admin: true, dipendente: '99' })).pagina.persona()).toBeNull();
+      TestBed.resetTestingModule();
+      expect((await monta(null, { admin: true, dipendente: '1' })).pagina.persona()).toBeNull();
+      TestBed.resetTestingModule();
+      expect((await monta(null, { admin: true, dipendente: 'abc' })).pagina.persona()).toBeNull();
+    });
+
+    it('con un\'altra persona legge interventi, assenze e agenda dalle API admin, senza proposte né coda', async () => {
+      giornata.mockResolvedValue([voceAdmin(7, 660, ['oltre-10-ore'])]);
+      coda.elementi.set([{ chiave: 'k', stato: 'DaInviare', payload: { data: oggi, lavoroPianificatoId: 1, attivita: [], attrezzature: [] } }]);
+      const { pagina, tutti } = await monta(null, { admin: true, dipendente: '2' });
+      expect(pagina.persona()).toBe(2);
+      expect(giornata).toHaveBeenCalledWith(2, oggi);
+      expect(assenzeAdmin).toHaveBeenCalledWith(oggi, oggi, 2);
+      expect(agenda.elencoDi).toHaveBeenCalledWith(2, oggi, spostaGiorni(oggi, 14));
+      expect(interventiPersonali).not.toHaveBeenCalled();
+      expect(assenzePersonali).not.toHaveBeenCalled();
+      expect(proposte).not.toHaveBeenCalled();
+      expect(agenda.elenco).not.toHaveBeenCalled();
+      // Totale e avviso sono della persona; niente card della coda né "Da inviare".
+      expect(tutti('totale-ore')[0].textContent).toBe('11 h');
+      expect(tutti('avviso-10-ore').length).toBe(1);
+      expect(tutti('card-coda').length).toBe(0);
+      expect(tutti('card-proposta').length).toBe(0);
+      expect(tutti('card-intervento')[0].textContent).not.toContain('99');
+      expect(tutti('giorno')[0].textContent).toContain('Luca Bianchi');
+      expect(tutti('card-lavoro').length).toBe(1);
+      expect(tutti('card-prossimo').length).toBe(1);
+    });
+
+    it('conserva la persona cambiando giorno e tornando a oggi', async () => {
+      const { pagina } = await monta(null, { admin: true, dipendente: '2' });
+      const naviga = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      await pagina.sposta(-1);
+      expect(naviga).toHaveBeenLastCalledWith([], { queryParams: { data: spostaGiorni(oggi, -1), dipendente: 2 }, replaceUrl: true });
+      await pagina.tornaAOggi();
+      expect(naviga).toHaveBeenLastCalledWith([], { queryParams: { data: oggi, dipendente: 2 }, replaceUrl: true });
+      expect(giornata).toHaveBeenLastCalledWith(2, oggi);
+    });
+
+    it('scegliere un\'altra persona aggiorna l\'URL e ricarica; scegliere sé stesso toglie il param', async () => {
+      const { pagina } = await monta(null, { admin: true });
+      const naviga = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      await pagina.scegli(3);
+      expect(pagina.persona()).toBe(3);
+      expect(naviga).toHaveBeenLastCalledWith([], { queryParams: { data: oggi, dipendente: 3 }, replaceUrl: true });
+      expect(giornata).toHaveBeenLastCalledWith(3, oggi);
+      await pagina.scegli(1);
+      expect(pagina.persona()).toBeNull();
+      expect(naviga).toHaveBeenLastCalledWith([], { queryParams: { data: oggi, dipendente: null }, replaceUrl: true });
+    });
+
+    it('"Registra", il "+" e le card portano la persona al modulo', async () => {
+      giornata.mockResolvedValue([voceAdmin(7, 120)]);
+      const { pagina } = await monta(null, { admin: true, dipendente: '2' });
+      const naviga = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      await pagina.registra(pagina.lavori()[0]);
+      expect(naviga).toHaveBeenLastCalledWith(['/oggi', 'nuovo'], { queryParams: { lavoro: 1, data: oggi, dipendente: 2 } });
+      await pagina.nuovo();
+      expect(naviga).toHaveBeenLastCalledWith(['/oggi', 'aggiungi'], { queryParams: { data: oggi, dipendente: 2 } });
+      await pagina.apri(pagina.interventi()[0]);
+      expect(naviga).toHaveBeenLastCalledWith(['/oggi', 7], { queryParams: { dipendente: 2 } });
+    });
+
+    it('il menu non offre le copie con un\'altra persona', async () => {
+      giornata.mockResolvedValue([voceAdmin(7, 120)]);
+      const { pagina } = await monta(spostaGiorni(oggi, -1), { admin: true, dipendente: '2' });
+      const crea = vi.spyOn(TestBed.inject(ActionSheetController), 'create').mockResolvedValue({
+        present: async () => undefined, onDidDismiss: async () => ({ data: undefined, role: 'cancel' }),
+      } as never);
+      await pagina.menu();
+      expect(((crea.mock.calls[0][0] as { buttons: { text: string }[] }).buttons).map((b) => b.text)).toEqual(['Annulla']);
+    });
+
+    it('la modale di assenza riceve la persona e, in creazione, l\'elenco delle persone', async () => {
+      const { pagina } = await monta('2030-01-07', { admin: true, dipendente: '2' });
+      const crea = vi.spyOn(TestBed.inject(ModalController), 'create').mockResolvedValue({
+        present: async () => undefined, onWillDismiss: async () => ({ data: undefined, role: 'annulla' }),
+      } as never);
+      await pagina.nuovo();
+      let props = (crea.mock.calls[0][0] as unknown as { componentProps: Record<string, unknown> }).componentProps;
+      expect(props['dipendenteId']).toBe(2);
+      expect((props['persone'] as { id: number }[]).map((p) => p.id)).toEqual([1, 2, 3]);
+      expect(props['proprioId']).toBe(1);
+
+      await pagina.apriAssenza({ id: 5, data: '2030-01-07', tipo: 'Permesso', giornataIntera: false, minuti: 120, note: null } as never);
+      props = (crea.mock.calls[1][0] as unknown as { componentProps: Record<string, unknown> }).componentProps;
+      expect(props['dipendenteId']).toBe(2);
+      expect(props['persone']).toEqual([]);
     });
   });
 });

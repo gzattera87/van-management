@@ -4,8 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { environment } from '../../environments/environment';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import { durata, oggiIso, spostaGiorni } from './formati';
-import { AdminInterventiService, GIORNI_CACHE, InterventiService, ProposteService } from './interventi.service';
-import { Intervento, InterventoInput } from './modelli';
+import { AdminInterventiService, daAdmin, GIORNI_CACHE, InterventiService, ProposteService } from './interventi.service';
+import { Intervento, InterventoAdmin, InterventoInput } from './modelli';
 
 const base = `${environment.apiBase}/api/v1/aziende/5`;
 const input: InterventoInput = {
@@ -146,6 +146,39 @@ describe('InterventiService', () => {
     const p = s.elenco({ anno: 2026, mese: 11, clienteId: 7, dipendenteId: null, anomalie: false });
     http.expectOne(`${base}/admin/interventi?anno=2026&mese=11&clienteId=7`).flush({ elementi: [] });
     await p;
+  });
+});
+
+describe('giornata di un altro dipendente', () => {
+  it('legge dall\'area amministrativa', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    await TestBed.inject(AziendaCorrenteService).imposta(5);
+    const p = TestBed.inject(AdminInterventiService).giornata(9, '2026-12-11');
+    const r = http.expectOne((x) => x.url === `${base}/admin/interventi/giornata`);
+    expect(r.request.params.get('dipendenteId')).toBe('9');
+    expect(r.request.params.get('data')).toBe('2026-12-11');
+    r.flush([{ id: 1 }]);
+    expect(await p).toEqual([{ id: 1 }] as InterventoAdmin[]);
+    http.verify();
+  });
+
+  it('daAdmin tiene i campi dell\'intervento e scarta tariffe, costi e importi', () => {
+    const admin = {
+      id: 3, data: '2026-12-11', dipendenteId: 9, dipendenteNome: 'Luca Bianchi', clienteId: 1, clienteNome: 'Giulia Verdi',
+      indirizzoClienteId: 2, indirizzo: 'Via Roma 12', indirizzoEtichetta: 'Villa', mezzoId: 4, mezzoNome: 'Furgone', kmManuali: null,
+      note: 'Siepe', minutiTotali: 210, kmTrasferta: 12.4, costoKmApplicato: 0.45, distanzaMancante: false, importoManodopera: 112,
+      importoAttrezzature: 20, importoTrasferta: 5.58, importoTotale: 137.58, creatoDaId: 1, modificatoDaId: 1, modificatoIl: 'x',
+      attivita: [{ tipoAttivitaId: 6, nome: 'Tosatura', minuti: 120, descrizione: null, tariffaApplicata: 32, importo: 64 }],
+      attrezzature: [{ attrezzaturaId: 7, nome: 'Decespugliatore', unitaMisura: 'h', quantita: 2, tipoCostoApplicato: 'Orario', costoApplicato: 5, importo: 10 }],
+      avvisi: ['oltre-10-ore'],
+    } as unknown as InterventoAdmin;
+    const i = daAdmin(admin);
+    expect(i).toMatchObject({ id: 3, clienteNome: 'Giulia Verdi', minutiTotali: 210, avvisi: ['oltre-10-ore'] });
+    expect(i.attivita).toEqual([{ tipoAttivitaId: 6, nome: 'Tosatura', minuti: 120, descrizione: null }]);
+    expect(i.attrezzature).toEqual([{ attrezzaturaId: 7, nome: 'Decespugliatore', unitaMisura: 'h', quantita: 2 }]);
+    const testo = JSON.stringify(i).toLowerCase();
+    for (const vietata of ['tariffa', 'costo', 'importo', 'dipendente']) expect(testo).not.toContain(vietata);
   });
 });
 

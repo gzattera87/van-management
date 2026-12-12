@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { IonButton, IonButtons, IonContent, IonHeader, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
 import { Assenza } from '../../core/modelli';
+import { PersonaScelta } from '../../core/persone.service';
 import { EsitoAssenza, ModuloAssenza } from './modulo-assenza';
 
 /** Finestra di modifica di un'assenza propria. Si chiude con `salvato` o `eliminato`. */
@@ -18,7 +19,7 @@ import { EsitoAssenza, ModuloAssenza } from './modulo-assenza';
       </ion-toolbar>
     </ion-header>
     <ion-content>
-      <app-modulo-assenza #modulo [data]="data" [dato]="dato" [passo]="passo" (esito)="chiudi($event)" />
+      <app-modulo-assenza #modulo [data]="data" [dato]="dato" [passo]="passo" [dipendenteId]="dipendenteId" [persone]="persone" [proprioId]="proprioId" (esito)="chiudi($event)" />
     </ion-content>`,
 })
 export class ModaleAssenza {
@@ -28,6 +29,10 @@ export class ModaleAssenza {
   data = '';
   dato?: Assenza;
   passo = 15;
+  /** Solo Amministratore: persona dell'assenza (null = la propria), persone tra cui scegliere in creazione, id proprio. */
+  dipendenteId: number | null = null;
+  persone: PersonaScelta[] = [];
+  proprioId: number | null = null;
 
   annulla() { return this.modal.dismiss(undefined, 'annulla'); }
 

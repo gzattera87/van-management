@@ -28,6 +28,22 @@ describe('AgendaService', () => {
   const richiesta = (azienda = 5) => vi.waitFor(() => http.expectOne((r) => r.url === `${base(azienda)}/agenda`));
   const senzaRete = async (azienda = 5) => (await richiesta(azienda)).error(new ProgressEvent('error'), { status: 0 });
 
+  it('elencoDi legge l\'agenda di un altro dipendente dall\'area amministrativa, senza copia locale', async () => {
+    const p = agenda.elencoDi(9, '2026-12-17', '2026-12-18');
+    const r = http.expectOne((x) => x.url === `${base(5)}/admin/agenda`);
+    expect(r.request.params.get('dipendenteId')).toBe('9');
+    expect(r.request.params.get('dal')).toBe('2026-12-17');
+    expect(r.request.params.get('al')).toBe('2026-12-18');
+    r.flush([voce(1, '2026-12-17')]);
+    expect((await p).map((v) => v.lavoroId)).toEqual([1]);
+
+    // Senza rete l'errore resta: non c'è copia locale per conto di altri.
+    const offline = agenda.elencoDi(9, '2026-12-17');
+    const rifiuto = expect(offline).rejects.toMatchObject({ status: 0 });
+    http.expectOne((x) => x.url === `${base(5)}/admin/agenda`).error(new ProgressEvent('error'), { status: 0 });
+    await rifiuto;
+  });
+
   it('senza rete restituisce l\'ultima copia dell\'azienda con l\'ora dei dati', async () => {
     const online = agenda.elenco('2026-12-17', '2026-12-18');
     (await richiesta()).flush([voce(1, '2026-12-17'), voce(2, '2026-12-18')]);

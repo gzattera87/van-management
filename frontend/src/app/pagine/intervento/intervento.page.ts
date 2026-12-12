@@ -19,11 +19,12 @@ import { CodaService } from '../../core/coda.service';
 import { ConnessioneService } from '../../core/connessione.service';
 import { erroreDiRete, messaggioErroreApi } from '../../core/errori';
 import { durata, etichettaGiorno, oggiIso } from '../../core/formati';
-import { AdminInterventiService, InterventiService, ProposteService } from '../../core/interventi.service';
+import { AdminInterventiService, daAdmin, InterventiService, ProposteService } from '../../core/interventi.service';
 import {
   AgendaVoce, AVVISO_ASSENZA, AVVISO_OLTRE_10_ORE, ClienteOperatore, Intervento, InterventoInput, IndirizzoOperatore, Proposta, Suggerimenti,
 } from '../../core/modelli';
 import { NotificheService } from '../../core/notifiche.service';
+import { PersonaScelta, PersoneService } from '../../core/persone.service';
 import { IndirizzoVicino, PosizioneService } from '../../core/posizione.service';
 import { CreazioneInLineaService } from '../../shared/creazione-in-linea/creazione-in-linea.service';
 import { LookupNuovoDirective, NUOVO } from '../../shared/creazione-in-linea/lookup-nuovo.directive';
@@ -43,6 +44,9 @@ export const DURATE_RAPIDE = [30, 60, 120, 240, 480];
 const normalizza = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
 const etichettaDurata = (m: number) => (m < 60 ? `${m}'` : `${m / 60} h`);
 /** Errori dell'API o dell'app (es. proposta non più disponibile). */
+/** Per registrare per un'altra persona si usano sempre le API amministrative: niente coda sul telefono. */
+const SERVE_CONNESSIONE_PER_ALTRI = 'Per registrare per un\'altra persona serve la connessione';
+
 const messaggio = (e: unknown) => (e instanceof Error && !(e instanceof HttpErrorResponse) ? e.message : messaggioErroreApi(e));
 /** yyyy-MM-dd → "02/12". */
 const giornoMese = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
@@ -65,6 +69,8 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
  * con `?proposta=<id>` si conferma una proposta di un collega modificandone le durate; con `?lavoro=<id>` si registra
  * un lavoro pianificato, precompilato e collegato (la bozza non si usa né si tocca).
  * Con la rotta `/oggi/aggiungi` (data `schede`, dal "+" di Oggi) una seconda scheda registra ferie e permessi.
+ * L'Amministratore sceglie la "Persona" per cui registrare (`?dipendente=<id>`, dal filtro di Oggi): con un'altra persona
+ * (`perConto`) legge e salva con le API amministrative e non usa colleghi presenti né coda offline.
  */
 @Component({
   selector: 'app-intervento',
@@ -105,8 +111,22 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
     </ion-header>
 
     <ion-content>
+      @if (mostraPersona()) {
+        <ion-list lines="full">
+          <ion-item>
+            <ion-select label="Persona" interface="popover" [value]="personaSelezionata()" [disabled]="!!lavoro()"
+              (ionChange)="scegliPersona($event.detail.value)" data-testid="campo-persona">
+              @for (p of persone(); track p.id) { <ion-select-option [value]="p.id">{{ p.nome }}</ion-select-option> }
+            </ion-select>
+          </ion-item>
+        </ion-list>
+      } @else if (perConto() && !nuovo()) {
+        <ion-list lines="full">
+          <ion-item><ion-label>Persona: <span data-testid="persona-intervento">{{ nomePersona() }}</span></ion-label></ion-item>
+        </ion-list>
+      }
       @if (scheda() === 'assenza') {
-        <app-modulo-assenza [data]="giornoAssenza()" [passo]="passo()" (esito)="assenzaSalvata($event)" />
+        <app-modulo-assenza [data]="giornoAssenza()" [passo]="passo()" [dipendenteId]="perConto()" (esito)="assenzaSalvata($event)" />
       } @else {
       <ion-list lines="full">
         @if (proposta(); as p) {
@@ -300,7 +320,7 @@ function chip<T extends { id: number }>(catalogo: T[], frequenti: number[]): T[]
               <ion-segment-button value="nessuno" data-testid="mezzo-nessuno"><ion-label>Nessuno (con un collega)</ion-label></ion-segment-button>
             </ion-segment>
           </ion-item>
-          @if (!admin() && colleghi().length) {
+          @if (!admin() && !perConto() && colleghi().length) {
             <ion-list-header><ion-label>Con me c'erano…</ion-label></ion-list-header>
             <div class="chips" data-testid="chip-colleghi">
               @for (c of colleghi(); track c.id) {
@@ -371,6 +391,7 @@ export class InterventoPage implements ViewWillEnter {
   private readonly alert = inject(AlertController);
   private readonly toast = inject(ToastController);
   private readonly creazione = inject(CreazioneInLineaService);
+  private readonly personeSrv = inject(PersoneService);
   /** Il ruolo, non la rotta (`admin`): solo l'Amministratore crea anagrafiche dai campi di scelta. */
   readonly azienda = inject(AziendaCorrenteService);
   readonly NUOVO = NUOVO;
@@ -383,6 +404,11 @@ export class InterventoPage implements ViewWillEnter {
   readonly id = signal<number | null>(null);
   /** Modifica dall'area amministrativa: API con gli interventi di tutti, ritorno all'elenco del mese. */
   readonly admin = signal(false);
+  /** Altra persona per cui l'Amministratore registra (`?dipendente=`); null = sé stesso. */
+  readonly perConto = signal<number | null>(null);
+  /** Persone selezionabili dall'Amministratore: sé stesso per primo. */
+  readonly persone = signal<PersonaScelta[]>([]);
+  readonly nomePersona = computed(() => this.persone().find((p) => p.id === this.perConto())?.nome ?? '');
   /** Proposta di un collega da confermare con modifiche. */
   readonly proposta = signal<Proposta | null>(null);
   /** Intervento ancora nella coda del dispositivo (`?coda=<chiave>`): si modifica o si scarta solo sul telefono. */
@@ -427,6 +453,9 @@ export class InterventoPage implements ViewWillEnter {
 
   /** Nuovo intervento dell'utente (non modifica, non area amministrativa, non proposta). */
   readonly nuovo = computed(() => !this.id() && !this.admin() && !this.proposta() && !this.chiaveCoda());
+  /** Il campo "Persona" c'è solo per l'Amministratore, in creazione dalla scheda Oggi. */
+  readonly mostraPersona = computed(() => this.azienda.amministratore() && !this.admin() && this.nuovo() && this.persone().length > 0);
+  readonly personaSelezionata = computed(() => this.perConto() ?? this.azienda.corrente()?.dipendenteId ?? null);
   readonly titolo = computed(() => this.scheda() === 'assenza' ? 'Nuova assenza'
     : this.proposta() ? 'Conferma proposta'
     : this.chiaveCoda() ? (this.erroreCoda() ? 'Da correggere' : 'Da inviare')
@@ -502,6 +531,7 @@ export class InterventoPage implements ViewWillEnter {
   private readonly statoBozza = computed<BozzaIntervento>(() => ({
     data: this.data(), clienteId: this.clienteId(), indirizzoId: this.indirizzoId(), righe: this.righe(),
     utilizzi: this.utilizzi(), mezzo: this.mezzo(), note: this.note(), kmManuali: this.kmManuali(), colleghiIds: this.colleghiIds(),
+    ...(this.perConto() ? { dipendenteId: this.perConto() } : {}),
   }));
   /** La bozza si scrive solo dopo la scelta Riprendi/Scarta e solo se l'utente ha cambiato qualcosa. */
   private readonly bozzaAttiva = signal(false);
@@ -549,8 +579,10 @@ export class InterventoPage implements ViewWillEnter {
     this.chiaveCoda.set(chiave);
 
     try {
-      await Promise.all([this.cataloghiSrv.carica(), this.clientiSrv.carica()]);
-      if (id) this.applica(this.admin() ? await this.adminApi.leggi(id) : await this.api.leggi(id));
+      await Promise.all([this.cataloghiSrv.carica(), this.clientiSrv.carica(), this.caricaPersone()]);
+      // L'altra persona conta solo per l'Amministratore, solo se è una persona del filtro e non dalla rotta del Mese.
+      if (!this.admin()) this.perConto.set(this.personaValida(q.get('dipendente')));
+      if (id) this.applica(this.admin() ? await this.adminApi.leggi(id) : this.perConto() ? daAdmin(await this.adminApi.leggi(id)) : await this.api.leggi(id));
       else if (chiave) await this.applicaCoda(chiave);
       else if (propostaId) await this.applicaProposta(propostaId);
       else if (lavoroId) await this.applicaLavoro(lavoroId);
@@ -560,8 +592,28 @@ export class InterventoPage implements ViewWillEnter {
     }
   }
 
+  private async caricaPersone() {
+    try {
+      this.persone.set(this.azienda.amministratore() ? await this.personeSrv.elenco() : []);
+    } catch {
+      this.persone.set([]);
+    }
+  }
+
+  private personaValida(param: string | null): number | null {
+    const id = Number(param);
+    if (!param || !Number.isInteger(id) || id === this.azienda.corrente()?.dipendenteId) return null;
+    return this.persone().some((p) => p.id === id) ? id : null;
+  }
+
+  /** Cambia la persona del campo "Persona"; sé stesso = registrazione personale. */
+  scegliPersona(id: number) {
+    this.perConto.set(id === this.azienda.corrente()?.dipendenteId ? null : id);
+  }
+
   private reimposta() {
     this.bozzaAttiva.set(false);
+    this.perConto.set(null);
     this.originale.set(null);
     this.proposta.set(null);
     this.lavoro.set(null);
@@ -622,7 +674,9 @@ export class InterventoPage implements ViewWillEnter {
    * resta da inserire. Le attività nel frattempo disattivate si omettono.
    */
   private async applicaLavoro(id: number) {
-    const v = (await this.agenda.elenco(this.data())).voci.find((x) => x.lavoroId === id);
+    const persona = this.perConto();
+    const voci = persona ? await this.agenda.elencoDi(persona, this.data(), this.data()) : (await this.agenda.elenco(this.data())).voci;
+    const v = voci.find((x) => x.lavoroId === id);
     if (!v) throw new Error('Lavoro pianificato non più disponibile');
     this.proponi();
     this.lavoro.set(v);
@@ -692,6 +746,7 @@ export class InterventoPage implements ViewWillEnter {
     this.note.set(b.note ?? '');
     this.kmManuali.set(b.kmManuali ?? '');
     this.colleghiIds.set(b.colleghiIds ?? []);
+    this.perConto.set(this.personaValida(b.dipendenteId ? String(b.dipendenteId) : null));
     this.altroAperto = !!b.note || (b.kmManuali !== '' && b.kmManuali !== null);
     this.rigaIniziale = false;
   }
@@ -926,7 +981,7 @@ export class InterventoPage implements ViewWillEnter {
       attivita: this.righeRichiesta(),
       attrezzature: this.utilizzi().map((u) => ({ attrezzaturaId: u.attrezzaturaId, quantita: this.quantita(u)! })),
       // L'amministratore che corregge non tocca le proposte del dipendente.
-      ...(this.admin() ? {} : { colleghiIds: this.colleghiIds() }),
+      ...(this.admin() || this.perConto() ? {} : { colleghiIds: this.colleghiIds() }),
       ...this.richiestaCollegamento(),
     };
   }
@@ -960,7 +1015,7 @@ export class InterventoPage implements ViewWillEnter {
         return;
       }
       const salvato = p ? await this.proposteApi.conferma(p.id, this.righeRichiesta())
-        : id && this.admin() ? await this.adminApi.modifica(id, this.richiesta())
+        : id && (this.admin() || this.perConto()) ? await this.adminApi.modifica(id, this.richiesta())
           : id ? await this.api.modifica(id, this.richiesta()) : await this.creaOAccoda();
       const nuovo = this.nuovo();
       // Si scarta solo la bozza di questo modulo: da un lavoro pianificato quella salvata è di un altro intervento.
@@ -990,6 +1045,7 @@ export class InterventoPage implements ViewWillEnter {
    * coda con la stessa chiave, così se il server l'aveva salvato il reinvio non crea un doppione. Null = in coda.
    */
   private async creaOAccoda(): Promise<Intervento | null> {
+    if (this.perConto()) return this.creaPerConto();
     const richiesta = { ...this.richiesta(), chiaveClient: crypto.randomUUID() };
     if (this.connessione.online()) {
       try {
@@ -1002,6 +1058,18 @@ export class InterventoPage implements ViewWillEnter {
     await this.coda.accoda(richiesta, richiesta.chiaveClient);
     this.api.ricordaMezzoUsato(richiesta.mezzoId);
     return null;
+  }
+
+  /** Per un'altra persona: solo online con le API amministrative (la persona è indicata, la modifica non la cambia). */
+  private async creaPerConto(): Promise<Intervento> {
+    if (!this.connessione.online()) throw new Error(SERVE_CONNESSIONE_PER_ALTRI);
+    try {
+      return daAdmin(await this.adminApi.crea({ ...this.richiesta(), dipendenteId: this.perConto()! }));
+    } catch (e) {
+      if (erroreDiRete(e) || (e instanceof HttpErrorResponse && [502, 503, 504].includes(e.status)))
+        throw new Error(SERVE_CONNESSIONE_PER_ALTRI);
+      throw e;
+    }
   }
 
   /** Ferie o permesso registrati dalla seconda scheda: conferma e ritorno alla giornata. */
@@ -1028,7 +1096,7 @@ export class InterventoPage implements ViewWillEnter {
         await this.indietro(this.data());
         return;
       }
-      await (this.admin() ? this.adminApi.elimina(id!) : this.api.elimina(id!));
+      await (this.admin() || this.perConto() ? this.adminApi.elimina(id!) : this.api.elimina(id!));
       await this.avvisa('Intervento eliminato', 'medium');
       await this.indietro(this.data());
     } catch (e) {
@@ -1041,7 +1109,7 @@ export class InterventoPage implements ViewWillEnter {
     const [anno, mese] = data.split('-').map(Number);
     return this.admin()
       ? this.nav.navigateBack(['/mese', 'interventi'], { queryParams: { anno, mese, intervento: this.id() } })
-      : this.nav.navigateBack(['/oggi'], { queryParams: { data } });
+      : this.nav.navigateBack(['/oggi'], { queryParams: { data, ...(this.perConto() ? { dipendente: this.perConto() } : {}) } });
   }
 
   /** 409 = mese chiuso: lo si dice chiaramente, il modulo non si può salvare. */

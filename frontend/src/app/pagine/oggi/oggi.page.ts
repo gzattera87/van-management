@@ -8,11 +8,11 @@ import {
 } from 'ionicons/icons';
 import {
   ActionSheetController, AlertController, IonBadge, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle,
-  IonCardTitle, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonNote, IonText, IonTitle,
+  IonCardTitle, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonNote, IonSelect, IonSelectOption, IonText, IonTitle,
   IonToolbar, ModalController, ToastController, ViewWillEnter,
 } from '@ionic/angular';
 import { AgendaService, GIORNI_AGENDA } from '../../core/agenda.service';
-import { AssenzeService, COLORI_ASSENZA, messaggioAssenzeSalvate } from '../../core/assenze.service';
+import { AdminAssenzeService, AssenzeService, COLORI_ASSENZA, messaggioAssenzeSalvate } from '../../core/assenze.service';
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { CataloghiService } from '../../core/cataloghi.service';
 import { ClientiService } from '../../core/clienti.service';
@@ -20,9 +20,10 @@ import { CodaService, ElementoCodaAzienda, vistaElemento } from '../../core/coda
 import { messaggioErroreApi } from '../../core/errori';
 import { scaricaFile } from '../../core/file';
 import { durata, etichettaGiorno, giornoEOra, numeroIt, oggiIso, oraBreve, spostaGiorni } from '../../core/formati';
-import { InterventiService, ProposteService } from '../../core/interventi.service';
+import { AdminInterventiService, daAdmin, InterventiService, ProposteService } from '../../core/interventi.service';
 import { AgendaVoce, Assenza, AVVISO_OLTRE_10_ORE, Intervento, Proposta } from '../../core/modelli';
 import { StatoMeseService } from '../../core/periodi.service';
+import { PersonaScelta, PersoneService } from '../../core/persone.service';
 import { ModaleAssenza } from './modale-assenza';
 
 /**
@@ -36,7 +37,7 @@ import { ModaleAssenza } from './modale-assenza';
   selector: 'app-oggi',
   imports: [
     IonHeader, IonToolbar, IonButtons, IonButton, IonIcon, IonTitle, IonContent, IonCard, IonCardHeader, IonCardTitle,
-    IonCardSubtitle, IonCardContent, IonNote, IonText, IonFab, IonFabButton, IonBadge,
+    IonCardSubtitle, IonCardContent, IonNote, IonText, IonFab, IonFabButton, IonBadge, IonSelect, IonSelectOption,
   ],
   styles: `
     .totale { text-align: center; padding: 8px 16px 0; }
@@ -54,6 +55,7 @@ import { ModaleAssenza } from './modale-assenza';
     .in-coda { border-left: 4px solid var(--ion-color-warning); }
     .in-coda.da-correggere { border-left-color: var(--ion-color-danger); }
     .in-coda ion-badge { float: right; }
+    .filtro-persona { padding: 0 16px; }
   `,
   template: `
     <ion-header>
@@ -67,6 +69,14 @@ import { ModaleAssenza } from './modale-assenza';
           <ion-button (click)="menu()" aria-label="Altre azioni" data-testid="menu-giornata"><ion-icon slot="icon-only" name="ellipsis-vertical" /></ion-button>
         </ion-buttons>
       </ion-toolbar>
+      @if (mostraFiltro()) {
+        <ion-toolbar>
+          <ion-select class="filtro-persona" label="Persona" interface="popover" [value]="selezionata()"
+            (ionChange)="scegli($event.detail.value)" data-testid="filtro-persona">
+            @for (p of persone(); track p.id) { <ion-select-option [value]="p.id">{{ p.nome }}</ion-select-option> }
+          </ion-select>
+        </ion-toolbar>
+      }
     </ion-header>
 
     <ion-content>
@@ -252,6 +262,9 @@ export class OggiPage implements ViewWillEnter {
   private readonly coda = inject(CodaService);
   private readonly agenda = inject(AgendaService);
   private readonly azienda = inject(AziendaCorrenteService);
+  private readonly adminApi = inject(AdminInterventiService);
+  private readonly adminAssenzeApi = inject(AdminAssenzeService);
+  private readonly personeApi = inject(PersoneService);
 
   readonly colori = COLORI_ASSENZA;
   readonly data = signal(oggiIso());
@@ -267,18 +280,26 @@ export class OggiPage implements ViewWillEnter {
   /** Ora della copia locale dell'agenda, quando manca la rete. */
   readonly agendaDel = signal<Date | null>(null);
   /** Lavori con un intervento ancora in coda: non si registrano di nuovo. */
-  readonly lavoriInCoda = computed(() => new Set(this.coda.elementi().map((e) => e.payload.lavoroPianificatoId)));
+  readonly lavoriInCoda = computed(() => new Set(this.persona() ? [] : this.coda.elementi().map((e) => e.payload.lavoroPianificatoId)));
   readonly giornoEOra = giornoEOra;
   readonly etichettaGiorno = etichettaGiorno;
   readonly caricato = signal(false);
   readonly inCorso = signal(false);
   /** Il mese della giornata accetta nuovi interventi e modifiche (per il ruolo corrente). */
   readonly modificabile = signal(true);
-  readonly etichetta = computed(() => etichettaGiorno(this.data()));
+  /** Persone selezionabili dall'Amministratore: sé stesso per primo. Vuoto per l'Operatore. */
+  readonly persone = signal<PersonaScelta[]>([]);
+  /** Altra persona di cui si vede la giornata (`?dipendente=`); null = la propria. */
+  readonly persona = signal<number | null>(null);
+  readonly mostraFiltro = computed(() => this.azienda.amministratore() && this.persone().length > 0);
+  readonly selezionata = computed(() => this.persona() ?? this.azienda.corrente()?.dipendenteId ?? null);
+  private readonly nomePersona = computed(() => this.persone().find((p) => p.id === this.persona())?.nome ?? '');
+  /** "Ieri · Luca Bianchi" con un'altra persona selezionata. */
+  readonly etichetta = computed(() => [etichettaGiorno(this.data()), this.persona() ? this.nomePersona() : ''].filter(Boolean).join(' · '));
   readonly eOggi = computed(() => this.data() === oggiIso());
   readonly futuro = computed(() => this.data() > oggiIso());
   /** Interventi della giornata ancora sul dispositivo (coda dell'azienda corrente), con i nomi dalle copie locali. */
-  readonly inCoda = computed(() => this.coda.elementi()
+  readonly inCoda = computed(() => (this.persona() ? [] : this.coda.elementi())
     .filter((e) => e.payload.data === this.data())
     .map((elemento) => ({ elemento, vista: vistaElemento(elemento, this.cataloghi.cataloghi(), this.clienti.clienti()) })));
   /** Il totale conta anche gli interventi non ancora inviati. */
@@ -304,11 +325,40 @@ export class OggiPage implements ViewWillEnter {
   }
 
   /** `?data=` arriva dallo Storico, dal modulo dopo il salvataggio o da una notifica (anche per un giorno futuro). */
-  ionViewWillEnter() {
-    const d = this.route.snapshot.queryParamMap.get('data');
+  async ionViewWillEnter() {
+    const q = this.route.snapshot.queryParamMap;
+    const d = q.get('data');
     if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) this.data.set(d);
+    await this.caricaPersone();
+    this.persona.set(this.personaValida(q.get('dipendente')));
     void this.carica();
   }
+
+  private async caricaPersone() {
+    try {
+      this.persone.set(await this.personeApi.elenco());
+    } catch {
+      this.persone.set([]);
+    }
+  }
+
+  /** Il param `dipendente` conta solo per l'Amministratore e solo se è una persona del filtro diversa da sé. */
+  private personaValida(param: string | null): number | null {
+    const id = Number(param);
+    if (!param || !Number.isInteger(id) || id === this.azienda.corrente()?.dipendenteId) return null;
+    return this.azienda.amministratore() && this.persone().some((p) => p.id === id) ? id : null;
+  }
+
+  /** Sceglie la persona del filtro; la propria giornata torna senza il param. */
+  async scegli(id: number) {
+    const p = id === this.azienda.corrente()?.dipendenteId ? null : id;
+    if (p === this.persona()) return;
+    this.persona.set(p);
+    await this.router.navigate([], { queryParams: this.paramUrl(), replaceUrl: true });
+    await this.carica();
+  }
+
+  private paramUrl(data = this.data()) { return { data, dipendente: this.persona() }; }
 
   /** Sposta di `giorni` giorni, anche oltre oggi e senza limite. */
   async sposta(giorni: number) {
@@ -319,12 +369,13 @@ export class OggiPage implements ViewWillEnter {
 
   private async vaiA(data: string) {
     this.data.set(data);
-    await this.router.navigate([], { queryParams: { data }, replaceUrl: true });
+    await this.router.navigate([], { queryParams: this.paramUrl(data), replaceUrl: true });
     await this.carica();
   }
 
   async carica() {
     const data = this.data();
+    const persona = this.persona();
     void this.caricaProposte(data);
     void this.caricaAssenze(data);
     void this.caricaAgenda(data);
@@ -333,8 +384,8 @@ export class OggiPage implements ViewWillEnter {
     if (!this.clienti.clienti()) void this.clienti.carica().catch(() => undefined);
     try {
       void this.verificaMese(data);
-      const elenco = await this.api.elenco(data);
-      if (data === this.data()) this.interventi.set(elenco);
+      const elenco = persona ? (await this.adminApi.giornata(persona, data)).map(daAdmin) : await this.api.elenco(data);
+      if (data === this.data() && persona === this.persona()) this.interventi.set(elenco);
     } catch (e) {
       this.interventi.set([]);
       await this.avvisa(messaggioErroreApi(e), 'danger');
@@ -345,9 +396,11 @@ export class OggiPage implements ViewWillEnter {
 
   /** Le proposte non devono impedire di vedere la giornata: in caso di errore non si mostrano. */
   private async caricaProposte(data: string) {
+    // Le proposte sono dell'utente collegato: con un'altra persona non si mostrano.
+    if (this.persona()) { this.proposte.set([]); return; }
     try {
       const elenco = await this.proposteApi.elenco(data);
-      if (data === this.data()) this.proposte.set(elenco);
+      if (data === this.data() && !this.persona()) this.proposte.set(elenco);
     } catch {
       if (data === this.data()) this.proposte.set([]);
     }
@@ -355,11 +408,12 @@ export class OggiPage implements ViewWillEnter {
 
   /** Come le proposte: un errore non impedisce di vedere gli interventi. */
   private async caricaAssenze(data: string) {
+    const persona = this.persona();
     try {
-      const elenco = await this.assenzeApi.elenco(data);
-      if (data === this.data()) this.assenze.set(elenco);
+      const elenco = persona ? await this.adminAssenzeApi.elenco(data, data, persona) : await this.assenzeApi.elenco(data);
+      if (data === this.data() && persona === this.persona()) this.assenze.set(elenco);
     } catch {
-      if (data === this.data()) this.assenze.set([]);
+      if (data === this.data() && persona === this.persona()) this.assenze.set([]);
     }
   }
 
@@ -368,12 +422,17 @@ export class OggiPage implements ViewWillEnter {
     const oggi = oggiIso();
     let voci: AgendaVoce[] = [];
     let datiDel: Date | null = null;
-    if (this.azienda.registraOre()) {
+    const persona = this.persona();
+    const al = data === oggi ? spostaGiorni(oggi, GIORNI_AGENDA) : data;
+    if (persona) {
+      // Per conto di altri solo online e senza copia locale.
+      try { voci = await this.agenda.elencoDi(persona, data, al); } catch { /* senza agenda */ }
+    } else if (this.azienda.registraOre()) {
       try {
-        ({ voci, datiDel } = await this.agenda.elenco(data, data === oggi ? spostaGiorni(oggi, GIORNI_AGENDA) : data));
+        ({ voci, datiDel } = await this.agenda.elenco(data, al));
       } catch { /* senza agenda */ }
     }
-    if (data !== this.data()) return;
+    if (data !== this.data() || persona !== this.persona()) return;
     this.lavori.set(voci.filter((v) => v.data === data));
     this.prossimi.set(data === oggi ? voci.filter((v) => v.data > oggi) : []);
     this.agendaDel.set(datiDel);
@@ -397,7 +456,8 @@ export class OggiPage implements ViewWillEnter {
   }
 
   registra(v: AgendaVoce) {
-    return this.router.navigate(['/oggi', 'nuovo'], { queryParams: { lavoro: v.lavoroId, data: v.data } });
+    const persona = this.persona();
+    return this.router.navigate(['/oggi', 'nuovo'], { queryParams: { lavoro: v.lavoroId, data: v.data, ...(persona ? { dipendente: persona } : {}) } });
   }
 
   async aggiungiAlCalendario(v: AgendaVoce) {
@@ -427,7 +487,7 @@ export class OggiPage implements ViewWillEnter {
   nuovo() {
     return this.futuro()
       ? this.apriModaleAssenza()
-      : this.router.navigate(['/oggi', 'aggiungi'], { queryParams: { data: this.data() } });
+      : this.router.navigate(['/oggi', 'aggiungi'], { queryParams: { data: this.data(), ...(this.persona() ? { dipendente: this.persona() } : {}) } });
   }
   apriCoda(e: ElementoCodaAzienda) { return this.router.navigate(['/oggi', 'nuovo'], { queryParams: { coda: e.chiave } }); }
 
@@ -460,7 +520,10 @@ export class OggiPage implements ViewWillEnter {
       await this.avvisa(err instanceof Error ? err.message : messaggioErroreApi(err), 'danger');
     }
   }
-  apri(i: Intervento) { return this.router.navigate(['/oggi', i.id]); }
+  apri(i: Intervento) {
+    const persona = this.persona();
+    return persona ? this.router.navigate(['/oggi', i.id], { queryParams: { dipendente: persona } }) : this.router.navigate(['/oggi', i.id]);
+  }
 
   // --- Assenze ---
 
@@ -470,7 +533,14 @@ export class OggiPage implements ViewWillEnter {
   private async apriModaleAssenza(dato?: Assenza) {
     let passo = 15;
     try { passo = (await this.cataloghi.carica()).passoMinuti; } catch { /* passo predefinito: decide il server */ }
-    const m = await this.modal.create({ component: ModaleAssenza, componentProps: { data: this.data(), dato, passo } });
+    // Per l'Amministratore la modale mostra la persona: da scegliere in creazione, fissa in modifica.
+    const m = await this.modal.create({
+      component: ModaleAssenza,
+      componentProps: {
+        data: this.data(), dato, passo, dipendenteId: this.persona(),
+        persone: dato || !this.mostraFiltro() ? [] : this.persone(), proprioId: this.azienda.corrente()?.dipendenteId ?? null,
+      },
+    });
     await m.present();
     const { data, role } = await m.onWillDismiss<Assenza[] | Assenza | undefined>();
     if (role === 'salvato') {
@@ -500,9 +570,10 @@ export class OggiPage implements ViewWillEnter {
 
   async menu() {
     const buttons: { text: string; role?: string; data?: string; htmlAttributes?: Record<string, string> }[] = [];
-    if (this.modificabile() && !this.futuro())
+    // La copia di giornata riguarda solo i propri interventi.
+    if (this.modificabile() && !this.futuro() && !this.persona())
       buttons.push({ text: 'Copia un altro giorno…', data: 'altro', htmlAttributes: { 'data-testid': 'copia-altro-giorno' } });
-    if (!this.eOggi() && !this.futuro() && this.interventi().length)
+    if (!this.eOggi() && !this.futuro() && !this.persona() && this.interventi().length)
       buttons.push({ text: 'Copia su oggi', data: 'oggi', htmlAttributes: { 'data-testid': 'copia-su-oggi' } });
     buttons.push({ text: 'Annulla', role: 'cancel' });
     const s = await this.actionSheet.create({ header: this.etichetta(), buttons });

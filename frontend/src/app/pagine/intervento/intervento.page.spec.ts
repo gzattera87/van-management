@@ -1,7 +1,8 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { ModalController, NavController, ToastController, provideIonicAngular } from '@ionic/angular';
+import { AlertController, ModalController, NavController, ToastController, provideIonicAngular } from '@ionic/angular';
 import { vi } from 'vitest';
 import { AgendaService } from '../../core/agenda.service';
 import { AnagraficheService } from '../../core/anagrafiche.service';
@@ -13,8 +14,9 @@ import { ClientiService } from '../../core/clienti.service';
 import { CodaService } from '../../core/coda.service';
 import { ConnessioneService } from '../../core/connessione.service';
 import { oggiIso } from '../../core/formati';
-import { InterventiService } from '../../core/interventi.service';
+import { AdminInterventiService, InterventiService } from '../../core/interventi.service';
 import { NotificheService } from '../../core/notifiche.service';
+import { PersoneService } from '../../core/persone.service';
 import { CreazioneInLineaService } from '../../shared/creazione-in-linea/creazione-in-linea.service';
 import { NUOVO } from '../../shared/creazione-in-linea/lookup-nuovo.directive';
 import { InterventoPage } from './intervento.page';
@@ -40,6 +42,18 @@ describe('InterventoPage: registrazione da un lavoro pianificato', () => {
   const coda = { accoda: vi.fn(async () => undefined), modifica: vi.fn(async () => undefined), leggi: vi.fn() };
   const online = signal(true);
   const amministratore = signal(false);
+  const persone = [{ id: 1, nome: 'Anna Neri (io)' }, { id: 2, nome: 'Luca Bianchi' }, { id: 3, nome: 'Marco Verdi' }];
+  const adminApi = {
+    crea: vi.fn(async () => ({ id: 70, data: oggi, avvisi: [], dipendenteId: 2, attivita: [], attrezzature: [] })),
+    modifica: vi.fn(async () => ({ id: 70, data: oggi, avvisi: [], dipendenteId: 2, attivita: [], attrezzature: [] })),
+    leggi: vi.fn(async () => ({
+      id: 70, data: oggi, clienteId: 12, clienteNome: 'Giulia Verdi', indirizzoClienteId: 41, indirizzo: 'Via Roma 1', indirizzoEtichetta: null,
+      mezzoId: null, mezzoNome: null, kmManuali: null, note: null, minutiTotali: 60, avvisi: [], dipendenteId: 2, dipendenteNome: 'Luca Bianchi',
+      attivita: [{ tipoAttivitaId: 1, nome: 'Potatura', minuti: 60, descrizione: null, tariffaApplicata: 30, importo: 30 }], attrezzature: [],
+    })),
+    elimina: vi.fn(async () => undefined),
+  };
+  const elencoDi = vi.fn(async () => [lavoro]);
   const crea = vi.fn();
   const toast = { create: vi.fn(async () => ({ present: async () => undefined })) };
   const modali = { create: vi.fn() };
@@ -54,14 +68,16 @@ describe('InterventoPage: registrazione da un lavoro pianificato', () => {
   const clientiIniziali = clienti();
   let fixture: ComponentFixture<InterventoPage>;
 
-  async function monta(query: Record<string, string>, data: Record<string, unknown> = {}, creazioneVera = false) {
+  async function monta(query: Record<string, string>, data: Record<string, unknown> = {}, creazioneVera = false, id?: string) {
     await TestBed.configureTestingModule({
       imports: [InterventoPage],
       providers: [
         provideRouter([]), provideIonicAngular(),
-        { provide: ActivatedRoute, useValue: { snapshot: { data, paramMap: convertToParamMap({}), queryParamMap: convertToParamMap(query) } } },
+        { provide: ActivatedRoute, useValue: { snapshot: { data, paramMap: convertToParamMap(id ? { id } : {}), queryParamMap: convertToParamMap(query) } } },
         { provide: AssenzeService, useValue: {} },
-        { provide: AgendaService, useValue: { elenco: async () => ({ voci: [lavoro], datiDel: new Date() }) } },
+        { provide: AgendaService, useValue: { elenco: async () => ({ voci: [lavoro], datiDel: new Date() }), elencoDi } },
+        { provide: AdminInterventiService, useValue: adminApi },
+        { provide: PersoneService, useValue: { elenco: async () => persone } },
         { provide: InterventiService, useValue: api },
         { provide: BozzaInterventoService, useValue: bozza },
         { provide: CodaService, useValue: coda },
@@ -70,7 +86,7 @@ describe('InterventoPage: registrazione da un lavoro pianificato', () => {
         { provide: NavController, useValue: { navigateBack: vi.fn(async () => true), back: vi.fn() } },
         { provide: ToastController, useValue: toast },
         { provide: ModalController, useValue: modali },
-        { provide: AziendaCorrenteService, useValue: { amministratore } },
+        { provide: AziendaCorrenteService, useValue: { amministratore, corrente: signal({ dipendenteId: 1 }) } },
         { provide: AnagraficheService, useValue: {} },
         { provide: CataloghiService, useValue: { cataloghi, carica: async () => undefined } },
         { provide: ClientiService, useValue: { clienti, carica: async () => undefined } },
@@ -226,6 +242,158 @@ describe('InterventoPage: registrazione da un lavoro pianificato', () => {
     expect(api.crea).toHaveBeenCalledWith(expect.not.objectContaining({ lavoroPianificatoId: expect.anything() }));
   });
 
+
+  describe('per conto di un\'altra persona (Amministratore)', () => {
+    const compila = (p: InterventoPage) => {
+      p.clienteId.set(12);
+      p.indirizzoId.set(41);
+      p.mezzo.set('nessuno');
+      p.righe.set([{ tipoAttivitaId: 1, minuti: 60, descrizione: '' }]);
+    };
+    const indietro = () => TestBed.inject(NavController).navigateBack as ReturnType<typeof vi.fn>;
+
+    it('il campo "Persona" è preimpostato dal param e l\'Operatore non lo vede', async () => {
+      amministratore.set(true);
+      const p = await monta({ data: oggi, dipendente: '2' }, { schede: true });
+      expect(p.perConto()).toBe(2);
+      expect(p.personaSelezionata()).toBe(2);
+      expect(elemento('campo-persona')).not.toBeNull();
+
+      TestBed.resetTestingModule();
+      amministratore.set(false);
+      const o = await monta({ data: oggi, dipendente: '2' }, { schede: true });
+      expect(o.perConto()).toBeNull();
+      expect(elemento('campo-persona')).toBeNull();
+      expect(elemento('chip-colleghi')).toBeNull();
+    });
+
+    it('dalla rotta del Mese (admin) il modulo resta invariato: niente campo "Persona" né persona nel ritorno', async () => {
+      amministratore.set(true);
+      const p = await monta({ dipendente: '2' }, { admin: true }, false, '70');
+      expect(p.perConto()).toBeNull();
+      expect(elemento('campo-persona')).toBeNull();
+      expect(elemento('persona-intervento')).toBeNull();
+      await p.salva();
+      expect(adminApi.modifica).toHaveBeenCalledWith(70, expect.anything());
+      expect(indietro()).toHaveBeenCalledWith(['/mese', 'interventi'], { queryParams: { anno: Number(oggi.slice(0, 4)), mese: Number(oggi.slice(5, 7)), intervento: 70 } });
+    });
+
+    it('senza param è su sé stesso e salva con le API personali, come prima', async () => {
+      amministratore.set(true);
+      const p = await monta({ data: oggi });
+      expect(p.perConto()).toBeNull();
+      expect(p.personaSelezionata()).toBe(1);
+      compila(p);
+      await p.salva();
+      expect(api.crea).toHaveBeenCalled();
+      expect(adminApi.crea).not.toHaveBeenCalled();
+      expect(indietro()).toHaveBeenCalledWith(['/oggi'], { queryParams: { data: oggi } });
+    });
+
+    it('un param non valido o uguale a sé stesso si ignora', async () => {
+      amministratore.set(true);
+      expect((await monta({ dipendente: '99' })).perConto()).toBeNull();
+      TestBed.resetTestingModule();
+      expect((await monta({ dipendente: '1' })).perConto()).toBeNull();
+    });
+
+    it('cambiare persona nel campo salva per quella persona e torna su Oggi con il suo filtro', async () => {
+      amministratore.set(true);
+      const p = await monta({ data: oggi });
+      p.scegliPersona(3);
+      compila(p);
+      p.colleghiIds.set([5]);
+      await p.salva();
+      expect(adminApi.crea).toHaveBeenCalledWith(expect.objectContaining({ dipendenteId: 3, clienteId: 12 }));
+      expect(adminApi.crea).toHaveBeenCalledWith(expect.not.objectContaining({ colleghiIds: expect.anything(), chiaveClient: expect.anything() }));
+      expect(api.crea).not.toHaveBeenCalled();
+      expect(coda.accoda).not.toHaveBeenCalled();
+      expect(indietro()).toHaveBeenCalledWith(['/oggi'], { queryParams: { data: oggi, dipendente: 3 } });
+      p.scegliPersona(1);
+      expect(p.perConto()).toBeNull();
+    });
+
+    it('la scheda "Ferie o permessi" condivide la persona e i colleghi presenti non compaiono', async () => {
+      amministratore.set(true);
+      const p = await monta({ data: oggi, dipendente: '2' }, { schede: true });
+      p.scheda.set('assenza');
+      expect(elemento('giorno-assenza')).not.toBeNull();
+      expect(p.moduloAssenza()?.dipendenteId()).toBe(2);
+      expect(elemento('campo-persona')).not.toBeNull();
+      p.scheda.set('attivita');
+      expect(elemento('chip-colleghi')).toBeNull();
+      await p.assenzaSalvata({ ruolo: 'salvato', dato: [] });
+      expect(indietro()).toHaveBeenLastCalledWith(['/oggi'], { queryParams: { data: oggi, dipendente: 2 } });
+    });
+
+    it('in modifica legge e salva con le API admin senza cambiare persona, che si mostra come testo', async () => {
+      amministratore.set(true);
+      const p = await monta({ dipendente: '2' }, { schede: true }, false, '70');
+      expect(adminApi.leggi).toHaveBeenCalledWith(70);
+      expect(p.clienteId()).toBe(12);
+      expect(elemento('campo-persona')).toBeNull();
+      expect(elemento('persona-intervento')?.textContent).toBe('Luca Bianchi');
+      await p.salva();
+      expect(adminApi.modifica).toHaveBeenCalledWith(70, expect.not.objectContaining({ dipendenteId: expect.anything() }));
+      expect(indietro()).toHaveBeenCalledWith(['/oggi'], { queryParams: { data: oggi, dipendente: 2 } });
+    });
+
+    it('elimina con le API admin', async () => {
+      amministratore.set(true);
+      const p = await monta({ dipendente: '2' }, {}, false, '70');
+      const alert = TestBed.inject(AlertController);
+      vi.spyOn(alert, 'create').mockResolvedValue({ present: async () => undefined, onDidDismiss: async () => ({ role: 'destructive' }) } as never);
+      await p.elimina();
+      expect(adminApi.elimina).toHaveBeenCalledWith(70);
+    });
+
+    it('registra il lavoro pianificato della persona, collegato e con la persona indicata', async () => {
+      amministratore.set(true);
+      const p = await monta({ lavoro: '7', data: oggi, dipendente: '2' });
+      expect(elencoDi).toHaveBeenCalledWith(2, oggi, oggi);
+      expect(p.collegamento()).toEqual({ lavoroId: 7, clienteId: 12 });
+      p.mezzo.set('nessuno');
+      p.righe.update((r) => r.map((x) => ({ ...x, minuti: 60 })));
+      await p.salva();
+      expect(adminApi.crea).toHaveBeenCalledWith(expect.objectContaining({ dipendenteId: 2, lavoroPianificatoId: 7 }));
+      expect(bozza.scarta).not.toHaveBeenCalled();
+    });
+
+    it('la bozza memorizza la persona e la ripristina', async () => {
+      amministratore.set(true);
+      const p = await monta({ data: oggi });
+      p.scegliPersona(2);
+      TestBed.tick();
+      expect(bozza.salva).toHaveBeenLastCalledWith(expect.objectContaining({ dipendenteId: 2 }));
+      const chiamate = bozza.salva.mock.calls.length;
+      p.scegliPersona(1);
+      TestBed.tick();
+      // Di nuovo sé stesso: lo stato torna quello iniziale e non c'è nulla da salvare.
+      expect(bozza.salva).toHaveBeenCalledTimes(chiamate);
+
+      const ripresa = (p as unknown as { applicaBozza: (b: unknown) => void }).applicaBozza;
+      ripresa.call(p, { data: oggi, clienteId: 12, indirizzoId: 41, righe: [], utilizzi: [], mezzo: '', note: '', kmManuali: '', colleghiIds: [], dipendenteId: 3 });
+      expect(p.perConto()).toBe(3);
+    });
+
+    it('senza rete non accoda e spiega che serve la connessione', async () => {
+      amministratore.set(true);
+      const p = await monta({ data: oggi, dipendente: '2' });
+      compila(p);
+      online.set(false);
+      await p.salva();
+      expect(p.errore()).toBe('Per registrare per un\'altra persona serve la connessione');
+      expect(coda.accoda).not.toHaveBeenCalled();
+      expect(adminApi.crea).not.toHaveBeenCalled();
+
+      // Rete che cade durante l'invio: stesso messaggio, niente coda.
+      online.set(true);
+      adminApi.crea.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+      await p.salva();
+      expect(p.errore()).toBe('Per registrare per un\'altra persona serve la connessione');
+      expect(coda.accoda).not.toHaveBeenCalled();
+    });
+  });
 
   const OPZIONI = ['nuovo-cliente', 'nuova-attivita', 'nuova-attrezzatura', 'nuovo-mezzo'];
   const opzioniNuovo = () => [...(fixture.nativeElement as HTMLElement).querySelectorAll('ion-select-option')]

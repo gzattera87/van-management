@@ -49,6 +49,11 @@ export class AgendaService {
     }
   }
 
+  /** Lavori di un altro dipendente (area amministrativa): solo online, senza copia locale. */
+  elencoDi(dipendenteId: number, dal: string, al = dal): Promise<AgendaVoce[]> {
+    return firstValueFrom(this.http.get<AgendaVoce[]>(this.azienda.url('admin/agenda'), { params: { dipendenteId, dal, al } }));
+  }
+
   /** Oggi e i prossimi giorni, per consultarli senza rete; toglie dalla copia locale le giornate più vecchie. */
   async aggiornaCache(): Promise<void> {
     const id = this.azienda.aziendaId()!;

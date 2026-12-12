@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { environment } from '../../environments/environment';
-import { AssenzeService, descriviAssenza, messaggioAssenzeSalvate, oreDecimali, ProspettoOreService } from './assenze.service';
+import { AdminAssenzeService, AssenzeService, descriviAssenza, messaggioAssenzeSalvate, oreDecimali, ProspettoOreService } from './assenze.service';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 
 const base = `${environment.apiBase}/api/v1/aziende/5`;
@@ -37,6 +37,37 @@ describe('AssenzeService', () => {
 
     const elimina = s.elimina(7);
     const d = http.expectOne(`${base}/assenze/7`);
+    expect(d.request.method).toBe('DELETE');
+    d.flush(null);
+    await elimina;
+  });
+
+  it('AdminAssenzeService: elenco con dipendenteId, crea con dipendenteId, modifica ed elimina sugli id admin', async () => {
+    const s = TestBed.inject(AdminAssenzeService);
+
+    const elenco = s.elenco('2026-12-22', '2026-12-22', 9);
+    const g = http.expectOne((r) => r.url === `${base}/admin/assenze`);
+    expect(g.request.params.get('dipendenteId')).toBe('9');
+    expect(g.request.params.get('dal')).toBe('2026-12-22');
+    g.flush([]);
+    expect(await elenco).toEqual([]);
+
+    const crea = s.crea({ dipendenteId: 9, dal: '2026-12-22', al: '2026-12-31', tipo: 'Ferie', giornataIntera: true, minuti: null, note: null });
+    const p = http.expectOne(`${base}/admin/assenze`);
+    expect(p.request.method).toBe('POST');
+    expect(p.request.body.dipendenteId).toBe(9);
+    p.flush([{ id: 1 }]);
+    await crea;
+
+    const modifica = s.modifica(4, { dal: '2026-12-22', tipo: 'Permesso', giornataIntera: false, minuti: 120, note: null });
+    const m = http.expectOne(`${base}/admin/assenze/4`);
+    expect(m.request.method).toBe('PUT');
+    expect('dipendenteId' in m.request.body).toBe(false);
+    m.flush({ id: 4 });
+    await modifica;
+
+    const elimina = s.elimina(4);
+    const d = http.expectOne(`${base}/admin/assenze/4`);
     expect(d.request.method).toBe('DELETE');
     d.flush(null);
     await elimina;

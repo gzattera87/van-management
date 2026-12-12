@@ -562,6 +562,56 @@ public class PianificazioneTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Agenda_admin_dei_lavori_di_un_dipendente()
+    {
+        var x = await PreparaAsync();
+        var squadra = await Pianifica(x, Richiesta(x, Oggi, new TimeOnly(8, 0)));
+        var soloMarco = await Pianifica(x, Richiesta(x, Oggi, dipendenti: [x.MarcoId]));
+        var annullato = await Pianifica(x, Richiesta(x, Domani, dipendenti: [x.MarcoId]));
+        await x.Admin.PostAsync(Admin(x.AziendaA, $"lavori-pianificati/{annullato.Id}/annulla"), null);
+        var lontano = await Pianifica(x, Richiesta(x, Oggi.AddDays(3), dipendenti: [x.LucaId]));
+
+        string Url(int dip, string resto = "") => Admin(x.AziendaA, $"agenda?dipendenteId={dip}{resto}");
+        var marco = (await x.Admin.GetFromJsonAsync<List<AgendaVoceDto>>(Url(x.MarcoId), Json))!;
+        Assert.Equal([soloMarco.Id, squadra.Id], marco.Select(v => v.LavoroId));
+        Assert.DoesNotContain(marco, v => v.LavoroId == annullato.Id);
+
+        var luca = (await x.Admin.GetFromJsonAsync<List<AgendaVoceDto>>(Url(x.LucaId, $"&dal={Oggi:yyyy-MM-dd}&al={Oggi:yyyy-MM-dd}"), Json))!;
+        Assert.Equal(squadra.Id, Assert.Single(luca).LavoroId);
+        Assert.Equal(["Marco"], luca[0].Colleghi);
+
+        // Dipendente di un'altra azienda, inesistente o assente: 400; intervallo troppo lungo: 400.
+        foreach (var id in new[] { x.CollegaBId, 0 })
+            Assert.Equal(HttpStatusCode.BadRequest, (await x.Admin.GetAsync(Url(id))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await x.Admin.GetAsync(Admin(x.AziendaA, "agenda"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await x.Admin.GetAsync(Url(x.LucaId, $"&dal={Oggi:yyyy-MM-dd}&al={Oggi.AddDays(400):yyyy-MM-dd}"))).StatusCode);
+
+        // Operatore: 403. Admin di un'altra azienda (non dipendente di A): 404.
+        Assert.Equal(HttpStatusCode.Forbidden, (await x.Luca.GetAsync(Url(x.LucaId))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await x.D.AdminB().GetAsync(Url(x.LucaId))).StatusCode);
+        Assert.DoesNotContain(lontano.Id, marco.Select(v => v.LavoroId));
+    }
+
+    [Fact]
+    public async Task Admin_registra_per_conto_di_un_dipendente_il_lavoro_assegnato_a_lui()
+    {
+        var x = await PreparaAsync();
+        var l = await Pianifica(x, Richiesta(x, Ieri, dipendenti: [x.MarcoId]));
+
+        // Luca non è assegnato al lavoro: 400 sul lavoro.
+        await Rifiutata(await x.Admin.PostAsJsonAsync(Admin(x.AziendaA, "interventi"), Intervento(x, l.Id, Ieri, dipendenteId: x.LucaId)),
+            "lavoroPianificatoId");
+
+        var id = await Registra(x.Admin, Admin(x.AziendaA, "interventi"), Intervento(x, l.Id, Ieri, dipendenteId: x.MarcoId));
+        Assert.Equal(StatoAssegnazione.Svolto, Stato(await Lavoro(x, l.Id), x.MarcoId));
+
+        // Una modifica senza dipendenteId mantiene il dipendente.
+        var r = await x.Admin.PutAsJsonAsync(Admin(x.AziendaA, $"interventi/{id}"), Intervento(x, l.Id, Ieri));
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        Assert.Equal(x.MarcoId, (await Leggi<InterventoAdminDto>(r)).DipendenteId);
+    }
+
+    [Fact]
     public async Task L_intervento_registrato_dal_lavoro_resta_collegato()
     {
         var x = await PreparaAsync();

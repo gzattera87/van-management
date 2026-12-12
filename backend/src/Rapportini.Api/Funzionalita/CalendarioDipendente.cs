@@ -51,6 +51,25 @@ public static class CalendarioDipendenteEndpoints
         });
     }
 
+    /// <summary>/aziende/{aziendaId}/admin/agenda: i lavori pianificati di un dipendente, nel formato dell'agenda personale.</summary>
+    public static void MapAgendaAdmin(this RouteGroupBuilder g)
+        => g.MapGet("/", async (int? dipendenteId, DateOnly? dal, DateOnly? al, RapportiniDbContext db, ContestoRichiesta ctx,
+            TimeProvider clock, CancellationToken ct) =>
+        {
+            if (dipendenteId is not { } dip) return Esiti.Campo("dipendenteId", "Indica il dipendente");
+            if (!await db.Dipendenti.AnyAsync(d => d.Id == dip, ct)) return Esiti.Campo("dipendenteId", "Dipendente non trovato");
+
+            var oggi = await LavoriPianificatiEndpoints.OggiAsync(db, ctx.AziendaId, clock, ct);
+            var da = dal ?? oggi;
+            var a = al ?? da.AddDays(GiorniAgenda);
+            if (a < da) return Esiti.Campo("al", "La data finale precede quella iniziale");
+            if (a.DayNumber - da.DayNumber >= InterventiEndpoints.GiorniMassimiElenco)
+                return Esiti.Campo("al", $"Al massimo {InterventiEndpoints.GiorniMassimiElenco} giorni alla volta");
+
+            var lavori = await LavoriDi(db, dip).Where(l => l.Data >= da && l.Data <= a).ToListAsync(ct);
+            return Results.Ok(LavoriPianificatiEndpoints.Ordinati(lavori).Select(l => Voce(l, dip, oggi)).ToList());
+        });
+
     /// <summary>/aziende/{aziendaId}/calendario: il link del proprio feed. Chi non registra ore non ha lavori: 404.</summary>
     public static void MapCalendario(this RouteGroupBuilder g)
     {

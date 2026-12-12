@@ -190,6 +190,18 @@ export class ProposteService {
   ignora(id: number) { return firstValueFrom(this.http.post<void>(this.url(`/${id}/ignora`), {})); }
 }
 
+/** L'intervento di un altro dipendente come lo mostra la scheda Oggi: senza tariffe, costi né importi. */
+export function daAdmin(i: InterventoAdmin): Intervento {
+  return {
+    id: i.id, data: i.data, clienteId: i.clienteId, clienteNome: i.clienteNome, indirizzoClienteId: i.indirizzoClienteId,
+    indirizzo: i.indirizzo, indirizzoEtichetta: i.indirizzoEtichetta, mezzoId: i.mezzoId, mezzoNome: i.mezzoNome,
+    kmManuali: i.kmManuali, note: i.note, minutiTotali: i.minutiTotali,
+    attivita: i.attivita.map((r) => ({ tipoAttivitaId: r.tipoAttivitaId, nome: r.nome, minuti: r.minuti, descrizione: r.descrizione })),
+    attrezzature: i.attrezzature.map((u) => ({ attrezzaturaId: u.attrezzaturaId, nome: u.nome, unitaMisura: u.unitaMisura, quantita: u.quantita })),
+    avvisi: i.avvisi, colleghiIds: i.colleghiIds,
+  };
+}
+
 /** Interventi di tutti i dipendenti, con gli importi (area amministrativa). */
 @Injectable({ providedIn: 'root' })
 export class AdminInterventiService {
@@ -207,6 +219,10 @@ export class AdminInterventiService {
     return firstValueFrom(this.http.get<PaginaInterventi>(this.url(), { params }));
   }
   leggi(id: number) { return firstValueFrom(this.http.get<InterventoAdmin>(this.url(`/${id}`))); }
+  /** Interventi di una giornata di un dipendente, con importi e avvisi. */
+  giornata(dipendenteId: number, data: string) {
+    return firstValueFrom(this.http.get<InterventoAdmin[]>(this.url('/giornata'), { params: { dipendenteId, data } }));
+  }
   /** `dipendenteId` obbligatorio: l'intervento è di quel dipendente, registrato dall'amministratore. */
   crea(x: InterventoInput & { dipendenteId: number }) { return firstValueFrom(this.http.post<InterventoAdmin>(this.url(), x)); }
   modifica(id: number, x: InterventoInput) { return firstValueFrom(this.http.put<InterventoAdmin>(this.url(`/${id}`), x)); }
