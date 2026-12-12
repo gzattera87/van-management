@@ -432,6 +432,43 @@ public class PianificazioneTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal((0, 480), Di(dopo, adminId));
     }
 
+    /// <summary>future-timesheets: le assenze registrate dall'app per date future riducono la capienza e si ripristinano eliminandole.</summary>
+    [Fact]
+    public async Task Assenze_future_registrate_dal_dipendente_riducono_la_capienza()
+    {
+        var x = await PreparaAsync();
+        var giovedi = Giorno; while (giovedi.DayOfWeek != DayOfWeek.Thursday) giovedi = giovedi.AddDays(1);
+        var mercoledi = giovedi.AddDays(-1);
+
+        // Permesso di 3 h futuro registrato da Marco: capienza 8 - 3 = 5 h.
+        var r = await x.Marco.PostAsJsonAsync(Op(x.AziendaA, "assenze"), new
+        {
+            dal = giovedi.ToString("yyyy-MM-dd"), tipo = "Permesso", giornataIntera = false, minuti = 180,
+        });
+        Assert.True(r.StatusCode == HttpStatusCode.Created, await r.Content.ReadAsStringAsync());
+        var permesso = (await Leggi<List<AssenzaDto>>(r)).Single();
+        var g = (await Occupazione(x.Admin, x.AziendaA, giovedi, giovedi)).Giorni[0];
+        Assert.Equal((0, 300), Di(g, x.MarcoId));
+        Assert.Equal(180, g.Dipendenti.Single(d => d.DipendenteId == x.MarcoId).MinutiAssenza);
+
+        // Ferie a giornata intera su un giorno con lavoro: assente, occupazione oltre la capienza.
+        await Pianifica(x, Con(x, mercoledi, [x.MarcoId], 180, new TimeOnly(8, 0)));
+        r = await x.Marco.PostAsJsonAsync(Op(x.AziendaA, "assenze"), new { dal = mercoledi.ToString("yyyy-MM-dd"), tipo = "Ferie", giornataIntera = true });
+        Assert.True(r.StatusCode == HttpStatusCode.Created, await r.Content.ReadAsStringAsync());
+        var ferie = (await Leggi<List<AssenzaDto>>(r)).Single();
+        var m = (await Occupazione(x.Admin, x.AziendaA, mercoledi, mercoledi)).Giorni[0].Dipendenti.Single(d => d.DipendenteId == x.MarcoId);
+        Assert.True(m.AssenteGiornata);
+        Assert.Equal((180, 0), (m.MinutiPianificati, m.MinutiCapienza));
+        Assert.True(m.MinutiPianificati > m.MinutiCapienza);
+
+        // Eliminazione: capienza ripristinata.
+        Assert.Equal(HttpStatusCode.NoContent, (await x.Marco.DeleteAsync(Op(x.AziendaA, $"assenze/{permesso.Id}"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await x.Marco.DeleteAsync(Op(x.AziendaA, $"assenze/{ferie.Id}"))).StatusCode);
+        var dopo = await Occupazione(x.Admin, x.AziendaA, mercoledi, giovedi);
+        Assert.Equal((180, 480), Di(dopo.Giorni[0], x.MarcoId));
+        Assert.Equal((0, 480), Di(dopo.Giorni[1], x.MarcoId));
+    }
+
     [Fact]
     public async Task Occupazione_della_squadra_con_un_dipendente_in_ferie()
     {

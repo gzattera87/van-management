@@ -110,6 +110,45 @@ test('Ferie di più giorni dalla scheda "Ferie o permessi"', async ({ page }) =>
   expect(scritture[0].corpo).toMatchObject({ dal: oggi, al: iso(fine), tipo: 'Ferie' });
 });
 
+test('Ferie future: avanti fino a lunedì prossimo, "+", giornata intera fino a venerdì, poi lo Storico', async ({ page }) => {
+  await accedi(page, 'Operatore');
+  const { scritture } = await simulaApi(page);
+  const adesso = new Date();
+  const lunedi = new Date(adesso);
+  do lunedi.setDate(lunedi.getDate() + 1); while (lunedi.getDay() !== 1);
+  const venerdi = new Date(lunedi);
+  venerdi.setDate(venerdi.getDate() + 4);
+  const giorniAvanti = Math.round((lunedi.getTime() - new Date(iso(adesso) + 'T12:00').getTime()) / 86_400_000);
+  const urlLunedi = new RegExp('/oggi\\?data=' + iso(lunedi) + '$');
+  await page.goto('/oggi');
+
+  // "Giorno successivo" è sempre abilitato: si arriva a lunedì un giorno alla volta.
+  for (let i = 0; i < giorniAvanti; i++) await page.getByTestId('giorno-successivo').click();
+  await expect(page).toHaveURL(urlLunedi);
+  await expect(page.getByTestId('torna-a-oggi')).toBeVisible();
+  await expect(page.getByTestId('totale-ore')).toHaveCount(0);
+
+  // Il "+" apre direttamente il modulo di assenza, senza la scheda "Attività".
+  await page.getByTestId('nuovo').click();
+  await expect(page.getByTestId('scheda-attivita')).toHaveCount(0);
+  await page.getByTestId('campo-al').locator('input').fill(iso(venerdi));
+  await page.getByTestId('salva-assenza').click();
+
+  await expect(page.locator('ion-toast')).toContainText('5 giorni di ferie registrati');
+  await expect(page).toHaveURL(urlLunedi);
+  await expect(page.getByTestId('card-assenza')).toContainText('Ferie');
+  expect(scritture[0].corpo).toMatchObject({ dal: iso(lunedi), al: iso(venerdi), tipo: 'Ferie', giornataIntera: true });
+
+  // Nello Storico del mese i giorni sono colorati (si va avanti se lunedì cade nel mese successivo).
+  await page.goto('/storico');
+  if (lunedi.getMonth() !== adesso.getMonth()) await page.getByTestId('mese-successivo').click();
+  await expect(page.getByTestId('giorno-' + lunedi.getDate())).toHaveAttribute('data-assenza', 'Ferie');
+  if (venerdi.getMonth() === lunedi.getMonth()) {
+    await expect(page.getByTestId('giorno-' + venerdi.getDate())).toHaveAttribute('data-assenza', 'Ferie');
+  }
+  await expect(page.getByTestId('legenda-assenze')).toContainText('Ferie');
+});
+
 test('Permesso a ore con il passo delle durate', async ({ page }) => {
   await accedi(page, 'Operatore');
   const { scritture } = await simulaApi(page);

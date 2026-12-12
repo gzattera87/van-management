@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using Rapportini.Api.Funzionalita;
+using Rapportini.Domain.Calendario;
 using Rapportini.Domain.Contesto;
 using Rapportini.Domain.Entita;
 
@@ -234,6 +235,100 @@ public class AssenzeTests(PostgresFixture pg) : IAsyncLifetime
         await Crea(s.Luca, Op(s.A, "assenze"), Assenza(Lun3.AddDays(1), "Permesso", giornataIntera: false, minuti: 120));
         var lavoro = await Registra(s, s.Luca, Lun3.AddDays(1), 360);
         Assert.DoesNotContain(InterventiEndpoints.AvvisoAssenza, lavoro.Avvisi);
+    }
+
+    // --- future-timesheets: assenze pianificate nel futuro ---
+
+    private static readonly DateOnly OggiIt =
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Rome")).DateTime);
+
+    /// <summary>Primo lunedì del mese successivo la cui settimana lavorativa (lun-ven) non ha festivi.</summary>
+    private static DateOnly LunediFuturo()
+    {
+        var d = new DateOnly(OggiIt.Year, OggiIt.Month, 1).AddMonths(1);
+        while (d.DayOfWeek != DayOfWeek.Monday) d = d.AddDays(1);
+        while (Enumerable.Range(0, 5).Any(i => FestivitaItaliane.EFestivo(d.AddDays(i)))) d = d.AddDays(7);
+        return d;
+    }
+
+    private static string Intervallo(DateOnly dal, DateOnly al) => $"assenze?dal={dal:yyyy-MM-dd}&al={al:yyyy-MM-dd}";
+
+    [Fact]
+    public async Task Assenze_future_senza_limite_modificabili_ed_eliminabili()
+    {
+        var s = await PreparaAsync();
+        var lun = LunediFuturo();
+        var ven = lun.AddDays(4);
+
+        // Ferie lunedì-venerdì del mese successivo: una assenza per giorno lavorativo.
+        var ferie = await Crea(s.Luca, Op(s.A, "assenze"), Assenza(lun, al: ven));
+        Assert.Equal(Enumerable.Range(0, 5).Select(i => lun.AddDays(i)), ferie.Select(x => x.Data));
+        Assert.All(ferie, x => Assert.True(x.GiornataIntera && x.Tipo == TipoAssenza.Ferie && x.DipendenteId == s.LucaId));
+
+        // Permesso di 2 h fra 14 mesi (primo giorno lavorativo utile).
+        var lontano = OggiIt.AddMonths(14);
+        while (!FestivitaItaliane.ELavorativo(lontano)) lontano = lontano.AddDays(1);
+        var permesso = Assert.Single(await Crea(s.Luca, Op(s.A, "assenze"), Assenza(lontano, "Permesso", giornataIntera: false, minuti: 120)));
+        Assert.Equal((lontano, 120), (permesso.Data, permesso.Minuti));
+
+        // Lettura con intervallo futuro: solo le proprie.
+        var lette = await s.Luca.GetFromJsonAsync<List<AssenzaDto>>(Op(s.A, Intervallo(lun, ven)), Json);
+        Assert.Equal(ferie.Select(x => x.Id).Order(), lette!.Select(x => x.Id).Order());
+        Assert.Empty((await s.Marco.GetFromJsonAsync<List<AssenzaDto>>(Op(s.A, Intervallo(lun, ven)), Json))!);
+
+        // Modifica (permesso a 3 h) ed eliminazione.
+        var r = await s.Luca.PutAsJsonAsync(Op(s.A, $"assenze/{permesso.Id}"), Assenza(lontano, "Permesso", giornataIntera: false, minuti: 180));
+        Assert.True(r.StatusCode == HttpStatusCode.OK, await r.Content.ReadAsStringAsync());
+        Assert.Equal(180, (await Leggi<AssenzaDto>(r)).Minuti);
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Luca.DeleteAsync(Op(s.A, $"assenze/{ferie[0].Id}"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Luca.GetAsync(Op(s.A, $"assenze/{ferie[0].Id}"))).StatusCode);
+        var dopo = await s.Luca.GetFromJsonAsync<List<AssenzaDto>>(Op(s.A, Intervallo(lun, ven)), Json);
+        Assert.Equal(4, dopo!.Count);
+    }
+
+    [Fact]
+    public async Task Assenze_future_isolate_per_collega_azienda_e_utente_estraneo()
+    {
+        var s = await PreparaAsync();
+        var lun = LunediFuturo();
+        var a = Assert.Single(await Crea(s.Luca, Op(s.A, "assenze"), Assenza(lun)));
+
+        // Operatore su assenza futura di un collega: 404.
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Marco.GetAsync(Op(s.A, $"assenze/{a.Id}"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await s.Marco.PutAsJsonAsync(Op(s.A, $"assenze/{a.Id}"), Assenza(lun, "Malattia"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Marco.DeleteAsync(Op(s.A, $"assenze/{a.Id}"))).StatusCode);
+
+        // Amministratore A con un dipendente dell'azienda B: 400.
+        var r = await s.AdminA.PostAsJsonAsync(Admin(s.A, "assenze"), Assenza(lun.AddDays(1), dipendenteId: s.OperatoreBId));
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.True((await Leggi<JsonElement>(r)).GetProperty("errors").TryGetProperty("dipendenteId", out _));
+
+        // Utente non dipendente dell'azienda A: 404.
+        var estraneo = s.D.OperatoreB();
+        Assert.Equal(HttpStatusCode.NotFound, (await estraneo.GetAsync(Op(s.A, Intervallo(lun, lun)))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await estraneo.PostAsJsonAsync(Op(s.A, "assenze"), Assenza(lun.AddDays(2)))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Mese_futuro_senza_periodo_e_modificabile_e_in_verifica_blocca_l_operatore()
+    {
+        var s = await PreparaAsync();
+        var lun = LunediFuturo();
+        var (anno, mese) = (lun.Year, lun.Month);
+
+        var stato = await s.Luca.GetFromJsonAsync<StatoMeseDto>(Op(s.A, $"periodi/{anno}/{mese}"), Json);
+        Assert.Equal((StatoPeriodo.Aperto, true), (stato!.Stato, stato.Modificabile));
+
+        var r = await s.AdminA.PostAsJsonAsync(Admin(s.A, $"periodi/{anno}/{mese}/avvia-verifica"), new { });
+        Assert.True(r.StatusCode == HttpStatusCode.OK, await r.Content.ReadAsStringAsync());
+        stato = await s.Luca.GetFromJsonAsync<StatoMeseDto>(Op(s.A, $"periodi/{anno}/{mese}"), Json);
+        Assert.Equal((StatoPeriodo.InVerifica, false), (stato!.Stato, stato.Modificabile));
+
+        r = await s.Luca.PostAsJsonAsync(Op(s.A, "assenze"), Assenza(lun));
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+        Assert.Equal(RegolePeriodo.InVerificaOperatore, await Titolo(r));
     }
 
     // --- 3.3 GiornoSenzaOre ---

@@ -111,6 +111,24 @@ public class SimulazionePianificazioneTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(200 * 60 - s.Proposte.Sum(p => p.Minuti), s.NonCollocate.Single().MinutiNonCollocati);
     }
 
+    /// <summary>future-timesheets: un permesso futuro registrato dal dipendente lascia 5 h disponibili nella simulazione.</summary>
+    [Fact]
+    public async Task Permesso_futuro_registrato_dal_dipendente_riduce_le_ore_disponibili()
+    {
+        var x = await PreparaAsync();
+        await x.CreaVoce(x.Voce(200));
+        var r = await x.Luca.PostAsJsonAsync($"/api/v1/aziende/{x.AziendaA}/assenze",
+            new { dal = Giovedi.ToString("yyyy-MM-dd"), tipo = "Permesso", giornataIntera = false, minuti = 180 });
+        Assert.True(r.StatusCode == HttpStatusCode.Created, await r.Content.ReadAsStringAsync());
+
+        var s = await Simula(x);
+
+        var giovedi = s.Occupazione.Giorni.Single(g => g.Data == Giovedi).Dipendenti.Single(d => d.DipendenteId == x.LucaId);
+        Assert.Equal(300, giovedi.MinutiCapienza);
+        Assert.Equal(300, s.Proposte.Where(p => p.Data == Giovedi && p.DipendenteId == x.LucaId).Sum(p => p.Minuti));
+        Assert.Equal(480, s.Proposte.Where(p => p.Data == Mercoledi && p.DipendenteId == x.LucaId).Sum(p => p.Minuti));
+    }
+
     [Fact]
     public async Task La_settimana_in_corso_parte_da_oggi_e_quella_passata_si_rifiuta()
     {

@@ -28,8 +28,9 @@ import { ModaleAssenza } from './modale-assenza';
 /**
  * Scheda "Oggi": assenze e proposte dei colleghi in testa, interventi della giornata scelta con il totale ore, il "+"
  * per aggiungere un intervento o un'assenza e il menu per copiare un'altra giornata. I lavori pianificati della
- * giornata si registrano con "Registra"; oggi si vedono anche quelli dei prossimi giorni. Un giorno futuro (dal link di
- * una notifica) mostra solo i lavori pianificati.
+ * giornata si registrano con "Registra"; oggi si vedono anche quelli dei prossimi giorni. Si può andare avanti nei giorni
+ * futuri senza limite (anche dal link di una notifica o dallo Storico): mostrano i lavori pianificati e le assenze, e il
+ * "+" apre direttamente il modulo di nuova assenza; interventi e copie restano solo per oggi e il passato.
  */
 @Component({
   selector: 'app-oggi',
@@ -62,7 +63,7 @@ import { ModaleAssenza } from './modale-assenza';
         </ion-buttons>
         <ion-title class="ion-text-center" data-testid="giorno">{{ etichetta() }}</ion-title>
         <ion-buttons slot="end">
-          <ion-button (click)="sposta(1)" [disabled]="eOggi() || futuro()" aria-label="Giorno successivo" data-testid="giorno-successivo"><ion-icon slot="icon-only" name="chevron-forward" /></ion-button>
+          <ion-button (click)="sposta(1)" aria-label="Giorno successivo" data-testid="giorno-successivo"><ion-icon slot="icon-only" name="chevron-forward" /></ion-button>
           <ion-button (click)="menu()" aria-label="Altre azioni" data-testid="menu-giornata"><ion-icon slot="icon-only" name="ellipsis-vertical" /></ion-button>
         </ion-buttons>
       </ion-toolbar>
@@ -226,9 +227,7 @@ import { ModaleAssenza } from './modale-assenza';
         }
       }
 
-      @if (futuro()) {
-        <!-- niente da registrare in un giorno futuro -->
-      } @else if (!modificabile()) {
+      @if (!modificabile()) {
         <p class="ion-text-center" data-testid="mese-chiuso"><ion-note><ion-icon name="lock-closed-outline" /> Mese chiuso alle modifiche</ion-note></p>
       } @else {
         <ion-fab slot="fixed" vertical="bottom" horizontal="end">
@@ -311,9 +310,9 @@ export class OggiPage implements ViewWillEnter {
     void this.carica();
   }
 
-  /** Da un giorno futuro "precedente" riporta a oggi. */
+  /** Sposta di `giorni` giorni, anche oltre oggi e senza limite. */
   async sposta(giorni: number) {
-    await this.vaiA(this.futuro() ? oggiIso() : spostaGiorni(this.data(), giorni));
+    await this.vaiA(spostaGiorni(this.data(), giorni));
   }
 
   tornaAOggi() { return this.vaiA(oggiIso()); }
@@ -424,7 +423,12 @@ export class OggiPage implements ViewWillEnter {
     return i.attrezzature.map((u) => `${u.nome} ${numeroIt(u.quantita)} ${u.unitaMisura}`).join(' · ');
   }
 
-  nuovo() { return this.router.navigate(['/oggi', 'aggiungi'], { queryParams: { data: this.data() } }); }
+  /** Nei giorni futuri si registrano solo assenze: il "+" apre il modulo di assenza invece della scheda "Attività". */
+  nuovo() {
+    return this.futuro()
+      ? this.apriModaleAssenza()
+      : this.router.navigate(['/oggi', 'aggiungi'], { queryParams: { data: this.data() } });
+  }
   apriCoda(e: ElementoCodaAzienda) { return this.router.navigate(['/oggi', 'nuovo'], { queryParams: { coda: e.chiave } }); }
 
   // --- Coda del dispositivo ---
@@ -460,9 +464,10 @@ export class OggiPage implements ViewWillEnter {
 
   // --- Assenze ---
 
-  apriAssenza(a: Assenza) { return this.modificabile() ? this.modificaAssenza(a) : undefined; }
+  apriAssenza(a: Assenza) { return this.modificabile() ? this.apriModaleAssenza(a) : undefined; }
 
-  private async modificaAssenza(dato: Assenza) {
+  /** Modale dell'assenza: in modifica con `dato`, in creazione per la giornata mostrata senza. */
+  private async apriModaleAssenza(dato?: Assenza) {
     let passo = 15;
     try { passo = (await this.cataloghi.carica()).passoMinuti; } catch { /* passo predefinito: decide il server */ }
     const m = await this.modal.create({ component: ModaleAssenza, componentProps: { data: this.data(), dato, passo } });

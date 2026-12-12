@@ -116,6 +116,31 @@ public class InterventiTests(PostgresFixture pg) : IAsyncLifetime
         return (await Leggi<JsonElement>(r)).GetProperty("errors");
     }
 
+    // --- future-timesheets: gli interventi restano vietati nel futuro, anche con ferie registrate ---
+
+    [Fact]
+    public async Task Intervento_in_un_giorno_con_ferie_future_e_copia_verso_il_futuro_rifiutati()
+    {
+        var (_, a, _) = await PreparaAsync();
+        var domani = Oggi.AddDays(1);
+        await Registra(a.Operatore, a.Id, Intervento(a, Ieri));
+        var r = await a.Operatore.PostAsJsonAsync(Op(a.Id, "assenze"), new { dal = domani.ToString("yyyy-MM-dd"), tipo = "Ferie", giornataIntera = true });
+        Assert.True(r.StatusCode == HttpStatusCode.Created, await r.Content.ReadAsStringAsync());
+        var prima = await _f.LeggiAsync(db => db.Interventi.IgnoreQueryFilters().CountAsync(i => i.DipendenteId == a.OperatoreId));
+
+        // Intervento nel giorno delle ferie future: 400.
+        r = await a.Operatore.PostAsJsonAsync(Op(a.Id, "interventi"), Intervento(a, domani));
+        var e = await Errori(r);
+        Assert.Equal("Non puoi registrare lavori futuri", e.GetProperty("data")[0].GetString());
+
+        // Copia di ieri su domani: 400 e nulla di creato.
+        r = await a.Operatore.PostAsJsonAsync(Op(a.Id, "interventi/copia-giornata"),
+            new { daData = Ieri.ToString("yyyy-MM-dd"), aData = domani.ToString("yyyy-MM-dd") });
+        e = await Errori(r);
+        Assert.Equal("Non puoi registrare lavori futuri", e.GetProperty("aData")[0].GetString());
+        Assert.Equal(prima, await _f.LeggiAsync(db => db.Interventi.IgnoreQueryFilters().CountAsync(i => i.DipendenteId == a.OperatoreId)));
+    }
+
     // --- Registrazione e calcolo ---
 
     [Fact]

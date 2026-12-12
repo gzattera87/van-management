@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { ToastController, provideIonicAngular } from '@ionic/angular';
+import { ActionSheetController, ModalController, ToastController, provideIonicAngular } from '@ionic/angular';
 import { vi } from 'vitest';
 import { AgendaService } from '../../core/agenda.service';
 import { AssenzeService } from '../../core/assenze.service';
@@ -13,6 +13,7 @@ import { oggiIso, spostaGiorni } from '../../core/formati';
 import { InterventiService, ProposteService } from '../../core/interventi.service';
 import { AgendaVoce } from '../../core/modelli';
 import { StatoMeseService } from '../../core/periodi.service';
+import { ModaleAssenza } from './modale-assenza';
 import { OggiPage } from './oggi.page';
 
 const oggi = oggiIso();
@@ -141,5 +142,94 @@ describe('OggiPage: lavori pianificati', () => {
     await pagina.tornaAOggi();
     await aggiorna();
     expect(pagina.data()).toBe(oggi);
+  });
+
+  describe('giorni futuri', () => {
+    const giovedi = '2030-01-03';
+    const lunedi = '2030-01-07';
+
+    it('"giorno successivo" è sempre abilitato e sposta di un giorno alla volta, anche oltre oggi', async () => {
+      const { pagina, el, aggiorna } = await monta(giovedi);
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const avanti = el.querySelector('[data-testid="giorno-successivo"]') as HTMLIonButtonElement;
+      expect(avanti.disabled).toBeFalsy();
+      for (let i = 0; i < 3; i++) await pagina.sposta(1);
+      await aggiorna();
+      expect(pagina.data()).toBe('2030-01-06'); // domenica
+      expect(el.querySelector('[data-testid="torna-a-oggi"]')).not.toBeNull();
+    });
+
+    it('"giorno precedente" da un giorno futuro non salta a oggi', async () => {
+      const { pagina } = await monta(lunedi);
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      await pagina.sposta(-1);
+      expect(pagina.data()).toBe('2030-01-06');
+    });
+
+    it('il "+" apre il modulo di nuova assenza per il giorno mostrato, senza passare da /oggi/aggiungi', async () => {
+      const { pagina, tutti } = await monta(lunedi);
+      const naviga = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const presenta = vi.fn(async () => undefined);
+      const crea = vi.spyOn(TestBed.inject(ModalController), 'create').mockResolvedValue({
+        present: presenta, onWillDismiss: async () => ({ data: undefined, role: 'annulla' }),
+      } as never);
+      expect(tutti('nuovo').length).toBe(1);
+      (tutti('nuovo')[0] as HTMLElement).click();
+      await new Promise((r) => setTimeout(r));
+      expect(naviga).not.toHaveBeenCalled();
+      expect(crea).toHaveBeenCalledTimes(1);
+      const { component, componentProps } = crea.mock.calls[0][0] as unknown as { component: unknown; componentProps: { data: string; dato?: unknown } };
+      expect(component).toBe(ModaleAssenza);
+      expect(componentProps.data).toBe(lunedi);
+      expect(componentProps.dato).toBeUndefined();
+      expect(pagina.data()).toBe(lunedi); // annullato: resta sul giorno futuro
+    });
+
+    it('dopo il salvataggio ricarica restando sul giorno futuro', async () => {
+      const { pagina, tutti } = await monta(lunedi);
+      vi.spyOn(TestBed.inject(ModalController), 'create').mockResolvedValue({
+        present: async () => undefined, onWillDismiss: async () => ({ data: [], role: 'salvato' }),
+      } as never);
+      agenda.elenco.mockClear();
+      (tutti('nuovo')[0] as HTMLElement).click();
+      await new Promise((r) => setTimeout(r, 10));
+      expect(pagina.data()).toBe(lunedi);
+      expect(agenda.elenco).toHaveBeenCalledWith(lunedi, lunedi);
+    });
+
+    it('in un mese in verifica non c\'è il "+" e compare "Mese chiuso alle modifiche"', async () => {
+      modificabile = false;
+      const { tutti } = await monta(lunedi);
+      expect(tutti('nuovo').length).toBe(0);
+      expect(tutti('mese-chiuso').length).toBe(1);
+    });
+
+    it('restano nascosti totale ore, avviso di giornata vuota, "Registra" e le copie del menu', async () => {
+      risposta.voci = [voce(1, lunedi)];
+      const { pagina, tutti } = await monta(lunedi);
+      expect(tutti('totale-ore').length).toBe(0);
+      expect(tutti('giornata-vuota').length).toBe(0);
+      expect(tutti('card-lavoro').length).toBe(1);
+      expect(tutti('registra-lavoro').length).toBe(0);
+      const sheet = TestBed.inject(ActionSheetController);
+      const crea = vi.spyOn(sheet, 'create').mockResolvedValue({
+        present: async () => undefined, onDidDismiss: async () => ({ data: undefined, role: 'cancel' }),
+      } as never);
+      await pagina.menu();
+      const testi = ((crea.mock.calls[0][0] as { buttons: { text: string }[] }).buttons).map((b) => b.text);
+      expect(testi).toEqual(['Annulla']);
+    });
+
+    it('la card di un\'assenza futura si apre in modifica', async () => {
+      const { pagina } = await monta(lunedi);
+      const crea = vi.spyOn(TestBed.inject(ModalController), 'create').mockResolvedValue({
+        present: async () => undefined, onWillDismiss: async () => ({ data: undefined, role: 'annulla' }),
+      } as never);
+      const assenza = { id: 5, data: lunedi, tipo: 'Permesso', giornataIntera: false, minuti: 120, note: null } as never;
+      await pagina.apriAssenza(assenza);
+      const props = (crea.mock.calls[0][0] as unknown as { componentProps: { dato: unknown; data: string } }).componentProps;
+      expect(props.dato).toBe(assenza);
+      expect(props.data).toBe(lunedi);
+    });
   });
 });

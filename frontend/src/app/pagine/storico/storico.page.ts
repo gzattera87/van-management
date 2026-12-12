@@ -17,7 +17,8 @@ import { StatoMeseService } from '../../core/periodi.service';
 /** `assenza`: la giornata intera se c'è, altrimenti la prima a ore. */
 interface Cella { data: string; giorno: number; minuti: number; futuro: boolean; assenza: Assenza | null }
 
-/** Scheda "Storico": calendario del mese con le ore di ogni giorno e le assenze colorate per tipo; un tocco apre la giornata. */
+/** Scheda "Storico": calendario del mese con le ore di ogni giorno e le assenze colorate per tipo; un tocco apre la giornata.
+ * I mesi e i giorni futuri si aprono come gli altri (senza limite): servono a vedere e registrare le assenze pianificate. */
 @Component({
   selector: 'app-storico',
   imports: [IonHeader, IonToolbar, IonButtons, IonButton, IonIcon, IonTitle, IonContent, IonList, IonItem, IonLabel, IonNote],
@@ -50,7 +51,7 @@ interface Cella { data: string; giorno: number; minuti: number; futuro: boolean;
         </ion-buttons>
         <ion-title class="ion-text-center" data-testid="mese">{{ titolo() }}</ion-title>
         <ion-buttons slot="end">
-          <ion-button (click)="sposta(1)" [disabled]="meseCorrente()" aria-label="Mese successivo" data-testid="mese-successivo"><ion-icon slot="icon-only" name="chevron-forward" /></ion-button>
+          <ion-button (click)="sposta(1)" aria-label="Mese successivo" data-testid="mese-successivo"><ion-icon slot="icon-only" name="chevron-forward" /></ion-button>
         </ion-buttons>
       </ion-toolbar>
     </ion-header>
@@ -69,7 +70,7 @@ interface Cella { data: string; giorno: number; minuti: number; futuro: boolean;
               [class.assente]="c.assenza?.giornataIntera"
               [style.background]="c.assenza?.giornataIntera ? colori[c.assenza!.tipo] : null"
               [style.box-shadow]="c.assenza && !c.assenza.giornataIntera ? 'inset 0 -4px 0 ' + colori[c.assenza.tipo] : null"
-              [disabled]="c.futuro" (click)="apri(c.data)" [attr.data-testid]="'giorno-' + c.giorno"
+              (click)="apri(c.data)" [attr.data-testid]="'giorno-' + c.giorno"
               [attr.data-assenza]="c.assenza?.tipo ?? null">
               {{ c.giorno }}
               @if (c.minuti) { <span class="ore">{{ durata(c.minuti) }}</span> }
@@ -123,10 +124,6 @@ export class StoricoPage implements ViewWillEnter {
   readonly modificabile = signal(true);
 
   readonly titolo = computed(() => etichettaMese(this.anno(), this.mese()));
-  readonly meseCorrente = computed(() => {
-    const d = new Date();
-    return this.anno() > d.getFullYear() || (this.anno() === d.getFullYear() && this.mese() >= d.getMonth() + 1);
-  });
   readonly giorniLavorati = computed<GiornoRiepilogo[]>(() => this.riepilogo()?.giorni ?? []);
 
   /** Celle del calendario, a partire dal lunedì; null per i giorni fuori mese. */

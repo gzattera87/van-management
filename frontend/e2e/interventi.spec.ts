@@ -132,7 +132,7 @@ test('Operatore registra da smartphone un intervento completo', async ({ page })
   await page.goto('/oggi');
   await expect(page.getByTestId('giorno')).toHaveText('Oggi');
   await expect(page.getByTestId('totale-ore')).toHaveText('0 h');
-  await expect(page.getByTestId('giorno-successivo')).toHaveAttribute('disabled');
+  await expect(page.getByTestId('giorno-successivo')).toBeEnabled();
   await page.getByTestId('nuovo').click();
 
   // 1. Cliente: ricerca senza accenti/maiuscole; si preseleziona l'indirizzo predefinito.
@@ -234,7 +234,7 @@ test('Storico: ore per giorno nel calendario e apertura della giornata', async (
   const cella = page.getByTestId(`giorno-${new Date().getDate()}`);
   await expect(cella).toContainText('2 h 30');
   await expect(page.getByTestId('giorno-lavorato')).toContainText('Giulia Verdi');
-  await expect(page.getByTestId('mese-successivo')).toHaveAttribute('disabled');
+  await expect(page.getByTestId('mese-successivo')).toBeEnabled();
 
   await cella.click();
   await expect(page).toHaveURL(new RegExp(`/oggi\\?data=${oggi}$`));
