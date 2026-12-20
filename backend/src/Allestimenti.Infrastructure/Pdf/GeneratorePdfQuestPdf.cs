@@ -162,6 +162,13 @@ public sealed class GeneratorePdfQuestPdf : IGeneratorePdf
                         x.RelativeItem().Text(nome).Style(stile);
                         x.ConstantItem(90).AlignRight().Text(Euro(valore)).Style(stile);
                     });
+                    // Se i lavori elencati non sommano all'imponibile (sconto del preventivo) la differenza è mostrata.
+                    var lordo = d.Lavori.Sum(l => l.Importo);
+                    if (lordo != d.Imponibile)
+                    {
+                        Voce("Totale lavori", lordo);
+                        Voce("Sconto", d.Imponibile - lordo);
+                    }
                     Voce("Imponibile", d.Imponibile);
                     Voce("IVA", d.Iva);
                     tot.Item().PaddingVertical(2).LineHorizontal(0.8f).LineColor(Grigio);

@@ -1,88 +1,77 @@
 # Allestimenti: guida al lavoro con OpenSpec
 
-Gestionale per l'azienda di allestimenti camper di Mattia, al posto di Odoo. Nasce da una copia
-di green-sheets: stesso stack, stesse convenzioni, database e progetto Google separati.
-"Allestimenti" è un nome provvisorio: per cambiarlo, sostituiscilo qui e nelle change prima di iniziare.
+Gestionale per l'azienda di allestimenti camper di Mattia, al posto di Odoo. Nasce da una copia di green-sheets: il tag
+`origine-green-sheets` conserva il codice di partenza.
 
-## Cosa contiene
+## Stato al 20 dicembre 2026
 
-```
-openspec/
-  config.yaml                contesto, convenzioni e regole per l'AI
-  specs/                     4 capability di green-sheets che restano valide
-  changes/                   Rilascio 1, da eseguire in ordine
-    setup-da-green-sheets/   1. copia, pulizia, ruolo Ufficio, elenchi, backup
-    add-articoli/            2. articoli, categorie, lavorazioni, aliquote, import
-    add-soggetti/            3. clienti, fornitori, potenziali
-    add-veicoli/             4. veicoli e proprietari
-    add-distinte-base/       5. materiali, fasi, versioni, calcoli
-    add-preventivi/          6. editor, opzioni, revisioni, PDF
-```
+- **Rilascio 1, fare preventivi**: completato e archiviato (6 change).
+- **Rilasci 2 e 3**: specifiche pronte in `openspec/changes/`, da eseguire nell'ordine qui sotto.
 
-## Come procedere
+## Change da eseguire
 
-1. Esegui la copia del repository descritta in `setup-da-green-sheets/design.md`, punto D1.
-2. Nel nuovo repository **cancella** la cartella `openspec/` e metti al suo posto quella di questo
-   pacchetto. Sostituisci anche `LEGGIMI-OPENSPEC.md`. La storia resta nel tag `origine-green-sheets`.
-3. Controlla con `openspec list` e `openspec validate --all --strict`.
-4. Per ogni change, in ordine: rileggila, `/opsx:apply <nome>`, test verdi, `/opsx:archive <nome>`.
-5. Prima di archiviare `add-preventivi` prova l'editor con Mattia su due preventivi veri.
+**Rilascio 2: commesse e fatture. Dopo le prime due Odoo si può spegnere.**
 
-Se cambi idea su un comportamento, aggiorna prima la spec e poi il codice.
-
-## Decisioni prese
-
-| Tema | Decisione | Motivo |
-|---|---|---|
-| Odoo | Si sostituisce | Costi difficilmente sostenibili |
-| Fatture | Le emette Mattia; l'app genera l'XML, lui lo carica sul portale | È già il suo modo di lavorare, ed è gratuito |
-| Tipi di lavoro | Commessa di Allestimento o di Intervento | Fa sia allestimenti completi sia piccole manutenzioni |
-| Veicoli | Sempre del cliente; il modello prevede quelli dell'azienda, non attivi | Comprare e rivendere è solo un'ipotesi futura |
-| Frontend | Una sola PWA, aree Gestione e Officina | Un solo codice da mantenere |
-| Ruoli | Amministratore, Ufficio, Operatore | L'Ufficio non vede costi individuali e stipendi |
-
-## Prossimi rilasci
-
-Le change successive sono solo tracciate: conviene scriverle dopo la prova del Rilascio 1.
-
-**Rilascio 2: commesse e fatture. Alla fine Odoo si può spegnere.**
-
-7. `add-ordini-commesse`: dal preventivo accettato nasce la commessa con budget congelato, fasi,
-   varianti e foto. La commessa di Intervento si apre anche senza preventivo, con cliente,
-   veicolo e descrizione.
-8. `add-fatturazione`: acconti, saldo, note di credito, XML FatturaPA validato sullo schema
-   ufficiale, stato "caricata sul portale". La numerazione continua quella in uso. Una commessa di
-   Intervento si fattura a consuntivo.
-9. `add-registrazione-ore`: `Intervento` di green-sheets riportato su commessa e fase, assenze,
-   chiusura del mese, coda offline, area Officina.
-10. `add-magazzino`: movimenti, prelievi su commessa, inventario iniziale, costo medio ponderato.
-11. `add-consuntivo`: budget, costi effettivi e margine per commessa.
-12. `add-pianificazione`: planner e simulazione di green-sheets sulle fasi di commessa.
+| # | Change | Cosa aggiunge | Dipende da |
+|---|---|---|---|
+| 7 | `add-ordini-commesse` | commesse, budget, fasi, varianti, acconti, foto, area Officina | |
+| 8 | `add-fatturazione` | fatture, note di credito, XML FatturaPA, scadenze d'incasso | 7 |
+| 9 | `add-registrazione-ore` | ore, assenze, chiusura del mese, prospetto, uso senza rete | 7 |
+| 10 | `add-magazzino` | movimenti, giacenze, costo medio, prelievi, inventario | 7, 9 |
+| 11 | `add-consuntivo` | margine di commessa, costi esterni, fattura a consuntivo, cruscotto | 8, 9, 10 |
+| 12 | `add-pianificazione` | calendario, posti in officina, simulazione, agenda, notifiche | 9 |
 
 **Rilascio 3: completamento**
 
-13. `add-acquisti`: ordini a fornitori, arrivi, sotto scorta.
-14. `add-scadenzario`: incassi e pagamenti.
-15. `add-stipendi`: importi del consulente, solo per l'Amministratore.
-16. `add-fascicolo-collaudo`: documenti configurabili, peso, posti in officina.
+| # | Change | Cosa aggiunge | Dipende da |
+|---|---|---|---|
+| 13 | `add-acquisti` | da ordinare, ordini a fornitori, arrivi | 10, 11 |
+| 14 | `add-scadenzario` | incassi, pagamenti, fatture dei fornitori da XML, previsione | 8 |
+| 15 | `add-stipendi` | compensi mensili, costo orario effettivo | 9, 14 |
+| 16 | `add-fascicolo-collaudo` | documenti per il collaudo, peso dell'allestimento | 7, 10 |
 
-La fatturazione è anticipata al Rilascio 2 perché è ciò che permette di smettere di pagare Odoo.
-Se il contratto scade prima, nel frattempo le fatture si possono compilare direttamente sul
-portale dell'Agenzia delle Entrate.
+L'ordine consigliato è quello dei numeri. Se serve, 14 e 16 si possono anticipare quando le loro dipendenze sono archiviate.
+
+## Come procedere
+
+1. `openspec list` e `openspec validate --all --strict`.
+2. Rileggi la change, poi `/opsx:apply <nome>` sul branch omonimo; test verdi; `/opsx:archive <nome>`.
+3. Rileggi la change successiva prima di applicarla: è stata scritta prima che esistesse il codice di quelle in mezzo. Se
+   qualcosa è cambiato, aggiorna prima la spec e poi il codice.
+
+## Verifiche che non può fare il codice
+
+| Quando | Cosa | Chi |
+|---|---|---|
+| Prima di inserire dati reali | Scegliere il database di produzione (oggi l'app usa il branch Neon `dev`, vedi `RIPRESA-SETUP.md`) | tu |
+| Prima di `add-fatturazione` | Ultimo numero di fattura, formato, due XML emessi con Odoo | Mattia |
+| Durante `add-fatturazione` | Nature IVA, bollo, scomputo degli acconti, termini; tre XML di prova | commercialista |
+| Prima di disdire Odoo | Esportare fatture, articoli, clienti e fornitori; capire dove sono conservate a norma le fatture emesse | Mattia, commercialista |
+| Prima di `add-registrazione-ore` | Informare i dipendenti dei dati raccolti; costo orario di ciascuno | Mattia |
+| Prima di `add-magazzino` | Primo inventario; quali articoli gestire a magazzino | Mattia |
+| Prima di `add-fascicolo-collaudo` | Elenco dei documenti per tipo di pratica | tecnico delle pratiche |
+
+## Decisioni prese
+
+| Tema | Decisione | Dove |
+|---|---|---|
+| Ordine | Non è un'entità: è la conferma d'ordine della commessa | `add-ordini-commesse` D1 |
+| Varianti | Sono preventivi legati alla commessa, con quantità anche negative | `add-ordini-commesse` D5 |
+| Fatture | XML caricato a mano sul portale; numero solo all'emissione | `add-fatturazione` D3, D7 |
+| Ore | Una riga per attività, senza cronometro né GPS | `add-registrazione-ore` D1 |
+| Magazzino | Costo medio ponderato; giacenza negativa ammessa con avviso | `add-magazzino` D2, D3 |
+| Minuteria | Non gestita a magazzino: nel consuntivo vale il previsto | `add-consuntivo` D2 |
+| Costo reale | Solo l'Amministratore; l'Ufficio vede costi standard | `add-consuntivo` D3 |
+| Posti in officina | Nella pianificazione, non nel fascicolo | `add-pianificazione` D3 |
+| Stipendi | Fuori dallo scadenzario dell'Ufficio | `add-stipendi` D3 |
+| Veicoli dell'azienda | Previsti dal modello, funzione spenta | spec `veicoli` |
 
 ## Domande ancora aperte
 
 | Domanda | Serve prima di | Scelta provvisoria |
 |---|---|---|
-| Quando si rinnova Odoo e quali dati vanno esportati? | subito | nessuna |
-| Il fatturato supera 1 milione di dollari l'anno? (licenza QuestPDF) | `add-preventivi` | QuestPDF dietro interfaccia |
-| L'account di fatturazione Google è di Mattia o tuo? | `setup-da-green-sheets` | da decidere |
-| Quante persone usano l'app, e c'è chi fa solo ufficio? | `setup-da-green-sheets` | ruolo Ufficio previsto |
-| Manodopera a ore, a corpo o inclusa nell'articolo? | `add-preventivi` | tutte e tre possibili |
-| Ha distinte già scritte? | `add-distinte-base` | si parte dai moduli più venduti |
-| Usa aliquote diverse dal 22%? | `add-articoli` | 22, 10 e 4 configurabili |
-| Acconti a percentuale fissa o ad avanzamento? | `add-fatturazione` | nessuna |
-| Giacenze di tutto o solo dei componenti di valore? | `add-magazzino` | scelta per articolo |
-
-Prima di spegnere Odoo esporta articoli, clienti, fornitori, fatture in PDF e XML, e verifica con
-il commercialista dove sono conservate a norma le fatture già emesse.
+| Quando si rinnova Odoo? | `add-fatturazione` | nessuna |
+| Il fatturato supera 1 milione di dollari l'anno? (licenza QuestPDF, già in uso) | uso reale | si resta su QuestPDF |
+| Acconti a percentuale fissa? | `add-ordini-commesse` | si propone il piano dell'ultima commessa |
+| Quanti veicoli stanno in officina? | `add-pianificazione` | controllo spento finché il dato manca |
+| L'Ufficio può emettere fatture, o solo Mattia? | `add-fatturazione` | anche l'Ufficio |

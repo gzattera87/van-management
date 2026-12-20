@@ -126,12 +126,12 @@ public static class FotoCommesseEndpoints
         var nomi = await CommesseEndpoints.NomiDipendentiAsync(db, foto.Select(f => f.CreatoDaId), ct);
         var ora = clock.GetUtcNow();
 
-        var risultato = new List<FotoDto>();
-        foreach (var f in foto)
-            risultato.Add(new FotoDto(f.Id, f.FaseId, f.FaseId is { } fid ? fasi.GetValueOrDefault(fid) : null, f.Momento,
-                f.Didascalia, f.ScattataIl, f.CreatoDaId, f.CreatoDaId is { } d ? nomi.GetValueOrDefault(d) : null,
-                await UrlAsync(archivio, id, f.Id, f.ChiaveFile, false, ct),
-                await UrlAsync(archivio, id, f.Id, f.ChiaveMiniatura, true, ct), Eliminabile(f, ctx, ora)));
+        // Le firme degli indirizzi si chiedono in parallelo: con un archivio remoto sono 2 chiamate per foto.
+        var risultato = await Task.WhenAll(foto.Select(async f => new FotoDto(f.Id, f.FaseId,
+            f.FaseId is { } fid ? fasi.GetValueOrDefault(fid) : null, f.Momento,
+            f.Didascalia, f.ScattataIl, f.CreatoDaId, f.CreatoDaId is { } d ? nomi.GetValueOrDefault(d) : null,
+            await UrlAsync(archivio, id, f.Id, f.ChiaveFile, false, ct),
+            await UrlAsync(archivio, id, f.Id, f.ChiaveMiniatura, true, ct), Eliminabile(f, ctx, ora))));
         return Results.Ok(risultato);
     }
 
@@ -161,7 +161,8 @@ public static class FotoCommesseEndpoints
     /// <summary>Multipart: <c>file</c> (1600 px), <c>miniatura</c> (320 px, facoltativa), <c>momento</c>, <c>faseId</c>, <c>didascalia</c>.</summary>
     private static async Task<IResult> CaricaAsync(int id, IFormFile? file, IFormFile? miniatura,
         [FromForm] string? momento, [FromForm] int? faseId, [FromForm] string? didascalia, AllestimentiDbContext db,
-        ContestoRichiesta ctx, IAziendaCorrente azienda, IArchivioFile archivio, TimeProvider clock, CancellationToken ct)
+        ContestoRichiesta ctx, IAziendaCorrente azienda, IArchivioFile archivio, TimeProvider clock, ILogger<FotoCommessa> log,
+        CancellationToken ct)
     {
         if (await TrovaAsync(db, ctx, id, ct) is not { } commessa) return Results.NotFound();
         if (commessa.Stato == StatoCommessa.Annullata) return Esiti.Conflitto("La commessa è annullata");
@@ -196,7 +197,17 @@ public static class FotoCommesseEndpoints
         };
         foto.Firma(ctx, true);
         db.FotoCommesse.Add(foto);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            // Il salvataggio è fallito: i file appena scritti non hanno una riga e si tolgono subito.
+            await CommesseEndpoints.ProvaEliminaAsync(archivio, chiaveFile, log, CancellationToken.None);
+            if (chiaveMiniatura != chiaveFile) await CommesseEndpoints.ProvaEliminaAsync(archivio, chiaveMiniatura, log, CancellationToken.None);
+            throw;
+        }
         return Results.Created((string?)null, new
         {
             foto.Id, foto.CommessaId, foto.FaseId, foto.Momento, foto.Didascalia, foto.ScattataIl,
@@ -222,7 +233,7 @@ public static class FotoCommesseEndpoints
     }
 
     private static async Task<IResult> EliminaAsync(int id, int fotoId, AllestimentiDbContext db, ContestoRichiesta ctx,
-        IArchivioFile archivio, TimeProvider clock, CancellationToken ct)
+        IArchivioFile archivio, TimeProvider clock, ILogger<FotoCommessa> log, CancellationToken ct)
     {
         if (await TrovaAsync(db, ctx, id, ct) is null) return Results.NotFound();
         if (await db.FotoCommesse.FirstOrDefaultAsync(f => f.Id == fotoId && f.CommessaId == id, ct) is not { } f)
@@ -234,8 +245,8 @@ public static class FotoCommesseEndpoints
                     : "Puoi eliminare solo le tue foto");
         db.FotoCommesse.Remove(f);
         await db.SaveChangesAsync(ct);
-        await archivio.EliminaAsync(f.ChiaveFile, ct);
-        if (f.ChiaveMiniatura != f.ChiaveFile) await archivio.EliminaAsync(f.ChiaveMiniatura, ct);
+        await CommesseEndpoints.ProvaEliminaAsync(archivio, f.ChiaveFile, log, ct);
+        if (f.ChiaveMiniatura != f.ChiaveFile) await CommesseEndpoints.ProvaEliminaAsync(archivio, f.ChiaveMiniatura, log, ct);
         return Results.NoContent();
     }
 

@@ -658,13 +658,37 @@ public class AllestimentiDbContext(
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         Preparazione();
+        foreach (var riga in RigheNegative())
+            if (!ParenteEVariante(riga, Set<Preventivo>().Where(p => p.Sezioni.Any(s => s.Id == riga.SezioneId)).Select(p => p.CommessaId).FirstOrDefault()))
+                throw new InvalidOperationException(MessaggioNegativa);
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken ct = default)
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken ct = default)
     {
         Preparazione();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+        foreach (var riga in RigheNegative())
+        {
+            var commessaId = await Set<Preventivo>().Where(p => p.Sezioni.Any(s => s.Id == riga.SezioneId))
+                .Select(p => p.CommessaId).FirstOrDefaultAsync(ct);
+            if (!ParenteEVariante(riga, commessaId)) throw new InvalidOperationException(MessaggioNegativa);
+        }
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+    }
+
+    private const string MessaggioNegativa = "RighePreventivo: una quantità negativa è ammessa solo nelle varianti di una commessa.";
+
+    /// <summary>Le righe nuove o modificate con quantità negativa: solo una variante può averne.</summary>
+    private List<RigaPreventivo> RigheNegative() => [.. ChangeTracker.Entries<RigaPreventivo>()
+        .Where(e => e.State is EntityState.Added or EntityState.Modified && e.Entity.Quantita < 0).Select(e => e.Entity)];
+
+    /// <summary>Se la sezione della riga è tracciata, il preventivo si legge dal tracker; altrimenti vale il valore letto dal database.</summary>
+    private bool ParenteEVariante(RigaPreventivo riga, int? commessaDalDatabase)
+    {
+        var sezione = ChangeTracker.Entries<SezionePreventivo>().Select(e => e.Entity).FirstOrDefault(s => s.Righe.Contains(riga));
+        var preventivo = sezione is null ? null
+            : ChangeTracker.Entries<Preventivo>().Select(e => e.Entity).FirstOrDefault(p => p.Id == sezione.PreventivoId && p.Id != 0 || p.Sezioni.Contains(sezione));
+        return (preventivo is not null ? preventivo.CommessaId : commessaDalDatabase) is not null;
     }
 
     private void Preparazione()

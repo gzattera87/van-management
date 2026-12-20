@@ -195,6 +195,8 @@ public static partial class CommesseEndpoints
         }
         foreach (var r in x.Rate.Where(r => r.Percentuale is not null))
             r.Importo = EsplosoreBudget.Arrotonda(x.RicavoPrevisto * r.Percentuale!.Value / 100);
+        if (x.Rate.Sum(r => r.Importo) > x.RicavoPrevisto)
+            return Esiti.Conflitto("Con questa variante gli acconti supererebbero il ricavo previsto: rivedi gli acconti della commessa");
 
         x.Firma(ctx, false);
         db.Entry(x).Property(p => p.ModificatoIl).IsModified = true;
@@ -206,7 +208,8 @@ public static partial class CommesseEndpoints
     private static string NomeConferma(Commessa x) => $"Conferma d'ordine {x.Numero}-{x.Anno}.pdf";
 
     private static async Task<IResult> ConfermaAsync(int id, AllestimentiDbContext db, ContestoRichiesta ctx,
-        IAziendaCorrente azienda, TimeProvider clock, IGeneratorePdf generatore, IArchivioFile archivio, CancellationToken ct)
+        IAziendaCorrente azienda, TimeProvider clock, IGeneratorePdf generatore, IArchivioFile archivio,
+        ILogger<Commessa> log, CancellationToken ct)
     {
         if (await db.Commesse.FirstOrDefaultAsync(c => c.Id == id, ct) is not { } x) return Results.NotFound();
         if (x.PreventivoId is null) return Esiti.Conflitto("La commessa non ha un preventivo da confermare");
@@ -219,10 +222,24 @@ public static partial class CommesseEndpoints
             await archivio.SalvaAsync(chiave, contenuto, "application/pdf", ct);
         x.ChiaveConferma = chiave;
         x.Firma(ctx, false);
-        if (await db.SalvaOConflittoAsync(Cambiata, ct) is { } conflitto) return conflitto;
-        // La conferma precedente non serve più: si toglie solo a salvataggio riuscito.
-        if (vecchia is not null) await archivio.EliminaAsync(vecchia, ct);
+        if (await db.SalvaOConflittoAsync(Cambiata, ct) is { } conflitto)
+        {
+            await ProvaEliminaAsync(archivio, chiave, log, ct);
+            return conflitto;
+        }
+        // La conferma precedente non serve più: si toglie solo a salvataggio riuscito, senza far fallire la richiesta.
+        if (vecchia is not null) await ProvaEliminaAsync(archivio, vecchia, log, ct);
         return Results.Ok(await SchedaAsync(db, id, ct));
+    }
+
+    /// <summary>Pulizia dell'archivio dopo un'operazione già riuscita: un errore si registra ma non fa fallire la richiesta.</summary>
+    internal static async Task ProvaEliminaAsync(IArchivioFile archivio, string chiave, ILogger log, CancellationToken ct)
+    {
+        try { await archivio.EliminaAsync(chiave, ct); }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning(e, "Impossibile eliminare il file {Chiave} dall'archivio", chiave);
+        }
     }
 
     private static async Task<IResult> ScaricaConfermaAsync(int id, AllestimentiDbContext db, IArchivioFile archivio,

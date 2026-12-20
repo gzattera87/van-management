@@ -56,7 +56,7 @@ test('Si crea un potenziale, si registra una nota e lo si ritrova tra i da ricon
       return r.fulfill({ json: soggetto });
     }
     if (percorso === '/1') return r.fulfill({ json: soggetto });
-    if (percorso === '/1/contatti' || percorso === '/1/veicoli') return r.fulfill({ json: [] });
+    if (['/1/contatti', '/1/veicoli', '/1/commesse'].includes(percorso)) return r.fulfill({ json: [] });
     if (percorso === '/1/note' && metodo === 'POST') {
       const nota = { id: 1, data: oggi.toISOString(), autore: 'Ufficio Test', ...(req.postDataJSON() as object) };
       note.unshift(nota);

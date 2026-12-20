@@ -182,6 +182,7 @@ export class ShellPage {
         voce('/gestione/soggetti', 'Clienti e fornitori', 'menu-soggetti');
         voce('/gestione/veicoli', 'Veicoli', 'menu-veicoli');
         voce('/gestione/preventivi', 'Preventivi', 'menu-preventivi');
+        voce('/gestione/commesse', 'Commesse', 'menu-commesse');
       }
       if (admin) voce('/gestione/dipendenti', 'Dipendenti', 'menu-dipendenti');
       if (this.azienda.gestione()) {

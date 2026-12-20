@@ -3,6 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { IonButton, IonText } from '@ionic/angular';
 
+import { CommesseService, commessaEsistente } from '../../core/commesse.service';
+import { messaggioErroreApi } from '../../core/errori';
 import { scaricaFile } from '../../core/file';
 import { euro, oggiIso } from '../../core/formati';
 import { etichettaNumero, PreventiviService, type Preventivo } from '../../core/preventivi.service';
@@ -31,6 +33,11 @@ import { Scheda } from '../../shared/scheda';
       @if (p().stato === 'Inviato') {
         <ion-button color="medium" [disabled]="inCorso()" (click)="apri('rifiuta')" data-testid="rifiuta">
           Rifiuta
+        </ion-button>
+      }
+      @if (p().stato === 'Accettato' && !p().commessaId) {
+        <ion-button color="success" [disabled]="inCorso()" (click)="apriCommessa()" data-testid="apri-commessa">
+          Apri commessa
         </ion-button>
       }
       @if (p().stato === 'Inviato' || p().stato === 'Rifiutato') {
@@ -132,6 +139,7 @@ import { Scheda } from '../../shared/scheda';
 })
 export class PreventivoAzioniComponent extends Scheda {
   private readonly api = inject(PreventiviService);
+  private readonly apiCommesse = inject(CommesseService);
   private readonly router = inject(Router);
 
   readonly p = input.required<Preventivo>();
@@ -226,6 +234,23 @@ export class PreventivoAzioniComponent extends Scheda {
       this.aggiornato.emit(await this.api.rifiuta(this.p().id, this.motivo.trim() || null));
       this.pannello.set(null);
     });
+  }
+
+  /** Un preventivo rapido apre di norma un Intervento, gli altri un Allestimento. */
+  async apriCommessa(): Promise<void> {
+    const p = this.p();
+    try {
+      this.errore.set('');
+      this.inCorso.set(true);
+      const c = await this.apiCommesse.apri({ tipo: p.rapido ? 'Intervento' : 'Allestimento', preventivoId: p.id });
+      await this.router.navigate(['/gestione/commesse', c.id]);
+    } catch (e) {
+      const esistente = commessaEsistente(e);
+      if (esistente) await this.router.navigate(['/gestione/commesse', esistente]);
+      else this.errore.set(messaggioErroreApi(e));
+    } finally {
+      this.inCorso.set(false);
+    }
   }
 
   async revisiona(): Promise<void> {

@@ -22,7 +22,12 @@
     }
   </div>
 
-  @if (p.motivoRifiuto) {
+  @if (p.commessaId) {
+  <p data-testid="variante-di">
+    Variante della commessa <a [routerLink]="['/gestione/commesse', p.commessaId]">{{ p.commessa }}</a>: cliente e
+    veicolo sono quelli della commessa e le quantità possono essere negative, per togliere voci.
+  </p>
+  } @if (p.motivoRifiuto) {
   <p>Rifiutato: {{ p.motivoRifiuto }}</p>
   } @if (p.revisioni.length > 1) {
   <p class="revisioni">
@@ -46,7 +51,7 @@
           [cerca]="cercaCliente"
           [primaAttiva]="true"
           [ngModel]="cliente()"
-          [disabled]="!bozza()"
+          [disabled]="!bozza() || !!p.commessaId"
           (scelta)="scegliCliente($event)"
           data-testid="campo-cliente"
         />
@@ -56,7 +61,7 @@
         </label>
         <label>
           Veicolo
-          <select [(ngModel)]="t.veicoloId" (ngModelChange)="modificato()">
+          <select [(ngModel)]="t.veicoloId" (ngModelChange)="modificato()" [disabled]="!!p.commessaId">
             <option [ngValue]="null">Nessuno</option>
             @if (t.veicoloId && !veicoli().length) {
             <option [ngValue]="t.veicoloId">{{ p.veicolo }}</option>

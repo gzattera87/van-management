@@ -41,7 +41,8 @@ test('Dalla scheda cliente si crea un veicolo e se ne registra il passaggio di p
     const metodo = req.method();
     if (percorso === 'soggetti/1') return r.fulfill({ json: riva });
     if (percorso === 'soggetti/1/veicoli') return r.fulfill({ json: veicolo ? [veicolo] : [] });
-    if (percorso === 'soggetti/1/note' || percorso === 'soggetti/1/contatti') return r.fulfill({ json: [] });
+    if (['soggetti/1/note', 'soggetti/1/contatti', 'soggetti/1/commesse', 'veicoli/7/commesse'].includes(percorso))
+      return r.fulfill({ json: [] });
     if (percorso === 'soggetti') {
       return r.fulfill({ json: { elementi: [{ id: 2, nomeCompleto: 'Galli Sara' }], totale: 1 } });
     }

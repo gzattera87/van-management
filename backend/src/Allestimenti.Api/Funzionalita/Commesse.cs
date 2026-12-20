@@ -177,7 +177,8 @@ public static partial class CommesseEndpoints
     /// <summary>Si ripropone il piano in percentuale dell'ultima commessa di Allestimento; la prima volta, nessun acconto.</summary>
     private static async Task ProponiAccontiAsync(Commessa x, AllestimentiDbContext db, CancellationToken ct)
     {
-        var rate = await db.Commesse.Where(c => c.Tipo == TipoCommessa.Allestimento && c.Rate.Any(r => r.Percentuale != null))
+        var rate = await db.Commesse.Where(c => c.Tipo == TipoCommessa.Allestimento && c.Stato != StatoCommessa.Annullata
+                && c.Rate.Any(r => r.Percentuale != null))
             .OrderByDescending(c => c.Id).Select(c => c.Rate.Where(r => r.Percentuale != null).OrderBy(r => r.Ordine).ToList())
             .FirstOrDefaultAsync(ct);
         if (rate is null) return;
@@ -185,7 +186,7 @@ public static partial class CommesseEndpoints
             x.Rate.Add(new RataCommessa
             {
                 Descrizione = r.Descrizione, Percentuale = r.Percentuale, Evento = r.Evento, Ordine = r.Ordine,
-                DataPrevista = r.Evento == EventoRata.Data ? null : r.DataPrevista,
+                DataPrevista = null,
                 Importo = EsplosoreBudget.Arrotonda(x.RicavoPrevisto * r.Percentuale!.Value / 100),
             });
         // Una rata a data fissa senza data non ha senso per una commessa nuova.
