@@ -62,4 +62,4 @@ La procedura va provata su un branch Neon **prima di inserire dati reali**, e la
 
 | Data | Copia usata | Esito |
 |---|---|---|
-| _da fare_ | | |
+| 2026-12-20 | `allestimenti-2026-12-20T1818Z.dump` | Riuscita sul branch Neon `test_restore`, database `ripristino` (passi 1–4, con Docker). Righe di tutte le tabelle uguali al database di origine. Passo 5 (controllo a video con l'API) non eseguito. |
