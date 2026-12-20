@@ -84,6 +84,8 @@ gestione.MapContesto();
 gestione.MapGroup("/dipendenti").MapNomiDipendenti();
 gestione.MapGroup("/unita-misura").MapUnitaMisura();
 gestione.MapGroup("/articoli").MapArticoli();
+gestione.MapGroup("/articoli").MapFornitoriArticolo();
+gestione.MapGroup("/soggetti").MapSoggetti();
 gestione.MapGroup("/categorie-articolo").MapCategorieArticolo();
 gestione.MapGroup("/tipi-lavorazione").MapTipiLavorazioneLettura();
 gestione.MapGroup("/aliquote-iva").MapAliquoteIvaLettura();

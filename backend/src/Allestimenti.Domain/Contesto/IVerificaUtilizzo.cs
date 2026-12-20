@@ -7,6 +7,7 @@ public enum TipoAnagrafica
     AliquotaIva,
     TipoLavorazione,
     Articolo,
+    Soggetto,
 }
 
 /// <summary>

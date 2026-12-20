@@ -94,6 +94,7 @@ interface Voce {
                 [routerLink]="v.percorso"
                 (click)="chiudiMenu()"
                 routerLinkActive="attiva"
+                [routerLinkActiveOptions]="{ exact: v.percorso === '/gestione' }"
                 [detail]="false"
                 [attr.data-testid]="v.testid"
                 ><ion-label>{{ v.etichetta }}</ion-label></ion-item
@@ -176,6 +177,10 @@ export class ShellPage {
     const voce = (percorso: string, etichetta: string, testid: string) => voci.push({ percorso, etichetta, testid });
     const admin = this.azienda.amministratore();
     if (this.area() === 'gestione') {
+      if (this.azienda.gestione()) {
+        voce('/gestione', 'Inizio', 'menu-inizio');
+        voce('/gestione/soggetti', 'Clienti e fornitori', 'menu-soggetti');
+      }
       if (admin) voce('/gestione/dipendenti', 'Dipendenti', 'menu-dipendenti');
       if (this.azienda.gestione()) {
         voce('/gestione/articoli', 'Articoli', 'menu-articoli');

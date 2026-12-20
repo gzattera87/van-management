@@ -25,6 +25,7 @@ import { numero } from '../../core/formati';
 import type { AliquotaIva, Articolo, ArticoloInput, CategoriaArticolo, UnitaMisura } from '../../core/modelli';
 import { TIPI_ARTICOLO } from '../../core/modelli';
 import { Scheda } from '../../shared/scheda';
+import { FornitoriArticoloComponent } from './fornitori-articolo.component';
 
 @Component({
   selector: 'app-articolo',
@@ -46,6 +47,7 @@ import { Scheda } from '../../shared/scheda';
     IonButton,
     IonText,
     IonNote,
+    FornitoriArticoloComponent,
   ],
   template: `
     <ion-header>
@@ -238,6 +240,11 @@ import { Scheda } from '../../shared/scheda';
             </ion-button>
           }
         </form>
+        @if (articolo(); as a) {
+          @for (id of [a.id]; track id) {
+            <app-fornitori-articolo [articoloId]="id" [costo]="a.costo" (nuovoCosto)="aggiornaCosto($event)" />
+          }
+        }
       }
     </ion-content>
   `,
@@ -322,6 +329,15 @@ export class ArticoloPage extends Scheda implements OnInit {
       await this.avvisa('Articolo salvato');
       // Si resta sulla scheda, così si vede il margine calcolato.
       if (nuovo) await this.router.navigate(['/gestione/articoli', salvato.id], { replaceUrl: true });
+    });
+  }
+
+  /** Aggiorna solo il costo, partendo dall'articolo salvato. */
+  async aggiornaCosto(costo: number): Promise<void> {
+    const { id, categoria: _categoria, unita: _unita, margine: _margine, ...campi } = this.articolo()!;
+    await this.esegui(async () => {
+      this.mostra(await this.api.salvaArticolo({ ...campi, costo }, id));
+      await this.avvisa('Costo aggiornato');
     });
   }
 

@@ -23,6 +23,10 @@ public class AllestimentiDbContext(
     public DbSet<AliquotaIva> AliquoteIva => Set<AliquotaIva>();
     public DbSet<TipoLavorazione> TipiLavorazione => Set<TipoLavorazione>();
     public DbSet<Articolo> Articoli => Set<Articolo>();
+    public DbSet<Soggetto> Soggetti => Set<Soggetto>();
+    public DbSet<ContattoSoggetto> ContattiSoggetto => Set<ContattoSoggetto>();
+    public DbSet<NotaSoggetto> NoteSoggetto => Set<NotaSoggetto>();
+    public DbSet<ArticoloFornitore> ArticoliFornitori => Set<ArticoloFornitore>();
 
     /// <summary>
     /// <c>immutable_unaccent(testo)</c>: unaccent dichiarata IMMUTABLE (creata nella migration Iniziale) per poterla
@@ -246,7 +250,94 @@ public class AllestimentiDbContext(
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
-        foreach (var clr in new[] { typeof(CategoriaArticolo), typeof(AliquotaIva), typeof(TipoLavorazione), typeof(Articolo) })
+        // Indici trigram di ricerca: SQL nella migration Soggetti.
+        b.Entity<Soggetto>(e =>
+        {
+            e.ToTable("Soggetti", t => t.HasCheckConstraint("CK_Soggetti_Ruolo",
+                "\"Fornitore\" OR \"StatoCliente\" IS NOT NULL"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Forma).HasConversion<short>();
+            e.Property(x => x.StatoCliente).HasConversion<short?>();
+            e.Property(x => x.Denominazione).HasMaxLength(120);
+            e.Property(x => x.Nome).HasMaxLength(60);
+            e.Property(x => x.Cognome).HasMaxLength(60);
+            e.Property(x => x.NomeCompleto).HasMaxLength(121).HasComputedColumnSql(
+                "coalesce(\"Denominazione\", btrim(coalesce(\"Cognome\", '') || ' ' || coalesce(\"Nome\", '')))", stored: true);
+            e.Property(x => x.PartitaIva).HasMaxLength(28);
+            e.Property(x => x.IdPaese).HasMaxLength(2).IsFixedLength().IsRequired();
+            e.Property(x => x.CodiceFiscale).HasMaxLength(16);
+            e.Property(x => x.CodiceSdi).HasMaxLength(7);
+            e.Property(x => x.Pec).HasMaxLength(256);
+            e.Property(x => x.Email).HasMaxLength(256);
+            e.Property(x => x.Telefono).HasMaxLength(30);
+            e.Property(x => x.TelefonoCifre).HasMaxLength(10).HasComputedColumnSql(
+                "right(regexp_replace(coalesce(\"Telefono\", ''), '[^0-9]', '', 'g'), 10)", stored: true);
+            e.Property(x => x.Via).HasMaxLength(150);
+            e.Property(x => x.Cap).HasMaxLength(10);
+            e.Property(x => x.Comune).HasMaxLength(80);
+            e.Property(x => x.Provincia).HasMaxLength(2);
+            e.Property(x => x.ConsegnaVia).HasMaxLength(150);
+            e.Property(x => x.ConsegnaCap).HasMaxLength(10);
+            e.Property(x => x.ConsegnaComune).HasMaxLength(80);
+            e.Property(x => x.ConsegnaProvincia).HasMaxLength(2);
+            e.Property(x => x.Origine).HasMaxLength(60);
+            e.Property(x => x.Note).HasMaxLength(2000);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasIndex(x => new { x.AziendaId, x.IdPaese, x.PartitaIva }).IsUnique()
+                .HasFilter("\"PartitaIva\" IS NOT NULL");
+            e.HasIndex(x => new { x.AziendaId, x.CodiceFiscale }).IsUnique().HasFilter("\"CodiceFiscale\" IS NOT NULL");
+            e.HasIndex(x => new { x.AziendaId, x.ProssimoContatto }).HasFilter("\"ProssimoContatto\" IS NOT NULL");
+        });
+
+        // Contatti e diario: righe figlie, l'azienda è quella del soggetto.
+        b.Entity<ContattoSoggetto>(e =>
+        {
+            e.ToTable("ContattiSoggetto");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Nome).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Ruolo).HasMaxLength(60);
+            e.Property(x => x.Telefono).HasMaxLength(30);
+            e.Property(x => x.Email).HasMaxLength(256);
+            e.HasOne<Soggetto>().WithMany().HasForeignKey(x => x.SoggettoId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.SoggettoId, "IX_ContattiSoggetto_SoggettoId");
+            e.HasIndex(x => x.SoggettoId, "UX_ContattiSoggetto_Principale").IsUnique().HasFilter("\"Principale\"");
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<NotaSoggetto>(e =>
+        {
+            e.ToTable("NoteSoggetto");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Data).HasColumnType("timestamptz");
+            e.Property(x => x.Testo).HasMaxLength(2000).IsRequired();
+            e.HasOne<Soggetto>().WithMany().HasForeignKey(x => x.SoggettoId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.SoggettoId, x.Data });
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<ArticoloFornitore>(e =>
+        {
+            e.ToTable("ArticoliFornitori", t => t.HasCheckConstraint("CK_ArticoliFornitori_Valori",
+                "\"Prezzo\" >= 0 AND (\"GiorniConsegna\" IS NULL OR \"GiorniConsegna\" >= 0)"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.CodiceFornitore).HasMaxLength(40);
+            e.Property(x => x.Prezzo).HasPrecision(12, 4);
+            e.HasOne<Articolo>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.ArticoloId }).HasPrincipalKey(a => new { a.AziendaId, a.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Soggetto>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.SoggettoId }).HasPrincipalKey(s => new { s.AziendaId, s.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.ArticoloId, x.SoggettoId }).IsUnique();
+            e.HasIndex(x => x.ArticoloId, "UX_ArticoliFornitori_Preferito").IsUnique().HasFilter("\"Preferito\"");
+        });
+
+        foreach (var clr in new[]
+        {
+            typeof(CategoriaArticolo), typeof(AliquotaIva), typeof(TipoLavorazione), typeof(Articolo), typeof(Soggetto),
+            typeof(ArticoloFornitore),
+        })
         {
             b.Entity(clr).HasOne(typeof(Azienda)).WithMany().HasForeignKey(nameof(IDiAzienda.AziendaId))
                 .OnDelete(DeleteBehavior.Restrict);

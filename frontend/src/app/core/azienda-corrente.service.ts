@@ -29,9 +29,8 @@ export class AziendaCorrenteService {
   readonly paginaIniziale = computed(() => {
     switch (this.corrente()?.ruolo) {
       case 'Amministratore':
-        return '/gestione/dipendenti';
       case 'Ufficio':
-        return '/gestione/articoli';
+        return '/gestione';
       case 'Operatore':
         return '/officina';
       default:

@@ -40,8 +40,8 @@ public class ImportazioniEndpointTests(PostgresFixture pg) : IAsyncLifetime
     public async Task Anagrafica_sconosciuta_404()
     {
         var d = await _f.CreaDueAziendeAsync();
-        Assert.Equal(HttpStatusCode.NotFound, (await d.AdminA().GetAsync(Url(d.AziendaA, "clienti", "modello"))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await d.AdminA().AnteprimaAsync(d.AziendaA, "clienti", FileUnita)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await d.AdminA().GetAsync(Url(d.AziendaA, "mezzi", "modello"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await d.AdminA().AnteprimaAsync(d.AziendaA, "mezzi", FileUnita)).StatusCode);
     }
 
     [Fact]

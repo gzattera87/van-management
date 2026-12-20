@@ -29,9 +29,11 @@ async function prepara(page: Page) {
       },
     }),
   );
-  await page.route('**/api/v1/aziende/1/**', (r) =>
-    r.fulfill({ json: r.request().url().includes('categorie-articolo') ? [] : { elementi: [], totale: 0 } }),
-  );
+  await page.route('**/api/v1/aziende/1/**', (r) => {
+    // Categorie e "da ricontattare" sono liste semplici; il resto elenchi paginati.
+    const lista = /categorie-articolo|da-ricontattare/.test(r.request().url());
+    return r.fulfill({ json: lista ? [] : { elementi: [], totale: 0 } });
+  });
 }
 
 const blocco = (page: Page) => page.getByTestId('blocco');
@@ -117,6 +119,8 @@ test('background: 2 minuti non bloccano, 10 sì; il modulo resta compilato', asy
   await page.clock.install();
   await prepara(page);
   await attiva(page);
+  await apriMenu(page);
+  await page.getByTestId('menu-articoli').click();
   await page.getByTestId('nuovo').click();
   const codice = page.getByTestId('campo-codice').locator('input');
   await codice.fill('ql');

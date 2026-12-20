@@ -216,7 +216,13 @@ export class ImportazionePage {
     const a = this.anagrafica();
     return a ? ANAGRAFICHE[a] : null;
   });
-  readonly elenco = computed(() => (this.anagrafica() ? `/gestione/${this.anagrafica()}` : '/'));
+  readonly elenco = computed(() => {
+    const a = this.anagrafica();
+    // Clienti e fornitori sono schede dello stesso elenco.
+    if (a === 'clienti') return '/gestione/soggetti';
+    if (a === 'fornitori') return '/gestione/soggetti?ruolo=fornitore';
+    return a ? `/gestione/${a}` : '/';
+  });
   readonly anteprima = signal<AnteprimaImportazione | null>(null);
   readonly nomeFile = signal<string | null>(null);
   readonly esito = signal<{ creati: number } | null>(null);

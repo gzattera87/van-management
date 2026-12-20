@@ -99,6 +99,13 @@ public static class ArticoliEndpoints
             : q.Where(x => x.CategoriaId == id
                 || db.CategorieArticolo.Any(c => c.Id == x.CategoriaId && c.CategoriaPadreId == id));
 
+    /// <summary>Per codice, descrizione, codice a barre o codice usato da un fornitore.</summary>
+    private static IQueryable<Articolo> CercaArticolo(this IQueryable<Articolo> q, AllestimentiDbContext db, string? testo)
+        => q.CercaOAnche(testo,
+            modello => x => db.ArticoliFornitori.Any(f => f.ArticoloId == x.Id && EF.Functions.ILike(
+                AllestimentiDbContext.SenzaAccenti(f.CodiceFornitore ?? ""), AllestimentiDbContext.SenzaAccenti(modello), @"\")),
+            x => x.Codice, x => x.Descrizione, x => x.CodiceBarre);
+
     public static void MapArticoli(this RouteGroupBuilder g)
     {
         g.MapGet("/", ([AsParameters] ParametriElenco p, [FromQuery] TipoArticolo? tipo, [FromQuery] int? categoriaId,
@@ -107,7 +114,7 @@ public static class ArticoliEndpoints
                 .Where(x => !p.SoloAttivi || x.Attivo)
                 .Where(x => tipo == null || x.Tipo == tipo)
                 .DellaCategoria(db, categoriaId)
-                .Cerca(p.Q, x => x.Codice, x => x.Descrizione, x => x.CodiceBarre)
+                .CercaArticolo(db, p.Q)
                 .PaginaAsync(p, Ordinamenti, Dto(db), ct));
 
         // Per i campi di scelta: prima il codice esatto, poi i codici che iniziano così.
@@ -116,7 +123,7 @@ public static class ArticoliEndpoints
             var testo = q?.Trim().ToLower() ?? "";
             return await db.Articoli.AsNoTracking()
                 .Where(x => x.Attivo)
-                .Cerca(q, x => x.Codice, x => x.Descrizione, x => x.CodiceBarre)
+                .CercaArticolo(db, q)
                 .OrderByDescending(x => x.Codice.ToLower() == testo)
                 .ThenByDescending(x => x.Codice.ToLower().StartsWith(testo))
                 .ThenBy(x => x.Codice)

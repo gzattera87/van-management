@@ -33,6 +33,7 @@ async function accedi(page: Page, aziende: ReturnType<typeof azienda>[], percors
     if (singola) return r.fulfill({ json: UNITA[Number(singola[1]) - 1] });
     if (url.pathname.endsWith('/unita-misura')) return r.fulfill({ json: { elementi: UNITA, totale: 120 } });
     if (url.pathname.endsWith('/categorie-articolo')) return r.fulfill({ json: [] });
+    if (url.pathname.endsWith('/da-ricontattare')) return r.fulfill({ json: [] });
     return r.fulfill({ json: { elementi: [], totale: 0 } });
   });
   await page.goto(percorso);
@@ -45,11 +46,13 @@ const vociMenu = (page: Page) =>
     .locator('ion-menu [data-testid^="menu-"]:not([data-testid="menu-sblocco"])')
     .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.slice(5)));
 
-test('Amministratore: apre la Gestione sui dipendenti, con il menu affiancato', async ({ page }) => {
+test('Amministratore: apre la pagina iniziale della Gestione, con il menu affiancato', async ({ page }) => {
   await accedi(page, [azienda(1, 'Amministratore')]);
-  await expect(page).toHaveURL(/\/gestione\/dipendenti$/);
+  await expect(page).toHaveURL(/\/gestione$/);
   await expect(page.getByTestId('menu-dipendenti')).toBeVisible();
   expect(await vociMenu(page)).toEqual([
+    'inizio',
+    'soggetti',
     'dipendenti',
     'articoli',
     'configurazione',
@@ -69,24 +72,32 @@ test('Amministratore che registra ore: passa in Officina e torna', async ({ page
 
   await page.getByTestId('apri-menu').click();
   await page.getByTestId('menu-gestione').click();
-  await expect(page).toHaveURL(/\/gestione\/dipendenti$/);
+  await expect(page).toHaveURL(/\/gestione$/);
   await expect(page.getByTestId('menu-dipendenti')).toBeVisible();
 });
 
 test('Amministratore che non registra ore: niente Officina', async ({ page }) => {
   await accedi(page, [azienda(1, 'Amministratore', false)]);
   await expect(page.getByTestId('menu-dipendenti')).toBeVisible();
-  expect(await vociMenu(page)).toEqual(['dipendenti', 'articoli', 'configurazione', 'impostazioni', 'esci']);
+  expect(await vociMenu(page)).toEqual([
+    'inizio',
+    'soggetti',
+    'dipendenti',
+    'articoli',
+    'configurazione',
+    'impostazioni',
+    'esci',
+  ]);
 });
 
 test('Ufficio: Gestione senza Dipendenti né Impostazioni', async ({ page }) => {
   await accedi(page, [azienda(1, 'Ufficio')]);
-  await expect(page).toHaveURL(/\/gestione\/articoli$/);
+  await expect(page).toHaveURL(/\/gestione$/);
   await expect(page.getByTestId('menu-articoli')).toBeVisible();
-  expect(await vociMenu(page)).toEqual(['articoli', 'configurazione', 'esci']);
+  expect(await vociMenu(page)).toEqual(['inizio', 'soggetti', 'articoli', 'configurazione', 'esci']);
   for (const percorso of ['/gestione/dipendenti', '/gestione/impostazioni', '/officina']) {
     await page.goto(percorso);
-    await expect(page).toHaveURL(/\/gestione\/articoli$/);
+    await expect(page).toHaveURL(/\/gestione$/);
   }
 });
 
