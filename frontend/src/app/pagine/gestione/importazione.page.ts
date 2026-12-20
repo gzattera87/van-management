@@ -180,6 +180,11 @@ const ETICHETTE: Record<StatoElemento, { testo: string; colore: string }> = {
                   <ion-label class="ion-text-wrap">
                     <h3>{{ e.descrizione || '—' }}</h3>
                     <p>{{ e.righe.length === 1 ? 'Riga' : 'Righe' }} {{ e.righe.join(', ') }}</p>
+                    @if (e.avviso) {
+                      <p data-testid="avviso">
+                        <ion-text color="warning">{{ e.avviso }}</ion-text>
+                      </p>
+                    }
                     @for (m of e.errori; track m) {
                       <p>
                         <ion-text color="danger">{{ m }}</ion-text>

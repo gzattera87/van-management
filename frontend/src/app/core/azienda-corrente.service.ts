@@ -31,7 +31,7 @@ export class AziendaCorrenteService {
       case 'Amministratore':
         return '/gestione/dipendenti';
       case 'Ufficio':
-        return '/gestione/unita-misura';
+        return '/gestione/articoli';
       case 'Operatore':
         return '/officina';
       default:

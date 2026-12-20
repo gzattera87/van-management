@@ -168,8 +168,14 @@ public sealed class AppFactory : WebApplicationFactory<Program>
                 NuovoDipendente(a.Id, d.EmailUfficioA, RuoloDipendente.Ufficio),
                 NuovoDipendente(b.Id, d.EmailAdminB, RuoloDipendente.Amministratore),
                 NuovoDipendente(b.Id, d.EmailOperatoreB));
-            // Come ogni azienda vera, hanno le unità di misura iniziali.
+            // Come ogni azienda vera, hanno unità di misura, aliquote e lavorazioni iniziali.
             db.UnitaMisura.AddRange(DatiInizialiAzienda.Nuove(a.Id).Concat(DatiInizialiAzienda.Nuove(b.Id)));
+            var aliquoteA = DatiInizialiAzienda.NuoveAliquote(a.Id);
+            var aliquoteB = DatiInizialiAzienda.NuoveAliquote(b.Id);
+            db.AliquoteIva.AddRange(aliquoteA.Concat(aliquoteB));
+            await db.SaveChangesAsync();
+            db.TipiLavorazione.AddRange(DatiInizialiAzienda.NuoveLavorazioni(a.Id, aliquoteA[0].Id)
+                .Concat(DatiInizialiAzienda.NuoveLavorazioni(b.Id, aliquoteB[0].Id)));
             await db.SaveChangesAsync();
         });
         return d;

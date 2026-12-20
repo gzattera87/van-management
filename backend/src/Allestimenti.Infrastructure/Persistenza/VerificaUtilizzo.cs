@@ -1,9 +1,18 @@
+using Microsoft.EntityFrameworkCore;
 using Allestimenti.Domain.Contesto;
 
 namespace Allestimenti.Infrastructure.Persistenza;
 
-/// <summary>Per ora nessuna tabella fa riferimento alle unità di misura: lo faranno gli articoli.</summary>
-public sealed class VerificaUtilizzo : IVerificaUtilizzo
+/// <summary>Articoli e lavorazioni non sono ancora usati da documenti: lo faranno distinte e preventivi.</summary>
+public sealed class VerificaUtilizzo(AllestimentiDbContext db) : IVerificaUtilizzo
 {
-    public Task<bool> InUsoAsync(TipoAnagrafica tipo, int id, CancellationToken ct) => Task.FromResult(false);
+    public async Task<bool> InUsoAsync(TipoAnagrafica tipo, int id, CancellationToken ct) => tipo switch
+    {
+        TipoAnagrafica.UnitaMisura => await db.Articoli.AnyAsync(x => x.UnitaMisuraId == id, ct),
+        TipoAnagrafica.CategoriaArticolo => await db.Articoli.AnyAsync(x => x.CategoriaId == id, ct)
+            || await db.CategorieArticolo.AnyAsync(x => x.CategoriaPadreId == id, ct),
+        TipoAnagrafica.AliquotaIva => await db.Articoli.AnyAsync(x => x.AliquotaIvaId == id, ct)
+            || await db.TipiLavorazione.AnyAsync(x => x.AliquotaIvaId == id, ct),
+        _ => false,
+    };
 }

@@ -19,6 +19,10 @@ public class AllestimentiDbContext(
     public DbSet<UnitaMisura> UnitaMisura => Set<UnitaMisura>();
     public DbSet<InvitoDipendente> InvitiDipendenti => Set<InvitoDipendente>();
     public DbSet<LogoAzienda> LoghiAzienda => Set<LogoAzienda>();
+    public DbSet<CategoriaArticolo> CategorieArticolo => Set<CategoriaArticolo>();
+    public DbSet<AliquotaIva> AliquoteIva => Set<AliquotaIva>();
+    public DbSet<TipoLavorazione> TipiLavorazione => Set<TipoLavorazione>();
+    public DbSet<Articolo> Articoli => Set<Articolo>();
 
     /// <summary>
     /// <c>immutable_unaccent(testo)</c>: unaccent dichiarata IMMUTABLE (creata nella migration Iniziale) per poterla
@@ -33,6 +37,7 @@ public class AllestimentiDbContext(
     {
         // Ricerca senza accenti: estensione e funzione immutable_unaccent (SQL nella migration Iniziale).
         b.HasPostgresExtension("unaccent");
+        b.HasPostgresExtension("pg_trgm");
         b.HasDbFunction(typeof(AllestimentiDbContext).GetMethod(nameof(SenzaAccenti))!)
             .HasName("immutable_unaccent").HasSchema("public");
 
@@ -165,6 +170,91 @@ public class AllestimentiDbContext(
             e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
         });
+
+        // Nomi e codici unici senza distinguere le maiuscole e indici trigram di ricerca: SQL nella migration Articoli.
+        b.Entity<CategoriaArticolo>(e =>
+        {
+            e.ToTable("CategorieArticolo");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Nome).HasMaxLength(60).IsRequired();
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasOne<CategoriaArticolo>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.CategoriaPadreId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<AliquotaIva>(e =>
+        {
+            e.ToTable("AliquoteIva", t =>
+            {
+                t.HasCheckConstraint("CK_AliquoteIva_Natura", "(\"Natura\" IS NOT NULL) = (\"Percentuale\" = 0)");
+                t.HasCheckConstraint("CK_AliquoteIva_Percentuale", "\"Percentuale\" BETWEEN 0 AND 100");
+                t.HasCheckConstraint("CK_AliquoteIva_Predefinita", "NOT \"Predefinita\" OR \"Attivo\"");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Codice).HasMaxLength(10).IsRequired();
+            e.Property(x => x.Descrizione).HasMaxLength(60).IsRequired();
+            e.Property(x => x.Percentuale).HasPrecision(5, 2);
+            e.Property(x => x.Natura).HasMaxLength(4);
+            e.Property(x => x.RiferimentoNormativo).HasMaxLength(100);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasIndex(x => x.AziendaId, "UX_AliquoteIva_Predefinita").IsUnique().HasFilter("\"Predefinita\"");
+        });
+
+        b.Entity<TipoLavorazione>(e =>
+        {
+            e.ToTable("TipiLavorazione", t => t.HasCheckConstraint("CK_TipiLavorazione_Importi",
+                "\"TariffaOraria\" >= 0 AND \"CostoOrarioStandard\" >= 0"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Nome).HasMaxLength(60).IsRequired();
+            e.Property(x => x.TariffaOraria).HasPrecision(12, 2);
+            e.Property(x => x.CostoOrarioStandard).HasPrecision(12, 4);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasOne<AliquotaIva>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.AliquotaIvaId }).HasPrincipalKey(a => new { a.AziendaId, a.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<Articolo>(e =>
+        {
+            e.ToTable("Articoli", t =>
+            {
+                t.HasCheckConstraint("CK_Articoli_Importi", "\"PrezzoListino\" >= 0 AND (\"Costo\" IS NULL OR \"Costo\" >= 0)");
+                t.HasCheckConstraint("CK_Articoli_Magazzino", "NOT \"GestitoAMagazzino\" OR \"Tipo\" = 1");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Codice).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Descrizione).HasMaxLength(200).IsRequired();
+            e.Property(x => x.DescrizioneEstesa).HasMaxLength(2000);
+            e.Property(x => x.Tipo).HasConversion<short>();
+            e.Property(x => x.PrezzoListino).HasPrecision(12, 2);
+            e.Property(x => x.Costo).HasPrecision(12, 4);
+            e.Property(x => x.PesoKg).HasPrecision(10, 3);
+            e.Property(x => x.CodiceBarre).HasMaxLength(30);
+            e.Property(x => x.ScortaMinima).HasPrecision(10, 3);
+            // Concorrenza ottimistica su xmin: l'aggiornamento del listino non sovrascrive modifiche contemporanee.
+            e.Property<uint>("Versione").IsRowVersion();
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasOne<CategoriaArticolo>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.CategoriaId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<UnitaMisura>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.UnitaMisuraId }).HasPrincipalKey(u => new { u.AziendaId, u.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AliquotaIva>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.AliquotaIvaId }).HasPrincipalKey(a => new { a.AziendaId, a.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        foreach (var clr in new[] { typeof(CategoriaArticolo), typeof(AliquotaIva), typeof(TipoLavorazione), typeof(Articolo) })
+        {
+            b.Entity(clr).HasOne(typeof(Azienda)).WithMany().HasForeignKey(nameof(IDiAzienda.AziendaId))
+                .OnDelete(DeleteBehavior.Restrict);
+            b.Entity(clr).HasOne(typeof(Dipendente)).WithMany().HasForeignKey(nameof(IConAutore.CreatoDaId))
+                .OnDelete(DeleteBehavior.Restrict);
+            b.Entity(clr).HasOne(typeof(Dipendente)).WithMany().HasForeignKey(nameof(IConAutore.ModificatoDaId))
+                .OnDelete(DeleteBehavior.Restrict);
+        }
 
         // Audit: timestamptz su ogni tabella; filtro per azienda su ogni IDiAzienda.
         foreach (var et in b.Model.GetEntityTypes())

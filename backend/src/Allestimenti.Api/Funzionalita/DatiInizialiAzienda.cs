@@ -5,7 +5,10 @@ using Allestimenti.Infrastructure.Persistenza;
 
 namespace Allestimenti.Api.Funzionalita;
 
-/// <summary>Unità di misura iniziali di ogni nuova azienda. Idempotente: non tocca un catalogo già popolato.</summary>
+/// <summary>
+/// Unità di misura, aliquote IVA e lavorazioni iniziali di ogni nuova azienda. Idempotente: non tocca un catalogo già
+/// popolato.
+/// </summary>
 public sealed class DatiInizialiAzienda(AllestimentiDbContext db) : IDatiInizialiAzienda
 {
     /// <summary>In ordine di visualizzazione; quella delle ore è l'unità di sistema.</summary>
@@ -16,16 +19,46 @@ public sealed class DatiInizialiAzienda(AllestimentiDbContext db) : IDatiInizial
         ("rotolo", "rotolo", 0),
     ];
 
+    /// <summary>La prima è la predefinita. Quelle senza imposta le aggiunge l'azienda con il commercialista.</summary>
+    public static readonly decimal[] Aliquote = [22m, 10m, 4m];
+
+    /// <summary>Con tariffa e costo a 0, da completare.</summary>
+    public static readonly string[] Lavorazioni =
+    [
+        "Progettazione", "Falegnameria", "Impianto elettrico", "Impianto idrico", "Impianto gas", "Montaggio",
+        "Manutenzione",
+    ];
+
     public static IEnumerable<UnitaMisura> Nuove(int aziendaId) => Unita.Select((u, i) => new UnitaMisura
     {
         AziendaId = aziendaId, Sigla = u.Sigla, Descrizione = u.Descrizione, Decimali = u.Decimali, Ordine = (short)i,
         Sistema = u.Sigla == UnitaMisura.SiglaOre,
     });
 
+    public static List<AliquotaIva> NuoveAliquote(int aziendaId) => [.. Aliquote.Select((p, i) => new AliquotaIva
+    {
+        AziendaId = aziendaId, Codice = $"{p:0}", Descrizione = $"IVA {p:0}%", Percentuale = p, Predefinita = i == 0,
+    })];
+
+    public static IEnumerable<TipoLavorazione> NuoveLavorazioni(int aziendaId, int aliquotaId) =>
+        Lavorazioni.Select((nome, i) => new TipoLavorazione
+        {
+            AziendaId = aziendaId, Nome = nome, AliquotaIvaId = aliquotaId, Ordine = (short)i,
+        });
+
     public async Task CreaAsync(int aziendaId, CancellationToken ct)
     {
-        if (await db.UnitaMisura.IgnoreQueryFilters().AnyAsync(x => x.AziendaId == aziendaId, ct)) return;
-        db.UnitaMisura.AddRange(Nuove(aziendaId));
+        if (!await db.UnitaMisura.IgnoreQueryFilters().AnyAsync(x => x.AziendaId == aziendaId, ct))
+        {
+            db.UnitaMisura.AddRange(Nuove(aziendaId));
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (await db.AliquoteIva.IgnoreQueryFilters().AnyAsync(x => x.AziendaId == aziendaId, ct)) return;
+        var aliquote = NuoveAliquote(aziendaId);
+        db.AliquoteIva.AddRange(aliquote);
+        await db.SaveChangesAsync(ct);
+        db.TipiLavorazione.AddRange(NuoveLavorazioni(aziendaId, aliquote[0].Id));
         await db.SaveChangesAsync(ct);
     }
 }
