@@ -51,7 +51,8 @@ public static class MotoreImportazione
                 : StatoElemento.Valido;
             risultato.Add(new ElementoAnteprima<T>(righe, stato,
                 [.. errori.OrderBy(m => m.Riga).Select(m => m.ToString()).Distinct()],
-                t.Descrizione(e.Dati), stato == StatoElemento.Errore ? default : e.Dati));
+                t.Descrizione(e.Dati), stato == StatoElemento.Errore ? default : e.Dati,
+                stato == StatoElemento.Valido ? t.Avviso(e.Dati) : null));
         }
         return new AnteprimaDto<T>(risultato,
             risultato.Count(x => x.Stato == StatoElemento.Valido),
@@ -86,9 +87,9 @@ public static class MotoreImportazione
 
         await using (var tx = await c.Db.Database.BeginTransactionAsync(ct))
         {
-            await t.CreaAsync(elementi, c, ct);
             try
             {
+                await t.CreaAsync(elementi, c, ct);
                 await c.Db.SaveChangesAsync(ct);
             }
             catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })

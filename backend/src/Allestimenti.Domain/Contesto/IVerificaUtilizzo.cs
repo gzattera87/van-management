@@ -3,6 +3,10 @@ namespace Allestimenti.Domain.Contesto;
 public enum TipoAnagrafica
 {
     UnitaMisura,
+    CategoriaArticolo,
+    AliquotaIva,
+    TipoLavorazione,
+    Articolo,
 }
 
 /// <summary>

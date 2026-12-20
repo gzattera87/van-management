@@ -32,6 +32,7 @@ async function accedi(page: Page, aziende: ReturnType<typeof azienda>[], percors
     const singola = /unita-misura\/(\d+)$/.exec(url.pathname);
     if (singola) return r.fulfill({ json: UNITA[Number(singola[1]) - 1] });
     if (url.pathname.endsWith('/unita-misura')) return r.fulfill({ json: { elementi: UNITA, totale: 120 } });
+    if (url.pathname.endsWith('/categorie-articolo')) return r.fulfill({ json: [] });
     return r.fulfill({ json: { elementi: [], totale: 0 } });
   });
   await page.goto(percorso);
@@ -48,7 +49,14 @@ test('Amministratore: apre la Gestione sui dipendenti, con il menu affiancato', 
   await accedi(page, [azienda(1, 'Amministratore')]);
   await expect(page).toHaveURL(/\/gestione\/dipendenti$/);
   await expect(page.getByTestId('menu-dipendenti')).toBeVisible();
-  expect(await vociMenu(page)).toEqual(['dipendenti', 'unita-misura', 'impostazioni', 'officina', 'esci']);
+  expect(await vociMenu(page)).toEqual([
+    'dipendenti',
+    'articoli',
+    'configurazione',
+    'impostazioni',
+    'officina',
+    'esci',
+  ]);
   await expect(page.getByTestId('apri-menu')).toBeHidden();
 });
 
@@ -68,17 +76,17 @@ test('Amministratore che registra ore: passa in Officina e torna', async ({ page
 test('Amministratore che non registra ore: niente Officina', async ({ page }) => {
   await accedi(page, [azienda(1, 'Amministratore', false)]);
   await expect(page.getByTestId('menu-dipendenti')).toBeVisible();
-  expect(await vociMenu(page)).toEqual(['dipendenti', 'unita-misura', 'impostazioni', 'esci']);
+  expect(await vociMenu(page)).toEqual(['dipendenti', 'articoli', 'configurazione', 'impostazioni', 'esci']);
 });
 
 test('Ufficio: Gestione senza Dipendenti né Impostazioni', async ({ page }) => {
   await accedi(page, [azienda(1, 'Ufficio')]);
-  await expect(page).toHaveURL(/\/gestione\/unita-misura$/);
-  await expect(page.getByTestId('menu-unita-misura')).toBeVisible();
-  expect(await vociMenu(page)).toEqual(['unita-misura', 'esci']);
+  await expect(page).toHaveURL(/\/gestione\/articoli$/);
+  await expect(page.getByTestId('menu-articoli')).toBeVisible();
+  expect(await vociMenu(page)).toEqual(['articoli', 'configurazione', 'esci']);
   for (const percorso of ['/gestione/dipendenti', '/gestione/impostazioni', '/officina']) {
     await page.goto(percorso);
-    await expect(page).toHaveURL(/\/gestione\/unita-misura$/);
+    await expect(page).toHaveURL(/\/gestione\/articoli$/);
   }
 });
 
@@ -112,7 +120,7 @@ test('Account senza aziende: pagina "non abilitato" ed Esci', async ({ page }) =
 });
 
 test('Elenco: tornando dalla scheda si ritrovano ricerca, ordine e pagina', async ({ page }) => {
-  const richieste = await accedi(page, [azienda(1, 'Ufficio')]);
+  const richieste = await accedi(page, [azienda(1, 'Ufficio')], '/gestione/unita-misura');
   const cerca = page.getByTestId('cerca').locator('input');
   await cerca.fill('pe');
   await expect(page).toHaveURL(/q=pe/);
@@ -132,7 +140,7 @@ test('Elenco: tornando dalla scheda si ritrovano ricerca, ordine e pagina', asyn
 });
 
 test('Elenco da tastiera: si ordina e si apre un elemento senza mouse', async ({ page }) => {
-  await accedi(page, [azienda(1, 'Ufficio')]);
+  await accedi(page, [azienda(1, 'Ufficio')], '/gestione/unita-misura');
   await page.getByTestId('ordina-sigla').focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/ordina=sigla$/);
@@ -147,7 +155,7 @@ test('Elenco da tastiera: si ordina e si apre un elemento senza mouse', async ({
 
 test('A 360 px l’elenco è fatto di schede, senza scorrimento orizzontale', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  await accedi(page, [azienda(1, 'Ufficio')]);
+  await accedi(page, [azienda(1, 'Ufficio')], '/gestione/unita-misura');
   await expect(page.locator('li[data-testid="riga"]')).toHaveCount(2);
   await expect(page.locator('app-elenco table')).toHaveCount(0);
   const larghezze = await page.locator('app-unita-misura ion-content').evaluate(async (c) => {

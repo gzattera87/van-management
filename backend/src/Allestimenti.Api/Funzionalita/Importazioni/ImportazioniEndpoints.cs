@@ -16,6 +16,7 @@ public static class ImportazioniEndpoints
         // I dipendenti li crea solo l'Amministratore, anche se importati.
         Mappa(g.MapGroup("").RequireAuthorization(Auth.Policy.Amministratore), () => new TracciatoDipendenti());
         Mappa(g, () => new TracciatoUnitaMisura());
+        Mappa(g, () => new TracciatoArticoli());
     }
 
     /// <param name="nuovo">Un tracciato per richiesta: quanto carica <see cref="IModello.PreparaAsync"/> è dell'azienda

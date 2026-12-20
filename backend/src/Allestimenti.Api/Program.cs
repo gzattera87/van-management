@@ -83,6 +83,10 @@ azienda.MapLogo();
 gestione.MapContesto();
 gestione.MapGroup("/dipendenti").MapNomiDipendenti();
 gestione.MapGroup("/unita-misura").MapUnitaMisura();
+gestione.MapGroup("/articoli").MapArticoli();
+gestione.MapGroup("/categorie-articolo").MapCategorieArticolo();
+gestione.MapGroup("/tipi-lavorazione").MapTipiLavorazioneLettura();
+gestione.MapGroup("/aliquote-iva").MapAliquoteIvaLettura();
 gestione.MapGroup("/importazioni").MapImportazioni();
 
 // Solo Amministratore.
@@ -90,6 +94,8 @@ admin.MapContesto();
 admin.MapGroup("/dipendenti").MapDipendenti();
 admin.MapGroup("/dipendenti").MapInvitoDipendente();
 admin.MapGroup("/impostazioni").MapImpostazioni();
+admin.MapGroup("/tipi-lavorazione").MapTipiLavorazione();
+admin.MapGroup("/aliquote-iva").MapAliquoteIva();
 
 app.Run();
 

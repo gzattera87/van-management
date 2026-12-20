@@ -177,7 +177,10 @@ export class ShellPage {
     const admin = this.azienda.amministratore();
     if (this.area() === 'gestione') {
       if (admin) voce('/gestione/dipendenti', 'Dipendenti', 'menu-dipendenti');
-      if (this.azienda.gestione()) voce('/gestione/unita-misura', 'Unità di misura', 'menu-unita-misura');
+      if (this.azienda.gestione()) {
+        voce('/gestione/articoli', 'Articoli', 'menu-articoli');
+        voce('/gestione/configurazione', 'Configurazione', 'menu-configurazione');
+      }
       if (admin) voce('/gestione/impostazioni', 'Impostazioni', 'menu-impostazioni');
       if (this.azienda.officina() && this.azienda.gestione()) voce('/officina', 'Passa a Officina', 'menu-officina');
     } else if (this.azienda.gestione()) {

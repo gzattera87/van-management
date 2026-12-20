@@ -40,7 +40,8 @@ public sealed record ElementoLetto<TDati>(TDati Dati, List<Motivo> Errori);
 
 public enum StatoElemento { Valido, Errore, GiaPresente }
 
-public sealed record ElementoAnteprima<T>(int[] Righe, StatoElemento Stato, List<string> Errori, string Descrizione, T? Dati);
+public sealed record ElementoAnteprima<T>(int[] Righe, StatoElemento Stato, List<string> Errori, string Descrizione, T? Dati,
+    string? Avviso = null);
 
 public sealed record AnteprimaDto<T>(List<ElementoAnteprima<T>> Elementi, int Valide, int Errori, int GiaPresenti);
 
@@ -97,6 +98,8 @@ public interface ITracciato<TDati> : IModello
     IEnumerable<string> Chiavi(TDati dati);
     Task<HashSet<string>> ChiaviEsistentiAsync(AllestimentiDbContext db, CancellationToken ct);
     string Descrizione(TDati dati);
+    /// <summary>Effetto collaterale da mostrare in anteprima per un elemento valido.</summary>
+    string? Avviso(TDati dati) => null;
     /// <summary>Aggiunge gli elementi al DbContext (senza salvare): il motore salva in un'unica transazione.</summary>
     Task CreaAsync(IReadOnlyList<TDati> elementi, ContestoImportazione c, CancellationToken ct);
     /// <summary>Dopo il commit (es. invalidare la cache degli accessi).</summary>

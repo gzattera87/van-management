@@ -29,7 +29,9 @@ async function prepara(page: Page) {
       },
     }),
   );
-  await page.route('**/api/v1/aziende/1/**', (r) => r.fulfill({ json: { elementi: [], totale: 0 } }));
+  await page.route('**/api/v1/aziende/1/**', (r) =>
+    r.fulfill({ json: r.request().url().includes('categorie-articolo') ? [] : { elementi: [], totale: 0 } }),
+  );
 }
 
 const blocco = (page: Page) => page.getByTestId('blocco');
@@ -116,8 +118,8 @@ test('background: 2 minuti non bloccano, 10 sì; il modulo resta compilato', asy
   await prepara(page);
   await attiva(page);
   await page.getByTestId('nuovo').click();
-  const sigla = page.getByTestId('campo-sigla').locator('input');
-  await sigla.fill('ql');
+  const codice = page.getByTestId('campo-codice').locator('input');
+  await codice.fill('ql');
 
   await background(page, 2);
   await expect(blocco(page)).toHaveCount(0);
@@ -135,7 +137,7 @@ test('background: 2 minuti non bloccano, 10 sì; il modulo resta compilato', asy
   await autenticatore.verificaUtente(true);
   await page.getByTestId('blocco-sblocca').click();
   await expect(blocco(page)).toHaveCount(0);
-  await expect(sigla).toHaveValue('ql');
+  await expect(codice).toHaveValue('ql');
 });
 
 test('dal blocco si può uscire; il nuovo accesso è libero', async ({ page }) => {

@@ -11,6 +11,9 @@ import {
 } from './core/guards';
 
 const dipendente = () => import('./pagine/gestione/dipendente.page').then((m) => m.DipendentePage);
+const articolo = () => import('./pagine/gestione/articolo.page').then((m) => m.ArticoloPage);
+const lavorazione = () => import('./pagine/gestione/tipo-lavorazione.page').then((m) => m.TipoLavorazionePage);
+const aliquota = () => import('./pagine/gestione/aliquota-iva.page').then((m) => m.AliquotaIvaPage);
 const unita = () => import('./pagine/gestione/unita.page').then((m) => m.UnitaPage);
 
 export const routes: Routes = [
@@ -58,6 +61,42 @@ export const routes: Routes = [
       },
       { path: 'gestione/unita-misura/nuova', canActivate: [soloGestione], loadComponent: unita },
       { path: 'gestione/unita-misura/:id', canActivate: [soloGestione], loadComponent: unita },
+      {
+        path: 'gestione/articoli',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/articoli.page').then((m) => m.ArticoliPage),
+      },
+      {
+        path: 'gestione/articoli/listino',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/listino.page').then((m) => m.ListinoPage),
+      },
+      { path: 'gestione/articoli/nuovo', canActivate: [soloGestione], loadComponent: articolo },
+      { path: 'gestione/articoli/:id', canActivate: [soloGestione], loadComponent: articolo },
+      {
+        path: 'gestione/configurazione',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/configurazione.page').then((m) => m.ConfigurazionePage),
+      },
+      {
+        path: 'gestione/categorie-articolo',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/categorie.page').then((m) => m.CategoriePage),
+      },
+      {
+        path: 'gestione/tipi-lavorazione',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/tipi-lavorazione.page').then((m) => m.TipiLavorazionePage),
+      },
+      { path: 'gestione/tipi-lavorazione/nuovo', canActivate: [soloAmministratore], loadComponent: lavorazione },
+      { path: 'gestione/tipi-lavorazione/:id', canActivate: [soloGestione], loadComponent: lavorazione },
+      {
+        path: 'gestione/aliquote-iva',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/aliquote-iva.page').then((m) => m.AliquoteIvaPage),
+      },
+      { path: 'gestione/aliquote-iva/nuova', canActivate: [soloAmministratore], loadComponent: aliquota },
+      { path: 'gestione/aliquote-iva/:id', canActivate: [soloGestione], loadComponent: aliquota },
       {
         path: 'gestione/importa/:anagrafica',
         canActivate: [importazionePermessa],

@@ -132,7 +132,7 @@ public class UnitaMisuraTests(PostgresFixture pg) : IAsyncLifetime
     {
         var d = await _f.CreaDueAziendeAsync();
         var rotolo = await _f.UnitaIdAsync(d.AziendaA, "rotolo");
-        // Nessuna tabella usa ancora le unità: l'uso si simula.
+        // L'uso si simula: quello vero, con gli articoli, è in ArticoliTests.
         await using var app = _f.WithWebHostBuilder(b => b.ConfigureServices(s =>
             s.AddScoped<IVerificaUtilizzo>(_ => new InUso(rotolo))));
         var admin = app.CreateClient();

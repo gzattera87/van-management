@@ -35,6 +35,8 @@ export interface QueryElenco {
   ordina: string;
   pagina: number;
   disattivati: boolean;
+  /** Filtri propri dell'elenco, es. tipo e categoria degli articoli. */
+  filtri?: Record<string, string>;
 }
 
 export interface Pagina<T> {
@@ -126,4 +128,85 @@ export interface StatoBackup {
   ultimaCopia: string | null;
   /** Più di 48 ore fa (o nessuna copia). */
   vecchia: boolean;
+}
+
+// --- Articoli ---
+
+export type TipoArticolo = 'Materiale' | 'Servizio' | 'Assieme';
+export const TIPI_ARTICOLO: TipoArticolo[] = ['Materiale', 'Servizio', 'Assieme'];
+
+export interface Articolo {
+  id: number;
+  codice: string;
+  descrizione: string;
+  descrizioneEstesa: string | null;
+  tipo: TipoArticolo;
+  categoriaId: number | null;
+  /** Nome della categoria, preceduto da quello della superiore. */
+  categoria: string | null;
+  unitaMisuraId: number;
+  unita: string;
+  prezzoListino: number;
+  costo: number | null;
+  /** Calcolato dal server; null se non disponibile. */
+  margine: number | null;
+  aliquotaIvaId: number;
+  pesoKg: number | null;
+  codiceBarre: string | null;
+  gestitoAMagazzino: boolean;
+  scortaMinima: number | null;
+  attivo: boolean;
+}
+
+export type ArticoloInput = Omit<Articolo, 'id' | 'categoria' | 'unita' | 'margine'>;
+
+export interface CategoriaArticolo {
+  id: number;
+  nome: string;
+  categoriaPadreId: number | null;
+  ordine: number;
+  attivo: boolean;
+}
+
+export type CategoriaInput = Pick<CategoriaArticolo, 'nome' | 'categoriaPadreId' | 'attivo'> & { ordine?: number };
+
+export interface AliquotaIva {
+  id: number;
+  codice: string;
+  descrizione: string;
+  percentuale: number;
+  natura: string | null;
+  riferimentoNormativo: string | null;
+  predefinita: boolean;
+  attivo: boolean;
+}
+
+export type AliquotaInput = Omit<AliquotaIva, 'id'>;
+
+export interface TipoLavorazione {
+  id: number;
+  nome: string;
+  tariffaOraria: number;
+  costoOrarioStandard: number;
+  aliquotaIvaId: number;
+  ordine: number;
+  attivo: boolean;
+}
+
+export type LavorazioneInput = Omit<TipoLavorazione, 'id' | 'ordine'> & { ordine?: number };
+
+export interface RichiestaListino {
+  categoriaId: number | null;
+  percentuale: number;
+  passo: number;
+  applica: boolean;
+  impronta?: string;
+}
+
+export interface AggiornamentoListino {
+  righe: { id: number; codice: string; descrizione: string; prezzoAttuale: number; prezzoNuovo: number }[];
+  /** Articoli il cui prezzo cambia. */
+  variati: number;
+  impronta: string;
+  applicato: boolean;
 }

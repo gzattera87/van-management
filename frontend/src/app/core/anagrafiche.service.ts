@@ -26,6 +26,7 @@ export function parametriElenco(query: QueryElenco): Record<string, string> {
   if (query.q.trim()) p['q'] = query.q.trim();
   if (query.ordina) p['ordina'] = query.ordina;
   if (query.disattivati) p['attivi'] = 'false';
+  Object.assign(p, query.filtri);
   return p;
 }
 

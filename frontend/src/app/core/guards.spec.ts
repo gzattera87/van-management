@@ -51,12 +51,12 @@ describe('pagine per ruolo', () => {
 
   it('Ufficio: Gestione senza dipendenti né impostazioni', async () => {
     await accedi('Ufficio');
-    expect(pagina()).toBe('/gestione/unita-misura');
+    expect(pagina()).toBe('/gestione/articoli');
     expect(esito(soloGestione)).toBe(true);
-    expect(esito(soloAmministratore)).toBe('/gestione/unita-misura');
-    expect(esito(soloOfficina)).toBe('/gestione/unita-misura');
+    expect(esito(soloAmministratore)).toBe('/gestione/articoli');
+    expect(esito(soloOfficina)).toBe('/gestione/articoli');
     expect(esito(importazionePermessa, { anagrafica: 'unita-misura' })).toBe(true);
-    expect(esito(importazionePermessa, { anagrafica: 'dipendenti' })).toBe('/gestione/unita-misura');
+    expect(esito(importazionePermessa, { anagrafica: 'dipendenti' })).toBe('/gestione/articoli');
   });
 
   it('Operatore: ogni pagina di Gestione riporta in Officina', async () => {

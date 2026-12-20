@@ -45,6 +45,7 @@ export const SCHERMO_STRETTO = '(max-width: 767.98px)';
         data-testid="mostra-disattivati"
         >Mostra disattivati</ion-toggle
       >
+      <ng-content />
     </div>
 
     @if (inCorso()) {
@@ -71,9 +72,11 @@ export const SCHERMO_STRETTO = '(max-width: 767.98px)';
             </dl>
             @if (!x.attivo) {
               <ion-badge color="medium">Disattivato</ion-badge>
-              <ion-button size="small" fill="outline" (click)="riattiva.emit(x)" data-testid="riattiva"
-                >Riattiva</ion-button
-              >
+              @if (riattivabile()) {
+                <ion-button size="small" fill="outline" (click)="riattiva.emit(x)" data-testid="riattiva"
+                  >Riattiva</ion-button
+                >
+              }
             }
           </li>
         }
@@ -115,9 +118,11 @@ export const SCHERMO_STRETTO = '(max-width: 767.98px)';
           <td cdk-cell *cdkCellDef="let x">
             @if (!x.attivo) {
               <ion-badge color="medium">Disattivato</ion-badge>
-              <ion-button size="small" fill="outline" (click)="riattiva.emit(x)" data-testid="riattiva"
-                >Riattiva</ion-button
-              >
+              @if (riattivabile()) {
+                <ion-button size="small" fill="outline" (click)="riattiva.emit(x)" data-testid="riattiva"
+                  >Riattiva</ion-button
+                >
+              }
             }
           </td>
         </ng-container>
@@ -220,7 +225,9 @@ export const SCHERMO_STRETTO = '(max-width: 767.98px)';
       gap: 12px;
       align-items: center;
     }
-    .pagine span { white-space: nowrap; }
+    .pagine span {
+      white-space: nowrap;
+    }
     .pagine {
       display: flex;
       align-items: center;
@@ -246,6 +253,10 @@ export class ElencoComponent<T extends { id: number; attivo: boolean }> {
   /** Comandi del router per aprire la scheda di un elemento. */
   readonly collegamento = input.required<(x: T) => unknown[]>();
   readonly riattiva = output<T>();
+  /** Altri parametri della query string da passare al server (i filtri proiettati nel componente). */
+  readonly parametriExtra = input<readonly string[]>([]);
+  /** False se il ruolo non può riattivare gli elementi. */
+  readonly riattivabile = input(true);
 
   // Il router di Ionic consegna i parametri solo dopo aver attivato la pagina: si parte dall'istantanea.
   private readonly parametri = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
@@ -256,6 +267,9 @@ export class ElencoComponent<T extends { id: number; attivo: boolean }> {
       ordina: p.get('ordina') ?? '',
       pagina: Math.max(1, Math.trunc(Number(p.get('pagina'))) || 1),
       disattivati: p.get('disattivati') === '1',
+      ...(this.parametriExtra().length
+        ? { filtri: Object.fromEntries(this.parametriExtra().flatMap((n) => (p.get(n) ? [[n, p.get(n)!]] : []))) }
+        : {}),
     };
   });
 
@@ -345,6 +359,14 @@ export class ElencoComponent<T extends { id: number; attivo: boolean }> {
     return verso === 'ascending' ? '▲' : verso === 'descending' ? '▼' : '';
   }
 
+  /** Imposta uno dei filtri aggiuntivi; vuoto lo toglie. */
+  filtra(nome: string, valore: string | number | null): void {
+    const testo = valore === null ? '' : String(valore);
+    const filtri = this.query().filtri ?? {};
+    if ((filtri[nome] ?? '') === testo) return;
+    this.naviga({ filtri: { ...filtri, [nome]: testo }, pagina: 1 });
+  }
+
   private naviga(modifiche: Partial<QueryElenco>): void {
     const q = { ...this.query(), ...modifiche };
     void this.router.navigate([], {
@@ -355,6 +377,7 @@ export class ElencoComponent<T extends { id: number; attivo: boolean }> {
         ordina: q.ordina || null,
         pagina: q.pagina > 1 ? q.pagina : null,
         disattivati: q.disattivati ? 1 : null,
+        ...Object.fromEntries(this.parametriExtra().map((n) => [n, q.filtri?.[n] || null])),
       },
     });
   }
