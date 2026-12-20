@@ -206,9 +206,7 @@ public static class SoggettiEndpoints
     private static async Task<List<DaRicontattareDto>> DaRicontattareAsync(AllestimentiDbContext db, TimeProvider clock,
         IAziendaCorrente azienda, CancellationToken ct)
     {
-        var fuso = await db.Aziende.Where(a => a.Id == azienda.Id).Select(a => a.FusoOrario).FirstAsync(ct);
-        var adesso = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById(fuso));
-        var oggi = DateOnly.FromDateTime(adesso.DateTime);
+        var oggi = await db.OggiAsync(azienda.Id, clock, ct);
         var righe = await db.Soggetti.AsNoTracking()
             .Where(x => x.Attivo && x.ProssimoContatto != null && x.ProssimoContatto <= oggi)
             .OrderBy(x => x.ProssimoContatto).ThenBy(x => x.NomeCompleto).ThenBy(x => x.Id)

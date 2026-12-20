@@ -180,6 +180,7 @@ export class ShellPage {
       if (this.azienda.gestione()) {
         voce('/gestione', 'Inizio', 'menu-inizio');
         voce('/gestione/soggetti', 'Clienti e fornitori', 'menu-soggetti');
+        voce('/gestione/veicoli', 'Veicoli', 'menu-veicoli');
       }
       if (admin) voce('/gestione/dipendenti', 'Dipendenti', 'menu-dipendenti');
       if (this.azienda.gestione()) {

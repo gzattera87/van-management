@@ -27,6 +27,8 @@ public class AllestimentiDbContext(
     public DbSet<ContattoSoggetto> ContattiSoggetto => Set<ContattoSoggetto>();
     public DbSet<NotaSoggetto> NoteSoggetto => Set<NotaSoggetto>();
     public DbSet<ArticoloFornitore> ArticoliFornitori => Set<ArticoloFornitore>();
+    public DbSet<Veicolo> Veicoli => Set<Veicolo>();
+    public DbSet<ProprietaVeicolo> ProprietaVeicoli => Set<ProprietaVeicolo>();
 
     /// <summary>
     /// <c>immutable_unaccent(testo)</c>: unaccent dichiarata IMMUTABLE (creata nella migration Iniziale) per poterla
@@ -333,10 +335,48 @@ public class AllestimentiDbContext(
             e.HasIndex(x => x.ArticoloId, "UX_ArticoliFornitori_Preferito").IsUnique().HasFilter("\"Preferito\"");
         });
 
+        b.Entity<Veicolo>(e =>
+        {
+            e.ToTable("Veicoli", t =>
+            {
+                // Il valore 2 (dell'azienda) è ammesso qui ma non dal validatore: attivarlo non richiederà migrazioni.
+                t.HasCheckConstraint("CK_Veicoli_Proprietario", "(\"Proprieta\" = 1) = (\"ProprietarioId\" IS NOT NULL)");
+                t.HasCheckConstraint("CK_Veicoli_Identificativo", "\"Targa\" IS NOT NULL OR \"Telaio\" IS NOT NULL");
+                t.HasCheckConstraint("CK_Veicoli_Masse", "\"MassaInOrdineDiMarciaKg\" < \"MassaMassimaKg\"");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Targa).HasMaxLength(12);
+            e.Property(x => x.Telaio).HasMaxLength(17);
+            e.Property(x => x.Marca).HasMaxLength(60).IsRequired();
+            e.Property(x => x.Modello).HasMaxLength(60).IsRequired();
+            e.Property(x => x.Versione).HasMaxLength(60);
+            e.Property(x => x.Proprieta).HasConversion<short>().HasDefaultValue(Proprieta.Cliente)
+                .HasSentinel(Proprieta.Cliente);
+            e.Property(x => x.Note).HasMaxLength(2000);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasOne<Soggetto>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.ProprietarioId }).HasPrincipalKey(s => new { s.AziendaId, s.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AziendaId, x.Targa }).IsUnique().HasFilter("\"Attivo\" AND \"Targa\" IS NOT NULL");
+            e.HasIndex(x => new { x.AziendaId, x.Telaio }).IsUnique();
+        });
+
+        b.Entity<ProprietaVeicolo>(e =>
+        {
+            e.ToTable("ProprietaVeicoli", t => t.HasCheckConstraint("CK_ProprietaVeicoli_Periodo", "\"Al\" >= \"Dal\""));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.HasOne<Veicolo>().WithMany().HasForeignKey(x => x.VeicoloId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Soggetto>().WithMany().HasForeignKey(x => x.SoggettoId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.VeicoloId, "IX_ProprietaVeicoli_VeicoloId");
+            e.HasIndex(x => x.VeicoloId, "UX_ProprietaVeicoli_Aperta").IsUnique().HasFilter("\"Al\" IS NULL");
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         foreach (var clr in new[]
         {
             typeof(CategoriaArticolo), typeof(AliquotaIva), typeof(TipoLavorazione), typeof(Articolo), typeof(Soggetto),
-            typeof(ArticoloFornitore),
+            typeof(ArticoloFornitore), typeof(Veicolo),
         })
         {
             b.Entity(clr).HasOne(typeof(Azienda)).WithMany().HasForeignKey(nameof(IDiAzienda.AziendaId))

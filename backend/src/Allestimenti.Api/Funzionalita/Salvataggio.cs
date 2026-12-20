@@ -15,6 +15,15 @@ public static class Salvataggio
         x.ModificatoDaId = ctx.DipendenteId;
     }
 
+    /// <summary>La data di oggi nel fuso orario dell'azienda.</summary>
+    public static async Task<DateOnly> OggiAsync(this AllestimentiDbContext db, int aziendaId, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var fuso = await db.Aziende.Where(a => a.Id == aziendaId).Select(a => a.FusoOrario).FirstAsync(ct);
+        var adesso = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById(fuso));
+        return DateOnly.FromDateTime(adesso.DateTime);
+    }
+
     /// <summary>
     /// Salva; una scrittura concorrente (indice unico violato o riga cambiata nel frattempo) risponde 409. Null se è
     /// andata bene.
