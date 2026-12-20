@@ -31,6 +31,8 @@ import {
 import { CampoRicercaComponent, type Voce } from '../../shared/campo-ricerca/campo-ricerca.component';
 import { Scheda } from '../../shared/scheda';
 
+import { PreventiviCollegatiComponent } from './preventivi-collegati.component';
+
 @Component({
   selector: 'app-veicolo',
   imports: [
@@ -51,6 +53,7 @@ import { Scheda } from '../../shared/scheda';
     IonButton,
     IonText,
     CampoRicercaComponent,
+    PreventiviCollegatiComponent,
   ],
   template: `
     <ion-header>
@@ -262,6 +265,7 @@ import { Scheda } from '../../shared/scheda';
             Passaggio di proprietà
           </ion-button>
         }
+        <app-preventivi-collegati [veicoloId]="v.id" [soggettoId]="v.proprietarioId ?? undefined" />
       }
     </ion-content>
   `,

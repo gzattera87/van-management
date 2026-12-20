@@ -1,0 +1,143 @@
+.titolo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.stato {
+  border: 1px solid var(--ion-border-color, #bbb);
+  border-radius: 12px;
+  padding: 2px 10px;
+}
+.salvataggio {
+  margin-inline-start: auto;
+  color: var(--ion-color-medium);
+}
+.revisioni a {
+  margin-inline-end: 12px;
+}
+.revisioni .corrente {
+  font-weight: 600;
+}
+
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.testata {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  margin-block: 12px;
+}
+.testata .largo {
+  grid-column: span 2;
+}
+
+.sezione {
+  margin-block: 16px;
+}
+.sezione.facoltativa {
+  border-inline-start: 3px dashed var(--ion-color-medium);
+  padding-inline-start: 8px;
+}
+.sezione header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.sezione header .titolo-sezione {
+  flex: 1 1 220px;
+  width: auto;
+  font-weight: 600;
+}
+
+.griglia {
+  display: grid;
+  grid-template-columns: 18px minmax(180px, 1fr) 56px 70px 90px 56px 72px 90px 96px 34px;
+  gap: 4px;
+  align-items: start;
+  padding-block: 3px;
+}
+.intestazione {
+  font-size: 0.75rem;
+  color: var(--ion-color-medium);
+  border-bottom: 1px solid var(--ion-border-color, #ddd);
+}
+.riga {
+  background: var(--ion-background-color, #fff);
+  border-bottom: 1px solid var(--ion-border-color, #eee);
+}
+.maniglia {
+  cursor: grab;
+  user-select: none;
+  padding-top: 6px;
+  color: var(--ion-color-medium);
+}
+.vuoto-nota {
+  grid-column: span 7;
+}
+.num {
+  text-align: end;
+}
+.importo {
+  padding-top: 6px;
+  white-space: nowrap;
+}
+.nuova {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 6px;
+}
+.nuova app-campo-ricerca {
+  flex: 1;
+}
+
+.fondo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-top: 16px;
+}
+.testi {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.riepilogo {
+  flex: 0 1 360px;
+}
+.riepilogo dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+}
+.riepilogo dd {
+  margin: 0;
+  text-align: end;
+}
+.riepilogo .vecchio {
+  opacity: 0.5;
+}
+
+/* Su schermi stretti le righe vanno a capo: la descrizione da sola, i numeri sotto. */
+@media (max-width: 899.98px) {
+  .intestazione {
+    display: none;
+  }
+  .riga {
+    grid-template-columns: 18px repeat(4, minmax(0, 1fr)) 34px;
+  }
+  .riga .descrizione {
+    grid-column: 2 / -1;
+  }
+  .vuoto-nota {
+    display: none;
+  }
+}

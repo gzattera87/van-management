@@ -5,8 +5,10 @@ using Allestimenti.Api.Auth;
 using Allestimenti.Api.Funzionalita;
 using Allestimenti.Api.Funzionalita.Importazioni;
 using Allestimenti.Domain.Contesto;
+using Allestimenti.Domain.Pdf;
 using Allestimenti.Infrastructure.Archivio;
 using Allestimenti.Infrastructure.Contesto;
+using Allestimenti.Infrastructure.Pdf;
 using Allestimenti.Infrastructure.Persistenza;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -25,6 +27,7 @@ builder.Services.AddSingleton<CacheAccessi>();
 builder.Services.AddScoped<IDatiInizialiAzienda, DatiInizialiAzienda>();
 builder.Services.AddScoped<IVerificaUtilizzo, VerificaUtilizzo>();
 builder.Services.AddArchivioFile(cfg);
+builder.Services.AddSingleton<IGeneratorePdf, GeneratorePdfQuestPdf>();
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 builder.Services.AddValidatorsFromAssemblyContaining<NuovaAziendaValidator>();
@@ -90,6 +93,7 @@ gestione.MapGroup("/distinte").MapDistinte();
 gestione.MapGroup("/soggetti").MapSoggetti();
 gestione.MapGroup("/soggetti").MapVeicoliSoggetto();
 gestione.MapGroup("/veicoli").MapVeicoli();
+gestione.MapGroup("/preventivi").MapPreventivi();
 gestione.MapGroup("/categorie-articolo").MapCategorieArticolo();
 gestione.MapGroup("/tipi-lavorazione").MapTipiLavorazioneLettura();
 gestione.MapGroup("/aliquote-iva").MapAliquoteIvaLettura();

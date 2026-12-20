@@ -1,0 +1,149 @@
+import { Component, afterNextRender, inject, signal, ElementRef, type OnInit } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { IonButton, IonContent, IonText } from '@ionic/angular';
+
+import { PreventiviService } from '../../core/preventivi.service';
+import { SoggettiService } from '../../core/soggetti.service';
+import { VeicoliService, type Veicolo } from '../../core/veicoli.service';
+import { CampoRicercaComponent, type Voce } from '../../shared/campo-ricerca/campo-ricerca.component';
+import { Scheda } from '../../shared/scheda';
+
+/** Primo passo: cliente e oggetto. Le righe si scrivono nell'editor. */
+@Component({
+  selector: 'app-preventivo-nuovo',
+  imports: [FormsModule, IonContent, IonButton, IonText, CampoRicercaComponent],
+  template: `
+    <ion-content class="ion-padding">
+      <h1>{{ rapido() ? 'Nuovo preventivo rapido' : 'Nuovo preventivo' }}</h1>
+      <form class="controlli" (ngSubmit)="crea()">
+        <app-campo-ricerca
+          etichetta="Cliente o potenziale"
+          name="cliente"
+          [cerca]="cercaCliente"
+          [primaAttiva]="true"
+          [ngModel]="cliente()"
+          (scelta)="scegliCliente($event)"
+          data-testid="campo-cliente"
+        />
+        <label>
+          Oggetto
+          <input
+            name="oggetto"
+            maxlength="200"
+            [(ngModel)]="oggetto"
+            (keydown.enter)="$event.preventDefault(); crea()"
+            data-testid="campo-oggetto"
+          />
+        </label>
+        <label>
+          Veicolo (facoltativo)
+          <select name="veicolo" [(ngModel)]="veicoloId" data-testid="campo-veicolo">
+            <option [ngValue]="null">Nessuno</option>
+            @for (v of veicoli(); track v.id) {
+              <option [ngValue]="v.id">{{ v.marca }} {{ v.modello }} {{ v.targa ?? v.telaio }}</option>
+            }
+          </select>
+        </label>
+        <label class="riga">
+          <input type="checkbox" name="rapido" [ngModel]="rapido()" (ngModelChange)="rapido.set($event)" />
+          Rapido, senza sezioni
+        </label>
+        @if (errore()) {
+          <ion-text color="danger"
+            ><p role="alert" data-testid="errore">{{ errore() }}</p></ion-text
+          >
+        }
+        <ion-button type="submit" [disabled]="inCorso()" data-testid="crea">Crea e scrivi le righe</ion-button>
+      </form>
+    </ion-content>
+  `,
+  styles: `
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-width: 520px;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.85rem;
+    }
+    label.riga {
+      flex-direction: row;
+      align-items: center;
+    }
+  `,
+})
+export class PreventivoNuovoPage extends Scheda implements OnInit {
+  private readonly api = inject(PreventiviService);
+  private readonly soggetti = inject(SoggettiService);
+  private readonly apiVeicoli = inject(VeicoliService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+
+  readonly cliente = signal<Voce | null>(null);
+  readonly veicoli = signal<Veicolo[]>([]);
+  readonly rapido = signal(false);
+  oggetto = '';
+  veicoloId: number | null = null;
+
+  readonly cercaCliente = async (q: string): Promise<Voce[]> =>
+    (await this.api.cercaClienti(q)).map((s) => ({ id: s.id, etichetta: s.nomeCompleto }));
+
+  constructor() {
+    super();
+    const pagina = inject<ElementRef<HTMLElement>>(ElementRef);
+    afterNextRender(() =>
+      // Aspetta la fine della transizione di pagina di Ionic.
+      setTimeout(() => pagina.nativeElement.querySelector<HTMLInputElement>('app-campo-ricerca input')?.focus(), 350),
+    );
+  }
+
+  async ngOnInit(): Promise<void> {
+    const p = this.route.snapshot.queryParamMap;
+    this.rapido.set(p.get('rapido') === '1');
+    const soggettoId = Number(p.get('soggettoId'));
+    const veicoloId = Number(p.get('veicoloId')) || null;
+    if (!soggettoId) return;
+    await this.esegui(async () => {
+      const s = await this.soggetti.soggetto(soggettoId);
+      await this.scegliCliente({ id: s.id, etichetta: s.nomeCompleto });
+      this.veicoloId = veicoloId;
+    });
+  }
+
+  async scegliCliente(v: Voce | null): Promise<void> {
+    this.cliente.set(v);
+    this.veicoloId = null;
+    this.veicoli.set([]);
+    if (v) await this.esegui(async () => this.veicoli.set(await this.apiVeicoli.delSoggetto(v.id)));
+  }
+
+  async crea(): Promise<void> {
+    const cliente = this.cliente();
+    if (!cliente || !this.oggetto.trim()) {
+      this.errore.set('Scegli il cliente e indica l’oggetto');
+      return;
+    }
+    if (this.inCorso()) return;
+    await this.esegui(async () => {
+      const p = await this.api.crea({
+        soggettoId: cliente.id,
+        oggetto: this.oggetto.trim(),
+        veicoloId: this.veicoloId,
+        data: null,
+        validoFino: null,
+        rapido: this.rapido(),
+        scontoPercento: 0,
+        condizioniPagamento: null,
+        note: null,
+        noteInterne: null,
+        sezioni: [],
+      });
+      await this.router.navigate(['/gestione/preventivi', p.id], { replaceUrl: true });
+    });
+  }
+}

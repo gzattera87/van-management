@@ -33,6 +33,7 @@ import { SoggettiSimiliComponent } from '../../shared/soggetti-simili.component'
 
 import { ContattiSoggettoComponent } from './contatti-soggetto.component';
 import { DiarioSoggettoComponent } from './diario-soggetto.component';
+import { PreventiviCollegatiComponent } from './preventivi-collegati.component';
 import { VeicoliSoggettoComponent } from './veicoli-soggetto.component';
 
 @Component({
@@ -59,6 +60,7 @@ import { VeicoliSoggettoComponent } from './veicoli-soggetto.component';
     ContattiSoggettoComponent,
     DiarioSoggettoComponent,
     VeicoliSoggettoComponent,
+    PreventiviCollegatiComponent,
   ],
   template: `
     <ion-header>
@@ -313,6 +315,9 @@ import { VeicoliSoggettoComponent } from './veicoli-soggetto.component';
           <app-diario-soggetto [soggetto]="s" (aggiornato)="prossimoAggiornato($event)" />
           <app-contatti-soggetto [soggettoId]="id" />
           <app-veicoli-soggetto [soggettoId]="id" [nome]="s.nomeCompleto" />
+          @if (s.statoCliente) {
+            <app-preventivi-collegati [soggettoId]="id" />
+          }
         }
       }
     </ion-content>

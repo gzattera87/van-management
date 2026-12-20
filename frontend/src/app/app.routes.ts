@@ -17,6 +17,7 @@ const aliquota = () => import('./pagine/gestione/aliquota-iva.page').then((m) =>
 const unita = () => import('./pagine/gestione/unita.page').then((m) => m.UnitaPage);
 const soggetto = () => import('./pagine/gestione/soggetto.page').then((m) => m.SoggettoPage);
 const veicolo = () => import('./pagine/gestione/veicolo.page').then((m) => m.VeicoloPage);
+const preventivo = () => import('./pagine/gestione/preventivo.page').then((m) => m.PreventivoPage);
 
 export const routes: Routes = [
   {
@@ -68,6 +69,17 @@ export const routes: Routes = [
       },
       { path: 'gestione/veicoli/nuovo', canActivate: [soloGestione], loadComponent: veicolo },
       { path: 'gestione/veicoli/:id', canActivate: [soloGestione], loadComponent: veicolo },
+      {
+        path: 'gestione/preventivi',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/preventivi.page').then((m) => m.PreventiviPage),
+      },
+      {
+        path: 'gestione/preventivi/nuovo',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/preventivo-nuovo.page').then((m) => m.PreventivoNuovoPage),
+      },
+      { path: 'gestione/preventivi/:id', canActivate: [soloGestione], loadComponent: preventivo },
       {
         path: 'gestione/dipendenti',
         canActivate: [soloAmministratore],
