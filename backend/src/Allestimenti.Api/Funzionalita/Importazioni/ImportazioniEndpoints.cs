@@ -17,6 +17,8 @@ public static class ImportazioniEndpoints
         Mappa(g.MapGroup("").RequireAuthorization(Auth.Policy.Amministratore), () => new TracciatoDipendenti());
         Mappa(g, () => new TracciatoUnitaMisura());
         Mappa(g, () => new TracciatoArticoli());
+        Mappa(g, () => new TracciatoSoggetti(fornitori: false));
+        Mappa(g, () => new TracciatoSoggetti(fornitori: true));
     }
 
     /// <param name="nuovo">Un tracciato per richiesta: quanto carica <see cref="IModello.PreparaAsync"/> è dell'azienda

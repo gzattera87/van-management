@@ -59,6 +59,11 @@ public static class Elenchi
     /// Tiene le righe in cui almeno uno dei campi contiene il testo, senza distinguere maiuscole e accenti.
     /// </summary>
     public static IQueryable<T> Cerca<T>(this IQueryable<T> query, string? testo, params Expression<Func<T, string?>>[] campi)
+        => query.CercaOAnche(testo, null, campi);
+
+    /// <param name="oppure">Condizione in alternativa sui dati collegati; riceve il modello LIKE del testo cercato.</param>
+    public static IQueryable<T> CercaOAnche<T>(this IQueryable<T> query, string? testo,
+        Func<string, Expression<Func<T, bool>>>? oppure, params Expression<Func<T, string?>>[] campi)
     {
         if (string.IsNullOrWhiteSpace(testo)) return query;
         // I caratteri jolly di LIKE nel testo cercato valgono per sé stessi.
@@ -72,6 +77,11 @@ public static class Elenchi
                 EF.Functions.ILike(AllestimentiDbContext.SenzaAccenti(v ?? ""), AllestimentiDbContext.SenzaAccenti(modello), @"\");
             var corpo = new Sostituisci(contiene.Parameters[0], new Sostituisci(campo.Parameters[0], riga).Visit(campo.Body))
                 .Visit(contiene.Body);
+            condizione = condizione is null ? corpo : Expression.OrElse(condizione, corpo);
+        }
+        if (oppure?.Invoke(modello) is { } altra)
+        {
+            var corpo = new Sostituisci(altra.Parameters[0], riga).Visit(altra.Body);
             condizione = condizione is null ? corpo : Expression.OrElse(condizione, corpo);
         }
         return condizione is null ? query : query.Where(Expression.Lambda<Func<T, bool>>(condizione, riga));

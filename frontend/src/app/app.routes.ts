@@ -15,6 +15,7 @@ const articolo = () => import('./pagine/gestione/articolo.page').then((m) => m.A
 const lavorazione = () => import('./pagine/gestione/tipo-lavorazione.page').then((m) => m.TipoLavorazionePage);
 const aliquota = () => import('./pagine/gestione/aliquota-iva.page').then((m) => m.AliquotaIvaPage);
 const unita = () => import('./pagine/gestione/unita.page').then((m) => m.UnitaPage);
+const soggetto = () => import('./pagine/gestione/soggetto.page').then((m) => m.SoggettoPage);
 
 export const routes: Routes = [
   {
@@ -46,7 +47,19 @@ export const routes: Routes = [
     children: [
       // Guard e non redirectTo: i redirect sono valutati prima dei guard, quando /me non è ancora caricato.
       { path: '', pathMatch: 'full', canActivate: [paginaIniziale], children: [] },
-      { path: 'gestione', pathMatch: 'full', canActivate: [paginaIniziale], children: [] },
+      {
+        path: 'gestione',
+        pathMatch: 'full',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/inizio.page').then((m) => m.InizioPage),
+      },
+      {
+        path: 'gestione/soggetti',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/soggetti.page').then((m) => m.SoggettiPage),
+      },
+      { path: 'gestione/soggetti/nuovo', canActivate: [soloGestione], loadComponent: soggetto },
+      { path: 'gestione/soggetti/:id', canActivate: [soloGestione], loadComponent: soggetto },
       {
         path: 'gestione/dipendenti',
         canActivate: [soloAmministratore],

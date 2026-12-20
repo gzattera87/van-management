@@ -7,7 +7,7 @@ import { AziendaCorrenteService } from './azienda-corrente.service';
 import { nomeDaContentDisposition, scaricaFile } from './file';
 
 /** Anagrafiche importabili da Excel (segmento della rotta dell'API). */
-export type Anagrafica = 'dipendenti' | 'unita-misura' | 'articoli';
+export type Anagrafica = 'dipendenti' | 'unita-misura' | 'articoli' | 'clienti' | 'fornitori';
 
 export const ANAGRAFICHE: Record<Anagrafica, { titolo: string; plurale: string; singolare: string }> = {
   dipendenti: { titolo: 'dipendenti', plurale: 'dipendenti importati', singolare: 'dipendente importato' },
@@ -17,6 +17,8 @@ export const ANAGRAFICHE: Record<Anagrafica, { titolo: string; plurale: string; 
     singolare: 'unità di misura importata',
   },
   articoli: { titolo: 'articoli', plurale: 'articoli importati', singolare: 'articolo importato' },
+  clienti: { titolo: 'clienti', plurale: 'clienti importati', singolare: 'cliente importato' },
+  fornitori: { titolo: 'fornitori', plurale: 'fornitori importati', singolare: 'fornitore importato' },
 };
 
 export function anagraficaValida(x: string | null): x is Anagrafica {

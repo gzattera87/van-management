@@ -38,7 +38,7 @@ describe('pagine per ruolo', () => {
 
   it('Amministratore: apre la Gestione e può passare in Officina', async () => {
     await accedi('Amministratore');
-    expect(pagina()).toBe('/gestione/dipendenti');
+    expect(pagina()).toBe('/gestione');
     expect(esito(soloAmministratore)).toBe(true);
     expect(esito(soloOfficina)).toBe(true);
     expect(esito(importazionePermessa, { anagrafica: 'dipendenti' })).toBe(true);
@@ -46,17 +46,17 @@ describe('pagine per ruolo', () => {
 
   it('Amministratore che non registra ore: niente Officina', async () => {
     await accedi('Amministratore', false);
-    expect(esito(soloOfficina)).toBe('/gestione/dipendenti');
+    expect(esito(soloOfficina)).toBe('/gestione');
   });
 
   it('Ufficio: Gestione senza dipendenti né impostazioni', async () => {
     await accedi('Ufficio');
-    expect(pagina()).toBe('/gestione/articoli');
+    expect(pagina()).toBe('/gestione');
     expect(esito(soloGestione)).toBe(true);
-    expect(esito(soloAmministratore)).toBe('/gestione/articoli');
-    expect(esito(soloOfficina)).toBe('/gestione/articoli');
+    expect(esito(soloAmministratore)).toBe('/gestione');
+    expect(esito(soloOfficina)).toBe('/gestione');
     expect(esito(importazionePermessa, { anagrafica: 'unita-misura' })).toBe(true);
-    expect(esito(importazionePermessa, { anagrafica: 'dipendenti' })).toBe('/gestione/articoli');
+    expect(esito(importazionePermessa, { anagrafica: 'dipendenti' })).toBe('/gestione');
   });
 
   it('Operatore: ogni pagina di Gestione riporta in Officina', async () => {

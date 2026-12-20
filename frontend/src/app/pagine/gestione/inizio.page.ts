@@ -1,0 +1,67 @@
+import { Component, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { IonContent, IonItem, IonLabel, IonList, IonNote, IonText, type ViewWillEnter } from '@ionic/angular';
+
+import { messaggioErroreApi } from '../../core/errori';
+import { dataIt } from '../../core/formati';
+import { SoggettiService, type DaRicontattare } from '../../core/soggetti.service';
+
+/** Pagina iniziale dell'area Gestione. */
+@Component({
+  selector: 'app-inizio',
+  imports: [IonContent, IonList, IonItem, IonLabel, IonNote, IonText, RouterLink],
+  template: `
+    <ion-content class="ion-padding">
+      <h1>Inizio</h1>
+      <section data-testid="da-ricontattare">
+        <h2>Da ricontattare</h2>
+        @if (errore()) {
+          <ion-text color="danger"
+            ><p role="alert">{{ errore() }}</p></ion-text
+          >
+        }
+        @if (elenco(); as righe) {
+          @if (!righe.length) {
+            <p>Nessuno da ricontattare oggi.</p>
+          }
+          <ion-list>
+            @for (x of righe; track x.id) {
+              <ion-item button [routerLink]="['/gestione/soggetti', x.id]" data-testid="da-ricontattare-riga">
+                <ion-label class="ion-text-wrap">
+                  <h3>{{ x.nomeCompleto }}</h3>
+                  <p>{{ recapiti(x) }}</p>
+                  @if (x.ultimaNota) {
+                    <p>{{ x.ultimaNota }}</p>
+                  }
+                </ion-label>
+                <ion-note slot="end" [color]="x.giorniRitardo ? 'danger' : undefined">{{ ritardo(x) }}</ion-note>
+              </ion-item>
+            }
+          </ion-list>
+        }
+      </section>
+    </ion-content>
+  `,
+})
+export class InizioPage implements ViewWillEnter {
+  private readonly api = inject(SoggettiService);
+  readonly elenco = signal<DaRicontattare[] | null>(null);
+  readonly errore = signal('');
+
+  async ionViewWillEnter(): Promise<void> {
+    this.errore.set('');
+    try {
+      this.elenco.set(await this.api.daRicontattare());
+    } catch (e) {
+      this.errore.set(messaggioErroreApi(e));
+    }
+  }
+
+  recapiti(x: DaRicontattare): string {
+    return [x.telefono, x.email].filter(Boolean).join(' · ');
+  }
+  ritardo(x: DaRicontattare): string {
+    const g = x.giorniRitardo;
+    return g === 0 ? 'oggi' : `${dataIt(x.prossimoContatto)} · ${g === 1 ? '1 giorno' : `${g} giorni`} di ritardo`;
+  }
+}
