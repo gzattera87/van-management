@@ -3,7 +3,7 @@ using Allestimenti.Domain.Contesto;
 
 namespace Allestimenti.Infrastructure.Persistenza;
 
-/// <summary>Articoli, lavorazioni e veicoli non sono ancora usati da documenti: lo faranno le change successive.</summary>
+/// <summary>I veicoli non sono ancora usati da documenti: lo faranno le change successive.</summary>
 public sealed class VerificaUtilizzo(AllestimentiDbContext db) : IVerificaUtilizzo
 {
     public async Task<bool> InUsoAsync(TipoAnagrafica tipo, int id, CancellationToken ct) => tipo switch
@@ -15,6 +15,10 @@ public sealed class VerificaUtilizzo(AllestimentiDbContext db) : IVerificaUtiliz
             || await db.TipiLavorazione.AnyAsync(x => x.AliquotaIvaId == id, ct),
         TipoAnagrafica.Soggetto => await db.Veicoli.AnyAsync(x => x.ProprietarioId == id, ct)
             || await db.ProprietaVeicoli.AnyAsync(x => x.SoggettoId == id, ct),
+        TipoAnagrafica.Articolo => await db.DistinteBase
+            .AnyAsync(d => d.ArticoloId == id || d.Righe.Any(r => r.ArticoloId == id), ct),
+        TipoAnagrafica.TipoLavorazione => await db.DistinteBase
+            .AnyAsync(d => d.Fasi.Any(f => f.TipoLavorazioneId == id), ct),
         _ => false,
     };
 }

@@ -85,6 +85,8 @@ gestione.MapGroup("/dipendenti").MapNomiDipendenti();
 gestione.MapGroup("/unita-misura").MapUnitaMisura();
 gestione.MapGroup("/articoli").MapArticoli();
 gestione.MapGroup("/articoli").MapFornitoriArticolo();
+gestione.MapGroup("/articoli").MapDistinteArticolo();
+gestione.MapGroup("/distinte").MapDistinte();
 gestione.MapGroup("/soggetti").MapSoggetti();
 gestione.MapGroup("/soggetti").MapVeicoliSoggetto();
 gestione.MapGroup("/veicoli").MapVeicoli();

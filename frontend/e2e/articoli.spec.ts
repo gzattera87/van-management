@@ -38,7 +38,12 @@ test("L'Ufficio crea un articolo e lo trova dalla ricerca", async ({ page }) => 
     const url = new URL(req.url());
     const percorso = url.pathname.replace('/api/v1/aziende/1/gestione/', '');
     const pagina = (elementi: unknown[]) => r.fulfill({ json: { elementi, totale: elementi.length } });
-    if (percorso === 'soggetti/da-ricontattare' || percorso === 'articoli/1/fornitori') return r.fulfill({ json: [] });
+    if (
+      percorso === 'soggetti/da-ricontattare' ||
+      percorso === 'articoli/1/fornitori' ||
+      percorso === 'articoli/1/usato-in'
+    )
+      return r.fulfill({ json: [] });
     if (percorso === 'categorie-articolo') return r.fulfill({ json: [] });
     if (percorso === 'unita-misura') return pagina(unita);
     if (percorso === 'aliquote-iva') return pagina(aliquote);

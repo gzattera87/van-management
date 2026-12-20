@@ -29,6 +29,10 @@ public class AllestimentiDbContext(
     public DbSet<ArticoloFornitore> ArticoliFornitori => Set<ArticoloFornitore>();
     public DbSet<Veicolo> Veicoli => Set<Veicolo>();
     public DbSet<ProprietaVeicolo> ProprietaVeicoli => Set<ProprietaVeicolo>();
+    public DbSet<DistintaBase> DistinteBase => Set<DistintaBase>();
+
+    /// <summary>Nome della proprietà ombra xmin di <see cref="DistintaBase"/> ("Versione" è la versione della distinta).</summary>
+    public const string Revisione = "Revisione";
 
     /// <summary>
     /// <c>immutable_unaccent(testo)</c>: unaccent dichiarata IMMUTABLE (creata nella migration Iniziale) per poterla
@@ -373,10 +377,51 @@ public class AllestimentiDbContext(
             e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        b.Entity<DistintaBase>(e =>
+        {
+            e.ToTable("DistinteBase", t => t.HasCheckConstraint("CK_DistinteBase_Stato", "\"Stato\" IN (1, 2, 3)"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Stato).HasConversion<short>();
+            e.Property(x => x.Note).HasMaxLength(2000);
+            e.Property(x => x.AttivataIl).HasColumnType("timestamptz");
+            e.Property<uint>(Revisione).IsRowVersion();
+            e.HasOne<Articolo>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.ArticoloId }).HasPrincipalKey(a => new { a.AziendaId, a.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.ArticoloId, x.Versione }).IsUnique();
+            e.HasIndex(x => x.ArticoloId, "UX_DistinteBase_Attiva").IsUnique().HasFilter("\"Stato\" = 2");
+            e.HasIndex(x => x.ArticoloId, "UX_DistinteBase_Bozza").IsUnique().HasFilter("\"Stato\" = 1");
+        });
+
+        // Righe e fasi: figlie, l'azienda è quella della distinta.
+        b.Entity<RigaDistinta>(e =>
+        {
+            e.ToTable("RigheDistinta", t => t.HasCheckConstraint("CK_RigheDistinta_Valori",
+                "\"Quantita\" > 0 AND \"ScartoPercento\" BETWEEN 0 AND 100"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Quantita).HasPrecision(10, 3);
+            e.Property(x => x.ScartoPercento).HasPrecision(5, 2);
+            e.Property(x => x.Note).HasMaxLength(200);
+            e.HasOne<DistintaBase>().WithMany(d => d.Righe).HasForeignKey(x => x.DistintaBaseId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Articolo>().WithMany().HasForeignKey(x => x.ArticoloId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<FaseDistinta>(e =>
+        {
+            e.ToTable("FasiDistinta", t => t.HasCheckConstraint("CK_FasiDistinta_Minuti", "\"Minuti\" > 0"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Descrizione).HasMaxLength(200);
+            e.HasOne<DistintaBase>().WithMany(d => d.Fasi).HasForeignKey(x => x.DistintaBaseId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<TipoLavorazione>().WithMany().HasForeignKey(x => x.TipoLavorazioneId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
         foreach (var clr in new[]
         {
             typeof(CategoriaArticolo), typeof(AliquotaIva), typeof(TipoLavorazione), typeof(Articolo), typeof(Soggetto),
-            typeof(ArticoloFornitore), typeof(Veicolo),
+            typeof(ArticoloFornitore), typeof(Veicolo), typeof(DistintaBase),
         })
         {
             b.Entity(clr).HasOne(typeof(Azienda)).WithMany().HasForeignKey(nameof(IDiAzienda.AziendaId))

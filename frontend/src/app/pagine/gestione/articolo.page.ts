@@ -25,7 +25,9 @@ import { numero } from '../../core/formati';
 import type { AliquotaIva, Articolo, ArticoloInput, CategoriaArticolo, UnitaMisura } from '../../core/modelli';
 import { TIPI_ARTICOLO } from '../../core/modelli';
 import { Scheda } from '../../shared/scheda';
+import { DistintaArticoloComponent } from './distinta-articolo.component';
 import { FornitoriArticoloComponent } from './fornitori-articolo.component';
+import { UsatoInComponent } from './usato-in.component';
 
 @Component({
   selector: 'app-articolo',
@@ -48,6 +50,8 @@ import { FornitoriArticoloComponent } from './fornitori-articolo.component';
     IonText,
     IonNote,
     FornitoriArticoloComponent,
+    DistintaArticoloComponent,
+    UsatoInComponent,
   ],
   template: `
     <ion-header>
@@ -242,7 +246,15 @@ import { FornitoriArticoloComponent } from './fornitori-articolo.component';
         </form>
         @if (articolo(); as a) {
           @for (id of [a.id]; track id) {
+            @if (a.tipo === 'Assieme') {
+              <app-distinta-articolo
+                [articoloId]="id"
+                [listino]="a.prezzoListino"
+                (nuovoListino)="aggiornaListino($event)"
+              />
+            }
             <app-fornitori-articolo [articoloId]="id" [costo]="a.costo" (nuovoCosto)="aggiornaCosto($event)" />
+            <app-usato-in [articoloId]="id" />
           }
         }
       }
@@ -333,11 +345,20 @@ export class ArticoloPage extends Scheda implements OnInit {
   }
 
   /** Aggiorna solo il costo, partendo dall'articolo salvato. */
-  async aggiornaCosto(costo: number): Promise<void> {
+  aggiornaCosto(costo: number): Promise<void> {
+    return this.aggiornaCampo({ costo }, 'Costo aggiornato');
+  }
+
+  /** Il prezzo suggerito dalla distinta, accettato dall'utente. */
+  aggiornaListino(prezzoListino: number): Promise<void> {
+    return this.aggiornaCampo({ prezzoListino }, 'Listino aggiornato');
+  }
+
+  private async aggiornaCampo(modifica: Partial<ArticoloInput>, messaggio: string): Promise<void> {
     const { id, categoria: _categoria, unita: _unita, margine: _margine, ...campi } = this.articolo()!;
     await this.esegui(async () => {
-      this.mostra(await this.api.salvaArticolo({ ...campi, costo }, id));
-      await this.avvisa('Costo aggiornato');
+      this.mostra(await this.api.salvaArticolo({ ...campi, ...modifica }, id));
+      await this.avvisa(messaggio);
     });
   }
 
