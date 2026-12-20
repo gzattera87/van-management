@@ -181,12 +181,19 @@ public static partial class PreventiviEndpoints
         CancellationToken ct)
     {
         if (x.ValidoFino < x.Data) return Esiti.Campo("validoFino", "La validità non può finire prima della data");
-        if (!await db.Soggetti.AnyAsync(s => s.Id == req.SoggettoId && s.StatoCliente != null
-                && (s.Attivo || s.Id == x.SoggettoId), ct))
-            return Esiti.Campo("soggettoId", "Cliente non valido");
-        if (req.VeicoloId is { } veicolo
-            && !await db.Veicoli.AnyAsync(v => v.Id == veicolo && (v.Attivo || v.Id == x.VeicoloId), ct))
-            return Esiti.Campo("veicoloId", "Veicolo non valido");
+        var (commessa, vincolo) = await VincoliVarianteAsync(x, req, db, ct);
+        if (vincolo is not null) return vincolo;
+        // Una variante ha sempre cliente e veicolo della sua commessa.
+        if (commessa is not null) req = req with { SoggettoId = commessa.SoggettoId, VeicoloId = commessa.VeicoloId };
+        else
+        {
+            if (!await db.Soggetti.AnyAsync(s => s.Id == req.SoggettoId && s.StatoCliente != null
+                    && (s.Attivo || s.Id == x.SoggettoId), ct))
+                return Esiti.Campo("soggettoId", "Cliente non valido");
+            if (req.VeicoloId is { } veicolo
+                && !await db.Veicoli.AnyAsync(v => v.Id == veicolo && (v.Attivo || v.Id == x.VeicoloId), ct))
+                return Esiti.Campo("veicoloId", "Veicolo non valido");
+        }
 
         var sezioniPrima = x.Sezioni.ToDictionary(s => s.Id);
         var righePrima = x.Sezioni.SelectMany(s => s.Righe).ToDictionary(r => r.Id);
@@ -353,6 +360,9 @@ public static partial class PreventiviEndpoints
             .Select(v => v.Marca + " " + v.Modello + " " + (v.Targa ?? v.Telaio)).FirstOrDefaultAsync(ct);
         var idArticoli = sezioni.SelectMany(s => s.Righe).Select(r => r.ArticoloId).OfType<int>().Distinct().ToList();
         var codici = await db.Articoli.Where(a => idArticoli.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Codice, ct);
+        var commessa = x.CommessaId is { } cid
+            ? await db.Commesse.Where(c => c.Id == cid).Select(c => new { c.Numero, c.Anno }).FirstOrDefaultAsync(ct)
+            : null;
         var revisioni = await db.Preventivi.Where(p => p.Anno == x.Anno && p.Numero == x.Numero)
             .OrderBy(p => p.Revisione).Select(p => new RevisioneDto(p.Id, p.Revisione, p.Stato)).ToListAsync(ct);
         var oggi = await db.OggiAsync(aziendaId, clock, ct);
@@ -373,7 +383,7 @@ public static partial class PreventiviEndpoints
                             r.PercentualeIva, r.NaturaIva, r.MostraComponenti, r.Importo)),
                     ])),
             ],
-            revisioni);
+            revisioni, x.CommessaId, commessa is null ? null : $"{commessa.Numero}/{commessa.Anno}");
     }
 
     private static void Ordina(List<SezionePreventivo> sezioni)

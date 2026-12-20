@@ -20,14 +20,19 @@ public sealed class VerificaUtilizzo(AllestimentiDbContext db) : IVerificaUtiliz
             || await RighePreventivo.AnyAsync(r => r.AliquotaIvaId == id, ct),
         TipoAnagrafica.Soggetto => await db.Veicoli.AnyAsync(x => x.ProprietarioId == id, ct)
             || await db.ProprietaVeicoli.AnyAsync(x => x.SoggettoId == id, ct)
-            || await db.Preventivi.AnyAsync(x => x.SoggettoId == id, ct),
-        TipoAnagrafica.Veicolo => await db.Preventivi.AnyAsync(x => x.VeicoloId == id, ct),
+            || await db.Preventivi.AnyAsync(x => x.SoggettoId == id, ct)
+            || await db.Commesse.AnyAsync(x => x.SoggettoId == id, ct),
+        TipoAnagrafica.Veicolo => await db.Preventivi.AnyAsync(x => x.VeicoloId == id, ct)
+            || await db.Commesse.AnyAsync(x => x.VeicoloId == id, ct),
         TipoAnagrafica.Articolo => await db.DistinteBase
                 .AnyAsync(d => d.ArticoloId == id || d.Righe.Any(r => r.ArticoloId == id), ct)
-            || await RighePreventivo.AnyAsync(r => r.ArticoloId == id, ct),
+            || await RighePreventivo.AnyAsync(r => r.ArticoloId == id, ct)
+            || await db.VociBudget.AnyAsync(v => v.ArticoloId == id, ct),
         TipoAnagrafica.TipoLavorazione => await db.DistinteBase
                 .AnyAsync(d => d.Fasi.Any(f => f.TipoLavorazioneId == id), ct)
-            || await RighePreventivo.AnyAsync(r => r.TipoLavorazioneId == id, ct),
+            || await RighePreventivo.AnyAsync(r => r.TipoLavorazioneId == id, ct)
+            || await db.VociBudget.AnyAsync(v => v.TipoLavorazioneId == id, ct)
+            || await db.FasiCommessa.AnyAsync(f => f.TipoLavorazioneId == id, ct),
         _ => false,
     };
 }

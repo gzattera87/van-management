@@ -1,6 +1,6 @@
 namespace Allestimenti.Domain.Entita;
 
-public enum TipoDocumento : short { Preventivo = 1 }
+public enum TipoDocumento : short { Preventivo = 1, Commessa = 2 }
 
 /// <summary>Ultimo numero assegnato per azienda, tipo di documento e anno.</summary>
 public class Numeratore : IDiAzienda
@@ -27,6 +27,8 @@ public class Preventivo : IDiAzienda, IConAudit, IConAutore
     public bool Rapido { get; set; }
     public int SoggettoId { get; set; }
     public int? VeicoloId { get; set; }
+    /// <summary>Valorizzato: il preventivo è una variante di quella commessa.</summary>
+    public int? CommessaId { get; set; }
     public string Oggetto { get; set; } = "";
     public DateOnly Data { get; set; }
     public DateOnly ValidoFino { get; set; }

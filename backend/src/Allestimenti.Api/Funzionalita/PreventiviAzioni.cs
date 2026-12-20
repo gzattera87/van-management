@@ -86,6 +86,9 @@ public static partial class PreventiviEndpoints
         foreach (var s in x.Sezioni) s.Selezionata = s.Facoltativa && scelte.Contains(s.Id);
         x.Sezioni.Sort((a, b) => a.Ordine.CompareTo(b.Ordine));
         if (Ricalcola(x) is { } errore) return errore;
+        // Accettata una variante, budget, ricavo e fasi della commessa cambiano nella stessa transazione.
+        if (x.CommessaId is not null && await CommesseEndpoints.ApplicaVarianteAsync(x, db, ctx, ct) is { } erroreVariante)
+            return erroreVariante;
         var daBozza = x.Stato == StatoPreventivo.Bozza;
         x.Stato = StatoPreventivo.Accettato;
         x.DecisoIl = req.Data ?? oggi;
@@ -157,7 +160,7 @@ public static partial class PreventiviEndpoints
         var oggi = await db.OggiAsync(aziendaId, clock, ct);
         var nuovo = new Preventivo
         {
-            SoggettoId = x.SoggettoId, VeicoloId = x.VeicoloId, Oggetto = x.Oggetto, Rapido = x.Rapido, Data = oggi,
+            SoggettoId = x.SoggettoId, VeicoloId = x.VeicoloId, CommessaId = x.CommessaId, Oggetto = x.Oggetto, Rapido = x.Rapido, Data = oggi,
             ValidoFino = oggi.AddDays(GiorniValidita), ScontoPercento = x.ScontoPercento,
             CondizioniPagamento = x.CondizioniPagamento, Note = x.Note, NoteInterne = x.NoteInterne,
             Sezioni =
@@ -249,6 +252,10 @@ public static partial class PreventiviEndpoints
             Con("P.IVA", s.PartitaIva),
             Con("C.F.", s.CodiceFiscale));
 
+        var commessa = x.CommessaId is { } cid
+            ? await db.Commesse.AsNoTracking().Where(c => c.Id == cid).Select(c => c.Numero + "/" + c.Anno)
+                .FirstOrDefaultAsync(ct)
+            : null;
         var componenti = await ComponentiAsync(x, db, ct);
         var riferimenti = await db.AliquoteIva.AsNoTracking().ToDictionaryAsync(z => z.Id, z => z.RiferimentoNormativo, ct);
         var sezioni = x.Sezioni.ToList();
@@ -279,7 +286,7 @@ public static partial class PreventiviEndpoints
             totali.Riepilogo.Sum(r => r.Lordo), x.ScontoPercento,
             [.. totali.Riepilogo.Select(r => new IvaPdf(r.Percentuale, r.Natura,
                 riferimentoPerIva.GetValueOrDefault((r.Percentuale, r.Natura)), r.Imponibile, r.Iva))],
-            totali.Imponibile, totali.Iva, totali.Totale, x.CondizioniPagamento, x.Note, a.Iban, a.NotePiePagina);
+            totali.Imponibile, totali.Iva, totali.Totale, x.CondizioniPagamento, x.Note, a.Iban, a.NotePiePagina, commessa);
     }
 
     /// <summary>I materiali delle distinte di cui il PDF deve elencare il contenuto, per una unità di assieme.</summary>

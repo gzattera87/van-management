@@ -32,6 +32,11 @@ public class AllestimentiDbContext(
     public DbSet<DistintaBase> DistinteBase => Set<DistintaBase>();
     public DbSet<Numeratore> Numeratori => Set<Numeratore>();
     public DbSet<Preventivo> Preventivi => Set<Preventivo>();
+    public DbSet<Commessa> Commesse => Set<Commessa>();
+    public DbSet<VoceBudget> VociBudget => Set<VoceBudget>();
+    public DbSet<FaseCommessa> FasiCommessa => Set<FaseCommessa>();
+    public DbSet<RataCommessa> RateCommessa => Set<RataCommessa>();
+    public DbSet<FotoCommessa> FotoCommesse => Set<FotoCommessa>();
 
     /// <summary>Nome della proprietà ombra xmin di <see cref="DistintaBase"/> ("Versione" è la versione della distinta).</summary>
     public const string Revisione = "Revisione";
@@ -459,6 +464,10 @@ public class AllestimentiDbContext(
             e.HasOne<Veicolo>().WithMany()
                 .HasForeignKey(x => new { x.AziendaId, x.VeicoloId }).HasPrincipalKey(v => new { v.AziendaId, v.Id })
                 .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasOne<Commessa>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.CommessaId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.AziendaId, x.Anno, x.Numero, x.Revisione }).IsUnique();
             e.HasIndex(x => new { x.AziendaId, x.Stato, x.ValidoFino });
         });
@@ -476,7 +485,7 @@ public class AllestimentiDbContext(
         b.Entity<RigaPreventivo>(e =>
         {
             e.ToTable("RighePreventivo", t => t.HasCheckConstraint("CK_RighePreventivo_Valori",
-                "\"Quantita\" >= 0 AND \"PrezzoUnitario\" >= 0 AND \"ScontoPercento\" BETWEEN 0 AND 100"));
+                "\"PrezzoUnitario\" >= 0 AND \"ScontoPercento\" BETWEEN 0 AND 100"));
             e.Property(x => x.Id).UseIdentityByDefaultColumn();
             e.Property(x => x.Tipo).HasConversion<short>();
             e.Property(x => x.Descrizione).HasMaxLength(2000).IsRequired();
@@ -497,10 +506,123 @@ public class AllestimentiDbContext(
             e.HasOne<AliquotaIva>().WithMany().HasForeignKey(x => x.AliquotaIvaId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        // Commessa: budget, fasi e acconti sono figli, l'azienda è quella della commessa.
+        b.Entity<Commessa>(e =>
+        {
+            e.ToTable("Commesse", t =>
+            {
+                t.HasCheckConstraint("CK_Commesse_Tipo", "\"Tipo\" IN (1, 2)");
+                t.HasCheckConstraint("CK_Commesse_Stato", "\"Stato\" IN (1, 2, 3, 4, 5, 6)");
+                t.HasCheckConstraint("CK_Commesse_Allestimento", "\"Tipo\" <> 1 OR \"PreventivoId\" IS NOT NULL");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Tipo).HasConversion<short>();
+            e.Property(x => x.Stato).HasConversion<short>();
+            e.Property(x => x.Titolo).HasMaxLength(200).IsRequired();
+            e.Property(x => x.NoteInterne).HasMaxLength(2000);
+            e.Property(x => x.NoteOfficina).HasMaxLength(2000);
+            e.Property(x => x.MotivoAnnullo).HasMaxLength(500);
+            e.Property(x => x.CostoPreventivato).HasPrecision(12, 2);
+            e.Property(x => x.RicavoPrevisto).HasPrecision(12, 2);
+            e.Property(x => x.ChiaveConferma).HasMaxLength(200);
+            e.Property<uint>(Xmin).IsRowVersion();
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasOne<Soggetto>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.SoggettoId }).HasPrincipalKey(s => new { s.AziendaId, s.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Veicolo>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.VeicoloId }).HasPrincipalKey(v => new { v.AziendaId, v.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Preventivo>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.PreventivoId }).HasPrincipalKey(p => new { p.AziendaId, p.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AziendaId, x.Anno, x.Numero }).IsUnique();
+            // Un preventivo apre una sola commessa, salvo che sia stata annullata.
+            e.HasIndex(x => new { x.AziendaId, x.PreventivoId }, "UX_Commesse_Preventivo").IsUnique()
+                .HasFilter("\"PreventivoId\" IS NOT NULL AND \"Stato\" <> 6");
+            e.HasIndex(x => new { x.AziendaId, x.Stato });
+            e.HasIndex(x => x.SoggettoId);
+            e.HasIndex(x => x.VeicoloId);
+        });
+
+        b.Entity<VoceBudget>(e =>
+        {
+            e.ToTable("VociBudget");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Tipo).HasConversion<short>();
+            e.Property(x => x.Descrizione).HasMaxLength(2000).IsRequired();
+            e.Property(x => x.UnitaMisura).HasMaxLength(15);
+            e.Property(x => x.Quantita).HasPrecision(12, 3);
+            e.Property(x => x.CostoUnitario).HasPrecision(12, 4);
+            e.Property(x => x.Costo).HasPrecision(12, 2);
+            e.HasOne<Commessa>().WithMany(c => c.Voci).HasForeignKey(x => x.CommessaId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Preventivo>().WithMany().HasForeignKey(x => x.PreventivoId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Articolo>().WithMany().HasForeignKey(x => x.ArticoloId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<TipoLavorazione>().WithMany().HasForeignKey(x => x.TipoLavorazioneId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.CommessaId);
+        });
+
+        b.Entity<FaseCommessa>(e =>
+        {
+            e.ToTable("FasiCommessa", t =>
+            {
+                t.HasCheckConstraint("CK_FasiCommessa_Stato", "\"Stato\" IN (1, 2, 3)");
+                t.HasCheckConstraint("CK_FasiCommessa_Minuti", "\"MinutiPrevisti\" >= 0");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Stato).HasConversion<short>();
+            e.Property(x => x.Descrizione).HasMaxLength(200).IsRequired();
+            e.Property(x => x.FattaIl).HasColumnType("timestamptz");
+            e.HasOne<Commessa>().WithMany(c => c.Fasi).HasForeignKey(x => x.CommessaId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<TipoLavorazione>().WithMany().HasForeignKey(x => x.TipoLavorazioneId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.FattaDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.CommessaId);
+        });
+
+        b.Entity<RataCommessa>(e =>
+        {
+            e.ToTable("RateCommessa", t =>
+            {
+                t.HasCheckConstraint("CK_RateCommessa_Valori",
+                    "\"Importo\" >= 0 AND (\"Percentuale\" IS NULL OR \"Percentuale\" BETWEEN 0 AND 100)");
+                t.HasCheckConstraint("CK_RateCommessa_Evento", "\"Evento\" IN (1, 2, 3)");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Evento).HasConversion<short>();
+            e.Property(x => x.Descrizione).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Percentuale).HasPrecision(5, 2);
+            e.Property(x => x.Importo).HasPrecision(12, 2);
+            e.HasOne<Commessa>().WithMany(c => c.Rate).HasForeignKey(x => x.CommessaId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.CommessaId);
+        });
+
+        b.Entity<FotoCommessa>(e =>
+        {
+            e.ToTable("FotoCommesse", t =>
+            {
+                t.HasCheckConstraint("CK_FotoCommesse_Momento", "\"Momento\" IN (1, 2, 3, 4)");
+                t.HasCheckConstraint("CK_FotoCommesse_Byte", "\"Byte\" > 0");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Momento).HasConversion<short>();
+            e.Property(x => x.Didascalia).HasMaxLength(200);
+            e.Property(x => x.ChiaveFile).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ChiaveMiniatura).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ScattataIl).HasColumnType("timestamptz");
+            e.HasOne<Commessa>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.CommessaId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<FaseCommessa>().WithMany().HasForeignKey(x => x.FaseId).IsRequired(false)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => x.CommessaId);
+        });
+
         foreach (var clr in new[]
         {
             typeof(CategoriaArticolo), typeof(AliquotaIva), typeof(TipoLavorazione), typeof(Articolo), typeof(Soggetto),
-            typeof(ArticoloFornitore), typeof(Veicolo), typeof(DistintaBase), typeof(Preventivo),
+            typeof(ArticoloFornitore), typeof(Veicolo), typeof(DistintaBase), typeof(Preventivo), typeof(Commessa), typeof(FotoCommessa),
         })
         {
             b.Entity(clr).HasOne(typeof(Azienda)).WithMany().HasForeignKey(nameof(IDiAzienda.AziendaId))
