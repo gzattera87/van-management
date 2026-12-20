@@ -258,7 +258,7 @@ Gli altri tre segreti si creano come quello del passo 10, con lo stesso permesso
 - [x] `gcloud iam workload-identity-pools providers describe github --workload-identity-pool=github --location=global` mostra la condizione sul tuo repo
 - [x] `gcloud secrets versions access latest --secret=van-management-db-pooled` restituisce la stringa **in formato Npgsql** (`Host=…`, non `postgresql://…`; poi chiudi il terminale)
 - [x] Budget da 1 € visibile in Fatturazione
-- [ ] Artifact Registry: criterio di pulizia "Mantieni le 5 versioni più recenti" (passo 7)
+- [x] Artifact Registry: criterio di pulizia "Mantieni le 5 versioni più recenti" (passo 7)
 - [ ] Neon: branch `production` e `dev` presenti (passo 10)
 - [x] Secret Manager: `van-management-bootstrap-email`, `van-management-r2-access-key-id`, `van-management-r2-secret-access-key`, accessibili a `van-management-api`
 - [x] R2: bucket in giurisdizione UE, token e regole di scadenza (passo 12-bis)
