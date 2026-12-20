@@ -33,6 +33,7 @@ import { SoggettiSimiliComponent } from '../../shared/soggetti-simili.component'
 
 import { ContattiSoggettoComponent } from './contatti-soggetto.component';
 import { DiarioSoggettoComponent } from './diario-soggetto.component';
+import { VeicoliSoggettoComponent } from './veicoli-soggetto.component';
 
 @Component({
   selector: 'app-soggetto',
@@ -57,6 +58,7 @@ import { DiarioSoggettoComponent } from './diario-soggetto.component';
     SoggettiSimiliComponent,
     ContattiSoggettoComponent,
     DiarioSoggettoComponent,
+    VeicoliSoggettoComponent,
   ],
   template: `
     <ion-header>
@@ -310,6 +312,7 @@ import { DiarioSoggettoComponent } from './diario-soggetto.component';
         @for (id of [s.id]; track id) {
           <app-diario-soggetto [soggetto]="s" (aggiornato)="prossimoAggiornato($event)" />
           <app-contatti-soggetto [soggettoId]="id" />
+          <app-veicoli-soggetto [soggettoId]="id" [nome]="s.nomeCompleto" />
         }
       }
     </ion-content>

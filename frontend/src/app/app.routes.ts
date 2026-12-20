@@ -16,6 +16,7 @@ const lavorazione = () => import('./pagine/gestione/tipo-lavorazione.page').then
 const aliquota = () => import('./pagine/gestione/aliquota-iva.page').then((m) => m.AliquotaIvaPage);
 const unita = () => import('./pagine/gestione/unita.page').then((m) => m.UnitaPage);
 const soggetto = () => import('./pagine/gestione/soggetto.page').then((m) => m.SoggettoPage);
+const veicolo = () => import('./pagine/gestione/veicolo.page').then((m) => m.VeicoloPage);
 
 export const routes: Routes = [
   {
@@ -60,6 +61,13 @@ export const routes: Routes = [
       },
       { path: 'gestione/soggetti/nuovo', canActivate: [soloGestione], loadComponent: soggetto },
       { path: 'gestione/soggetti/:id', canActivate: [soloGestione], loadComponent: soggetto },
+      {
+        path: 'gestione/veicoli',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/veicoli.page').then((m) => m.VeicoliPage),
+      },
+      { path: 'gestione/veicoli/nuovo', canActivate: [soloGestione], loadComponent: veicolo },
+      { path: 'gestione/veicoli/:id', canActivate: [soloGestione], loadComponent: veicolo },
       {
         path: 'gestione/dipendenti',
         canActivate: [soloAmministratore],

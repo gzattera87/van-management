@@ -745,6 +745,58 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                     b.ToTable("NoteSoggetto", (string)null);
                 });
 
+            modelBuilder.Entity("Allestimenti.Domain.Entita.ProprietaVeicolo", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly?>("Al")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("CreatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateOnly>("Dal")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("ModificatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<int>("SoggettoId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("VeicoloId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatoDaId");
+
+                    b.HasIndex("ModificatoDaId");
+
+                    b.HasIndex("SoggettoId");
+
+                    b.HasIndex(new[] { "VeicoloId" }, "IX_ProprietaVeicoli_VeicoloId");
+
+                    b.HasIndex(new[] { "VeicoloId" }, "UX_ProprietaVeicoli_Aperta")
+                        .IsUnique()
+                        .HasFilter("\"Al\" IS NULL");
+
+                    b.ToTable("ProprietaVeicoli", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProprietaVeicoli_Periodo", "\"Al\" >= \"Dal\"");
+                        });
+                });
+
             modelBuilder.Entity("Allestimenti.Domain.Entita.Soggetto", b =>
                 {
                     b.Property<int>("Id")
@@ -1061,6 +1113,111 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                     b.ToTable("Utenti");
                 });
 
+            modelBuilder.Entity("Allestimenti.Domain.Entita.Veicolo", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<short?>("Anno")
+                        .HasColumnType("smallint");
+
+                    b.Property<bool>("Attivo")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("AziendaId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Chilometri")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("ChilometriAl")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("CreatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Marca")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<int?>("MassaInOrdineDiMarciaKg")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MassaMassimaKg")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Modello")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<int?>("ModificatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<short?>("PostiOmologati")
+                        .HasColumnType("smallint");
+
+                    b.Property<short>("Proprieta")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1);
+
+                    b.Property<int?>("ProprietarioId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Targa")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<string>("Telaio")
+                        .HasMaxLength(17)
+                        .HasColumnType("character varying(17)");
+
+                    b.Property<string>("Versione")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("AziendaId", "Id");
+
+                    b.HasIndex("CreatoDaId");
+
+                    b.HasIndex("ModificatoDaId");
+
+                    b.HasIndex("AziendaId", "ProprietarioId");
+
+                    b.HasIndex("AziendaId", "Targa")
+                        .IsUnique()
+                        .HasFilter("\"Attivo\" AND \"Targa\" IS NOT NULL");
+
+                    b.HasIndex("AziendaId", "Telaio")
+                        .IsUnique();
+
+                    b.ToTable("Veicoli", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Veicoli_Identificativo", "\"Targa\" IS NOT NULL OR \"Telaio\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_Veicoli_Masse", "\"MassaInOrdineDiMarciaKg\" < \"MassaMassimaKg\"");
+
+                            t.HasCheckConstraint("CK_Veicoli_Proprietario", "(\"Proprieta\" = 1) = (\"ProprietarioId\" IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Allestimenti.Domain.Entita.AliquotaIva", b =>
                 {
                     b.HasOne("Allestimenti.Domain.Entita.Azienda", null)
@@ -1309,6 +1466,31 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Allestimenti.Domain.Entita.ProprietaVeicolo", b =>
+                {
+                    b.HasOne("Allestimenti.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("CreatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Allestimenti.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("ModificatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Allestimenti.Domain.Entita.Soggetto", null)
+                        .WithMany()
+                        .HasForeignKey("SoggettoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Allestimenti.Domain.Entita.Veicolo", null)
+                        .WithMany()
+                        .HasForeignKey("VeicoloId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Allestimenti.Domain.Entita.Soggetto", b =>
                 {
                     b.HasOne("Allestimenti.Domain.Entita.Azienda", null)
@@ -1361,6 +1543,31 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         .HasForeignKey("AziendaId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Allestimenti.Domain.Entita.Veicolo", b =>
+                {
+                    b.HasOne("Allestimenti.Domain.Entita.Azienda", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Allestimenti.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("CreatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Allestimenti.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("ModificatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Allestimenti.Domain.Entita.Soggetto", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "ProprietarioId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }
