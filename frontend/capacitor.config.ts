@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'it.rapportini.app',
-  appName: 'frontend',
+  appId: 'it.allestimenti.app',
+  appName: 'Allestimenti',
   webDir: 'www'
 };
 

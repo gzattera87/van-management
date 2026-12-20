@@ -15,12 +15,19 @@ function backend() {
 
   async function collega(page: Page, ruolo: 'Amministratore' | 'Operatore') {
     await page.addInitScript(() => localStorage.setItem('e2e-utente', '1'));
-    await page.route('**/api/v1/me', (r) => r.fulfill({
-      json: {
-        id: 1, email: 'utente@test.it', nomeVisualizzato: null, gestorePiattaforma: false,
-        aziende: [{ id: 1, ragioneSociale: 'Verde srl', dipendenteId: 10, ruolo, registraOre: true, logoVersione: versione }],
-      },
-    }));
+    await page.route('**/api/v1/me', (r) =>
+      r.fulfill({
+        json: {
+          id: 1,
+          email: 'utente@test.it',
+          nomeVisualizzato: null,
+          gestorePiattaforma: false,
+          aziende: [
+            { id: 1, ragioneSociale: 'Verde srl', dipendenteId: 10, ruolo, registraOre: true, logoVersione: versione },
+          ],
+        },
+      }),
+    );
     await page.route('**/api/v1/aziende/1/**', (r) => {
       const req = r.request();
       const percorso = new URL(req.url()).pathname.replace('/api/v1/aziende/1/', '');
@@ -35,10 +42,10 @@ function backend() {
         return r.fulfill({ json: { versione } });
       }
       if (percorso === 'admin/impostazioni')
-        return r.fulfill({ json: { ragioneSociale: 'Verde srl', partitaIva: null, costoKmPredefinito: 0.4, aliquotaIva: 22,
-          arrotondamentoMinuti: 15, contaAndataRitorno: true, oreGiornata: 8 } });
-      if (percorso === 'admin/impostazioni/sede')
-        return r.fulfill({ json: { via: null, cap: null, comune: null, provincia: null, latitudine: null, longitudine: null, daRicalcolare: 0 } });
+        return r.fulfill({
+          json: { ragioneSociale: 'Verde srl', partitaIva: null, arrotondamentoMinuti: 15, oreGiornata: 8 },
+        });
+      if (percorso === 'admin/impostazioni/backup') return r.fulfill({ json: { ultimaCopia: null, vecchia: true } });
       return r.fulfill({ json: [] });
     });
   }
@@ -66,11 +73,13 @@ test("L'Amministratore carica e rimuove il logo; un Operatore lo vede nell'intes
   const server = backend();
   const admin = await (await browser.newContext()).newPage();
   await server.collega(admin, 'Amministratore');
-  await admin.goto('/impostazioni');
+  await admin.goto('/gestione/impostazioni');
   await expect(logoIntestazione(admin)).toHaveAttribute('data-logo', 'app');
 
   await expect(admin.getByTestId('carica-logo')).toBeVisible();
-  await admin.getByTestId('file-logo').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: await pngGrande(admin) });
+  await admin
+    .getByTestId('file-logo')
+    .setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: await pngGrande(admin) });
 
   await expect(logoIntestazione(admin)).toHaveAttribute('data-logo', 'azienda');
   await expect(admin.getByTestId('nome-azienda')).toHaveText('Verde srl');
@@ -82,7 +91,7 @@ test("L'Amministratore carica e rimuove il logo; un Operatore lo vede nell'intes
 
   const operatore = await (await browser.newContext()).newPage();
   await server.collega(operatore, 'Operatore');
-  await operatore.goto('/oggi');
+  await operatore.goto('/officina');
   await expect(logoIntestazione(operatore)).toHaveAttribute('data-logo', 'azienda');
   await expect(operatore.getByTestId('nome-azienda')).toHaveText('Verde srl');
 

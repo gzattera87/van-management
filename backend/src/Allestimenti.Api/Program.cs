@@ -1,0 +1,96 @@
+using FluentValidation;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+using Allestimenti.Api.Auth;
+using Allestimenti.Api.Funzionalita;
+using Allestimenti.Api.Funzionalita.Importazioni;
+using Allestimenti.Domain.Contesto;
+using Allestimenti.Infrastructure.Archivio;
+using Allestimenti.Infrastructure.Contesto;
+using Allestimenti.Infrastructure.Persistenza;
+
+var builder = WebApplication.CreateBuilder(args);
+var cfg = builder.Configuration;
+
+// --- Persistenza e contesto di richiesta ---
+builder.Services.AddScoped<ContestoRichiesta>();
+builder.Services.AddScoped<IAziendaCorrente>(sp => sp.GetRequiredService<ContestoRichiesta>());
+builder.Services.AddScoped<IDipendenteCorrente>(sp => sp.GetRequiredService<ContestoRichiesta>());
+builder.Services.AddScoped<IUtenteCorrente>(sp => sp.GetRequiredService<ContestoRichiesta>());
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddDbContext<AllestimentiDbContext>(o =>
+    o.UseNpgsql(cfg.GetConnectionString("Allestimenti")));
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<CacheAccessi>();
+builder.Services.AddScoped<IDatiInizialiAzienda, DatiInizialiAzienda>();
+builder.Services.AddScoped<IVerificaUtilizzo, VerificaUtilizzo>();
+builder.Services.AddArchivioFile(cfg);
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
+builder.Services.AddValidatorsFromAssemblyContaining<NuovaAziendaValidator>();
+
+// --- Autenticazione: JWT Firebase ---
+var projectId = cfg["Firebase:ProjectId"] ?? "";
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o =>
+    {
+        o.Authority = $"https://securetoken.google.com/{projectId}";
+        o.MapInboundClaims = false;
+        o.TokenValidationParameters.ValidIssuer = $"https://securetoken.google.com/{projectId}";
+        o.TokenValidationParameters.ValidAudience = projectId;
+    });
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(Policy.Amministratore, p => p.RequireClaim(MembroAziendaMiddleware.ClaimRuolo, "Amministratore"))
+    .AddPolicy(Policy.Gestione, p => p.RequireClaim(MembroAziendaMiddleware.ClaimRuolo, "Amministratore", "Ufficio"))
+    .AddPolicy(Policy.GestorePiattaforma, p => p.RequireClaim(UtenteMiddleware.ClaimGestore, "true"));
+
+// --- Errori e CORS ---
+builder.Services.AddProblemDetails();
+builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
+    p.WithOrigins(LinkApp.OriginiAmmesse(cfg)).AllowAnyHeader().AllowAnyMethod()
+        .WithExposedHeaders("ETag", "Content-Disposition")));
+builder.Services.AddSingleton<LinkApp>();
+builder.Services.AddLimiteInviti();
+
+var app = builder.Build();
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.UseCors();
+app.UseAuthentication();
+app.UseRateLimiter();
+app.UseMiddleware<UtenteMiddleware>();
+app.UseMiddleware<MembroAziendaMiddleware>();
+app.UseAuthorization();
+
+app.MapGet("/health", () => Results.Ok(new { stato = "ok" })).AllowAnonymous();
+
+var api = app.MapGroup("/api/v1").RequireAuthorization();
+api.MapGroup("/me").MapMe();
+api.MapGroup("/inviti").RequireRateLimiting(InvitiEndpoints.PolicyLimite).MapInviti();
+api.MapGroup("/piattaforma").RequireAuthorization(Policy.GestorePiattaforma).MapPiattaforma();
+
+// Rotte di azienda, in tre gruppi per ruolo: le change successive aggiungono qui le loro feature.
+var azienda = api.MapGroup("/aziende/{aziendaId:int}");
+var gestione = azienda.MapGroup("/gestione").RequireAuthorization(Policy.Gestione);
+var admin = azienda.MapGroup("/admin").RequireAuthorization(Policy.Amministratore);
+
+// Tutti i ruoli.
+azienda.MapContesto();
+azienda.MapLogo();
+
+// Amministratore e Ufficio.
+gestione.MapContesto();
+gestione.MapGroup("/dipendenti").MapNomiDipendenti();
+gestione.MapGroup("/unita-misura").MapUnitaMisura();
+gestione.MapGroup("/importazioni").MapImportazioni();
+
+// Solo Amministratore.
+admin.MapContesto();
+admin.MapGroup("/dipendenti").MapDipendenti();
+admin.MapGroup("/dipendenti").MapInvitoDipendente();
+admin.MapGroup("/impostazioni").MapImpostazioni();
+
+app.Run();
+
+public partial class Program;
