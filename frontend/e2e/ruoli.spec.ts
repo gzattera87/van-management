@@ -33,6 +33,7 @@ async function accedi(page: Page, aziende: ReturnType<typeof azienda>[], percors
     if (singola) return r.fulfill({ json: UNITA[Number(singola[1]) - 1] });
     if (url.pathname.endsWith('/unita-misura')) return r.fulfill({ json: { elementi: UNITA, totale: 120 } });
     if (url.pathname.endsWith('/categorie-articolo')) return r.fulfill({ json: [] });
+    if (url.pathname.endsWith('/commesse')) return r.fulfill({ json: [] });
     if (url.pathname.endsWith('/da-ricontattare')) return r.fulfill({ json: [] });
     return r.fulfill({ json: { elementi: [], totale: 0 } });
   });
@@ -56,6 +57,7 @@ test('Amministratore: apre la pagina iniziale della Gestione, con il menu affian
     'veicoli',
 
     'preventivi',
+    'commesse',
     'dipendenti',
     'articoli',
     'configurazione',
@@ -69,9 +71,9 @@ test('Amministratore: apre la pagina iniziale della Gestione, con il menu affian
 test('Amministratore che registra ore: passa in Officina e torna', async ({ page }) => {
   await accedi(page, [azienda(1, 'Amministratore')]);
   await page.getByTestId('menu-officina').click();
-  await expect(page).toHaveURL(/\/officina\/info$/);
-  await expect(page.getByTestId('officina-vuota')).toBeVisible();
-  await expect(page.getByTestId('scheda-info')).toBeVisible();
+  await expect(page).toHaveURL(/\/officina\/lavori$/);
+  await expect(page.getByTestId('nessun-lavoro')).toBeVisible();
+  await expect(page.getByTestId('scheda-lavori')).toBeVisible();
 
   await page.getByTestId('apri-menu').click();
   await page.getByTestId('menu-gestione').click();
@@ -88,6 +90,7 @@ test('Amministratore che non registra ore: niente Officina', async ({ page }) =>
     'veicoli',
 
     'preventivi',
+    'commesse',
     'dipendenti',
     'articoli',
     'configurazione',
@@ -105,6 +108,7 @@ test('Ufficio: Gestione senza Dipendenti né Impostazioni', async ({ page }) => 
     'soggetti',
     'veicoli',
     'preventivi',
+    'commesse',
     'articoli',
     'configurazione',
     'esci',
@@ -117,8 +121,8 @@ test('Ufficio: Gestione senza Dipendenti né Impostazioni', async ({ page }) => 
 
 test('Operatore: apre l’Officina, senza menu di Gestione, e non entra in Gestione dai link', async ({ page }) => {
   await accedi(page, [azienda(1, 'Operatore')]);
-  await expect(page).toHaveURL(/\/officina\/info$/);
-  await expect(page.getByTestId('officina-vuota')).toBeVisible();
+  await expect(page).toHaveURL(/\/officina\/lavori$/);
+  await expect(page.getByTestId('nessun-lavoro')).toBeVisible();
   // Anche su uno schermo largo il menu resta chiuso.
   await expect(page.getByTestId('apri-menu')).toBeVisible();
   await page.getByTestId('apri-menu').click();
@@ -126,7 +130,7 @@ test('Operatore: apre l’Officina, senza menu di Gestione, e non entra in Gesti
   expect(await vociMenu(page)).toEqual(['esci']);
   for (const percorso of ['/gestione', '/gestione/dipendenti', '/gestione/unita-misura']) {
     await page.goto(percorso);
-    await expect(page).toHaveURL(/\/officina\/info$/);
+    await expect(page).toHaveURL(/\/officina\/lavori$/);
   }
 });
 
@@ -134,7 +138,7 @@ test('Più aziende: cambiando azienda si va alla pagina iniziale del nuovo ruolo
   await accedi(page, [azienda(1, 'Amministratore'), azienda(2, 'Operatore')]);
   await page.getByTestId('selettore-azienda').click();
   await page.getByRole('radio', { name: 'Azienda 2' }).click();
-  await expect(page).toHaveURL(/\/officina\/info$/);
+  await expect(page).toHaveURL(/\/officina\/lavori$/);
 });
 
 test('Account senza aziende: pagina "non abilitato" ed Esci', async ({ page }) => {

@@ -112,7 +112,7 @@ test("Il dipendente invitato accede dal link con un'altra email e arriva in Offi
   await luca.getByTestId('accedi').click();
   await expect(luca.getByTestId('anteprima')).toContainText('Mario Rossi ti invita in Verde Brianza come Luca Bianchi');
   await luca.getByTestId('accetta').click();
-  await expect(luca).toHaveURL(/\/officina\/info$/);
+  await expect(luca).toHaveURL(/\/officina\/lavori$/);
 
   // Il link è usato.
   await luca.goto(link);

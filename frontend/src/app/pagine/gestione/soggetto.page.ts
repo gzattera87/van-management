@@ -33,6 +33,7 @@ import { SoggettiSimiliComponent } from '../../shared/soggetti-simili.component'
 
 import { ContattiSoggettoComponent } from './contatti-soggetto.component';
 import { DiarioSoggettoComponent } from './diario-soggetto.component';
+import { CommesseCollegateComponent } from './commesse-collegate.component';
 import { PreventiviCollegatiComponent } from './preventivi-collegati.component';
 import { VeicoliSoggettoComponent } from './veicoli-soggetto.component';
 
@@ -61,6 +62,7 @@ import { VeicoliSoggettoComponent } from './veicoli-soggetto.component';
     DiarioSoggettoComponent,
     VeicoliSoggettoComponent,
     PreventiviCollegatiComponent,
+    CommesseCollegateComponent,
   ],
   template: `
     <ion-header>
@@ -317,6 +319,7 @@ import { VeicoliSoggettoComponent } from './veicoli-soggetto.component';
           <app-veicoli-soggetto [soggettoId]="id" [nome]="s.nomeCompleto" />
           @if (s.statoCliente) {
             <app-preventivi-collegati [soggettoId]="id" />
+            <app-commesse-collegate [soggettoId]="id" />
           }
         }
       }

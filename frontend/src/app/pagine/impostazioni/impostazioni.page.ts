@@ -22,6 +22,7 @@ import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { dataOraIt, numero } from '../../core/formati';
 import { LogoAziendaService } from '../../core/logo-azienda.service';
+import { CommesseService, type SpazioFoto } from '../../core/commesse.service';
 import type { Impostazioni, StatoBackup } from '../../core/modelli';
 import { ridimensionaLogo } from '../../core/ridimensiona-logo';
 import { SessioneService } from '../../core/sessione.service';
@@ -86,6 +87,20 @@ const SEZIONI: { titolo: string; campi: Campo[] }[] = [
   ],
   template: ` <ion-content class="ion-padding">
     <h1>Impostazioni</h1>
+
+    @if (spazio(); as sp) {
+      <p data-testid="spazio-foto">
+        Spazio occupato dalle foto: <strong>{{ megabyte(sp.byte) }}</strong> su {{ megabyte(sp.soglia) }} consigliati.
+      </p>
+      @if (sp.superata) {
+        <ion-text color="danger">
+          <p role="alert" data-testid="spazio-foto-avviso">
+            Le foto superano la soglia: elimina quelle che non servono più. Le commesse che occupano di più:
+            {{ maggiori(sp) }}.
+          </p>
+        </ion-text>
+      }
+    }
 
     @if (backup(); as b) {
       <p data-testid="backup">
@@ -211,6 +226,7 @@ const SEZIONI: { titolo: string; campi: Campo[] }[] = [
 })
 export class ImpostazioniPage implements ViewWillEnter {
   private readonly api = inject(AnagraficheService);
+  private readonly commesse = inject(CommesseService);
   private readonly sessione = inject(SessioneService);
   readonly azienda = inject(AziendaCorrenteService);
   private readonly loghi = inject(LogoAziendaService);
@@ -221,6 +237,15 @@ export class ImpostazioniPage implements ViewWillEnter {
   readonly passi = [5, 10, 15, 30];
   readonly form = signal<Impostazioni | null>(null);
   readonly backup = signal<StatoBackup | null>(null);
+  readonly spazio = signal<SpazioFoto | null>(null);
+
+  megabyte(byte: number): string {
+    return byte >= 1024 ** 3 ? `${(byte / 1024 ** 3).toFixed(1)} GB` : `${(byte / 1024 ** 2).toFixed(1)} MB`;
+  }
+
+  maggiori(sp: SpazioFoto): string {
+    return sp.maggiori.map((m) => `${m.numero}/${m.anno} ${m.titolo} (${this.megabyte(m.byte)})`).join(', ');
+  }
   readonly ultimaCopia = computed(() => {
     const u = this.backup()?.ultimaCopia;
     return u ? dataOraIt(u) : 'nessuna';
@@ -239,6 +264,7 @@ export class ImpostazioniPage implements ViewWillEnter {
     // Con un'altra azienda scelta non devono restare a video i dati della precedente.
     this.form.set(null);
     this.backup.set(null);
+    this.spazio.set(null);
     this.errore.set('');
     try {
       this.form.set(await this.api.impostazioni());
@@ -247,6 +273,7 @@ export class ImpostazioniPage implements ViewWillEnter {
     }
     // Lo stato del backup è informativo: se non si legge, il resto della pagina funziona.
     this.backup.set(await this.api.statoBackup().catch(() => null));
+    this.spazio.set(await this.commesse.spazioFoto().catch(() => null));
   }
 
   async salva(f: Impostazioni) {

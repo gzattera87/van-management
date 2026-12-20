@@ -31,6 +31,7 @@ import {
 import { CampoRicercaComponent, type Voce } from '../../shared/campo-ricerca/campo-ricerca.component';
 import { Scheda } from '../../shared/scheda';
 
+import { CommesseCollegateComponent } from './commesse-collegate.component';
 import { PreventiviCollegatiComponent } from './preventivi-collegati.component';
 
 @Component({
@@ -54,6 +55,7 @@ import { PreventiviCollegatiComponent } from './preventivi-collegati.component';
     IonText,
     CampoRicercaComponent,
     PreventiviCollegatiComponent,
+    CommesseCollegateComponent,
   ],
   template: `
     <ion-header>
@@ -266,6 +268,7 @@ import { PreventiviCollegatiComponent } from './preventivi-collegati.component';
           </ion-button>
         }
         <app-preventivi-collegati [veicoloId]="v.id" [soggettoId]="v.proprietarioId ?? undefined" />
+        <app-commesse-collegate [veicoloId]="v.id" [soggettoId]="v.proprietarioId ?? undefined" />
       }
     </ion-content>
   `,

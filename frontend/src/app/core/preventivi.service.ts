@@ -83,6 +83,10 @@ export interface Preventivo {
   xmin: number;
   sezioni: SezionePreventivo[];
   revisioni: { id: number; revisione: number; stato: StatoPreventivo }[];
+  /** Valorizzato: il preventivo è una variante di quella commessa (cliente e veicolo non si cambiano). */
+  commessaId?: number | null;
+  /** Numero della commessa, per esempio "7/2027". */
+  commessa?: string | null;
 }
 
 export interface PreventivoElenco {

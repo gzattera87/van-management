@@ -74,6 +74,139 @@ public sealed class GeneratorePdfQuestPdf : IGeneratorePdf
         });
     })).GeneratePdf();
 
+    public byte[] ConfermaOrdine(DocumentoConfermaOrdine d) => Document.Create(documento => documento.Page(pagina =>
+    {
+        pagina.Size(PageSizes.A4);
+        pagina.Margin(36);
+        pagina.DefaultTextStyle(t => t.FontSize(9));
+
+        pagina.Header().Column(col =>
+        {
+            col.Item().Row(r =>
+            {
+                r.RelativeItem().Column(azienda =>
+                {
+                    if (d.Azienda.Logo is { } logo) azienda.Item().Height(48).Width(160).Image(logo).FitArea();
+                    azienda.Item().Text(d.Azienda.Nome).FontSize(12).Bold();
+                    foreach (var riga in d.Azienda.Righe) azienda.Item().Text(riga).FontColor(Grigio);
+                });
+                r.ConstantItem(200).AlignRight().Column(doc =>
+                {
+                    doc.Item().AlignRight().Text($"Conferma d'ordine {d.Numero}").FontSize(14).Bold();
+                    doc.Item().AlignRight().Text($"Data {Data(d.Data)}");
+                });
+            });
+            col.Item().PaddingTop(10).Row(r =>
+            {
+                r.RelativeItem().Column(v =>
+                {
+                    if (d.Veicolo is not { } veicolo) return;
+                    v.Item().Text("Veicolo").FontColor(Grigio);
+                    v.Item().Text(veicolo);
+                });
+                r.ConstantItem(240).Column(cliente =>
+                {
+                    cliente.Item().Text("Spettabile").FontColor(Grigio);
+                    cliente.Item().Text(d.Destinatario).Bold();
+                    foreach (var riga in d.RigheDestinatario) cliente.Item().Text(riga);
+                });
+            });
+            col.Item().PaddingTop(8).LineHorizontal(0.5f).LineColor(Linea);
+        });
+        pagina.Content().PaddingTop(12).Column(col =>
+        {
+            col.Spacing(10);
+            col.Item().Text(d.Titolo).FontSize(12).Bold();
+
+            if (d.ArrivoPrevisto is not null || d.ConsegnaPrevista is not null)
+                col.Item().Text(t =>
+                {
+                    if (d.ArrivoPrevisto is { } arrivo) t.Span($"Arrivo previsto: {Data(arrivo)}   ");
+                    if (d.ConsegnaPrevista is { } consegna) t.Span($"Consegna prevista: {Data(consegna)}");
+                });
+
+            col.Item().Table(t =>
+            {
+                t.ColumnsDefinition(k =>
+                {
+                    k.RelativeColumn();
+                    k.ConstantColumn(34);
+                    k.ConstantColumn(50);
+                    k.ConstantColumn(80);
+                });
+                t.Header(h =>
+                {
+                    Titolo(h.Cell(), "Lavori", false);
+                    Titolo(h.Cell(), "U.M.", false);
+                    Titolo(h.Cell(), "Q.tà", true);
+                    Titolo(h.Cell(), "Importo", true);
+                });
+                foreach (var riga in d.Lavori)
+                {
+                    Cella(t.Cell()).Text(riga.Descrizione);
+                    Cella(t.Cell()).Text(riga.Unita ?? "");
+                    Cella(t.Cell()).AlignRight().Text(Numero(riga.Quantita));
+                    Cella(t.Cell()).AlignRight().Text(Euro(riga.Importo));
+                }
+            });
+
+            col.Item().ShowEntire().Row(r =>
+            {
+                r.RelativeItem();
+                r.ConstantItem(260).Column(tot =>
+                {
+                    void Voce(string nome, decimal valore, bool forte = false) => tot.Item().Row(x =>
+                    {
+                        var stile = TextStyle.Default.FontSize(forte ? 12 : 9);
+                        if (forte) stile = stile.Bold();
+                        x.RelativeItem().Text(nome).Style(stile);
+                        x.ConstantItem(90).AlignRight().Text(Euro(valore)).Style(stile);
+                    });
+                    // Se i lavori elencati non sommano all'imponibile (sconto del preventivo) la differenza è mostrata.
+                    var lordo = d.Lavori.Sum(l => l.Importo);
+                    if (lordo != d.Imponibile)
+                    {
+                        Voce("Totale lavori", lordo);
+                        Voce("Sconto", d.Imponibile - lordo);
+                    }
+                    Voce("Imponibile", d.Imponibile);
+                    Voce("IVA", d.Iva);
+                    tot.Item().PaddingVertical(2).LineHorizontal(0.8f).LineColor(Grigio);
+                    Voce("Totale", d.Totale, forte: true);
+                });
+            });
+
+            if (d.Acconti.Count > 0)
+            {
+                col.Item().Text("Acconti (IVA esclusa)").FontSize(10).Bold();
+                foreach (var acconto in d.Acconti)
+                    col.Item().Row(x =>
+                    {
+                        x.RelativeItem().Text($"{acconto.Descrizione} · {acconto.Scadenza}");
+                        x.ConstantItem(90).AlignRight().Text(Euro(acconto.Importo));
+                    });
+                col.Item().Row(x =>
+                {
+                    x.RelativeItem().Text("Saldo (IVA esclusa)").Bold();
+                    x.ConstantItem(90).AlignRight().Text(Euro(d.Saldo)).Bold();
+                });
+            }
+            Paragrafo(col, "IBAN", d.Iban);
+        });
+        pagina.Footer().Column(col =>
+        {
+            if (d.PiePagina is { } pie) col.Item().Text(pie).FontSize(7).FontColor(Grigio);
+            col.Item().AlignRight().Text(t =>
+            {
+                t.DefaultTextStyle(x => x.FontSize(7).FontColor(Grigio));
+                t.Span("Pagina ");
+                t.CurrentPageNumber();
+                t.Span(" di ");
+                t.TotalPages();
+            });
+        });
+    })).GeneratePdf();
+
     private static void Intestazione(IContainer c, DocumentoPreventivo d) => c.Column(col =>
     {
         col.Item().Row(r =>
@@ -86,7 +219,12 @@ public sealed class GeneratorePdfQuestPdf : IGeneratorePdf
             });
             r.ConstantItem(200).AlignRight().Column(doc =>
             {
-                doc.Item().AlignRight().Text($"Preventivo {d.Numero}").FontSize(14).Bold();
+                if (d.Commessa is { } commessa)
+                {
+                    doc.Item().AlignRight().Text($"Variante alla commessa {commessa}").FontSize(14).Bold();
+                    doc.Item().AlignRight().Text($"Preventivo {d.Numero}");
+                }
+                else doc.Item().AlignRight().Text($"Preventivo {d.Numero}").FontSize(14).Bold();
                 doc.Item().AlignRight().Text($"Data {Data(d.Data)}");
                 doc.Item().AlignRight().Text($"Valido fino al {Data(d.ValidoFino)}");
             });

@@ -17,6 +17,7 @@ const aliquota = () => import('./pagine/gestione/aliquota-iva.page').then((m) =>
 const unita = () => import('./pagine/gestione/unita.page').then((m) => m.UnitaPage);
 const soggetto = () => import('./pagine/gestione/soggetto.page').then((m) => m.SoggettoPage);
 const veicolo = () => import('./pagine/gestione/veicolo.page').then((m) => m.VeicoloPage);
+const commessa = () => import('./pagine/gestione/commessa.page').then((m) => m.CommessaPage);
 const preventivo = () => import('./pagine/gestione/preventivo.page').then((m) => m.PreventivoPage);
 
 export const routes: Routes = [
@@ -80,6 +81,17 @@ export const routes: Routes = [
         loadComponent: () => import('./pagine/gestione/preventivo-nuovo.page').then((m) => m.PreventivoNuovoPage),
       },
       { path: 'gestione/preventivi/:id', canActivate: [soloGestione], loadComponent: preventivo },
+      {
+        path: 'gestione/commesse',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/commesse.page').then((m) => m.CommessePage),
+      },
+      {
+        path: 'gestione/commesse/nuova',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/commessa-nuova.page').then((m) => m.CommessaNuovaPage),
+      },
+      { path: 'gestione/commesse/:id', canActivate: [soloGestione], loadComponent: commessa },
       {
         path: 'gestione/dipendenti',
         canActivate: [soloAmministratore],
@@ -150,10 +162,14 @@ export const routes: Routes = [
         canActivate: [soloOfficina],
         loadComponent: () => import('./pagine/officina/officina.page').then((m) => m.OfficinaPage),
         children: [
-          { path: '', pathMatch: 'full', redirectTo: 'info' },
+          { path: '', pathMatch: 'full', redirectTo: 'lavori' },
           {
-            path: 'info',
-            loadComponent: () => import('./pagine/officina/info-officina.page').then((m) => m.InfoOfficinaPage),
+            path: 'lavori',
+            loadComponent: () => import('./pagine/officina/lavori-officina.page').then((m) => m.LavoriOfficinaPage),
+          },
+          {
+            path: 'lavori/:id',
+            loadComponent: () => import('./pagine/officina/lavoro-officina.page').then((m) => m.LavoroOfficinaPage),
           },
         ],
       },

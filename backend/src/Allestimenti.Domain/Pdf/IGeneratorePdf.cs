@@ -24,10 +24,23 @@ public record DocumentoPreventivo(IntestazionePdf Azienda, string Numero, DateOn
     bool Bozza, bool Rapido, string Destinatario, IReadOnlyList<string> RigheDestinatario, string? Veicolo,
     string Oggetto, IReadOnlyList<SezionePdf> Sezioni, IReadOnlyList<SezionePdf> Opzioni, decimal Lordo,
     decimal ScontoPercento, IReadOnlyList<IvaPdf> Riepilogo, decimal Imponibile, decimal Iva, decimal Totale,
-    string? CondizioniPagamento, string? Note, string? Iban, string? PiePagina);
+    string? CondizioniPagamento, string? Note, string? Iban, string? PiePagina, string? Commessa = null);
+
+/// <param name="Importo">Imponibile della riga: niente costi né margine.</param>
+public record RigaConfermaPdf(string Descrizione, string? Unita, decimal Quantita, decimal Importo);
+
+/// <param name="Scadenza">Per esempio "alla conferma" o "all'arrivo del veicolo".</param>
+public record AccontoPdf(string Descrizione, string Scadenza, decimal Importo);
+
+/// <summary>Conferma d'ordine di una commessa: lavori, totali, acconti e date previste.</summary>
+public record DocumentoConfermaOrdine(IntestazionePdf Azienda, string Numero, DateOnly Data, string Destinatario,
+    IReadOnlyList<string> RigheDestinatario, string? Veicolo, string Titolo, IReadOnlyList<RigaConfermaPdf> Lavori,
+    decimal Imponibile, decimal Iva, decimal Totale, IReadOnlyList<AccontoPdf> Acconti, decimal Saldo,
+    DateOnly? ArrivoPrevisto, DateOnly? ConsegnaPrevista, string? Iban, string? PiePagina);
 
 /// <summary>Isola la libreria PDF.</summary>
 public interface IGeneratorePdf
 {
     byte[] Preventivo(DocumentoPreventivo documento);
+    byte[] ConfermaOrdine(DocumentoConfermaOrdine documento);
 }

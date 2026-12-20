@@ -81,6 +81,7 @@ var admin = azienda.MapGroup("/admin").RequireAuthorization(Policy.Amministrator
 // Tutti i ruoli.
 azienda.MapContesto();
 azienda.MapLogo();
+azienda.MapGroup("/commesse").MapLavoriOfficina();
 
 // Amministratore e Ufficio.
 gestione.MapContesto();
@@ -92,8 +93,11 @@ gestione.MapGroup("/articoli").MapDistinteArticolo();
 gestione.MapGroup("/distinte").MapDistinte();
 gestione.MapGroup("/soggetti").MapSoggetti();
 gestione.MapGroup("/soggetti").MapVeicoliSoggetto();
+gestione.MapGroup("/soggetti").MapCommesseSoggetto();
 gestione.MapGroup("/veicoli").MapVeicoli();
+gestione.MapGroup("/veicoli").MapCommesseVeicolo();
 gestione.MapGroup("/preventivi").MapPreventivi();
+gestione.MapGroup("/commesse").MapCommesse();
 gestione.MapGroup("/categorie-articolo").MapCategorieArticolo();
 gestione.MapGroup("/tipi-lavorazione").MapTipiLavorazioneLettura();
 gestione.MapGroup("/aliquote-iva").MapAliquoteIvaLettura();
@@ -104,6 +108,7 @@ admin.MapContesto();
 admin.MapGroup("/dipendenti").MapDipendenti();
 admin.MapGroup("/dipendenti").MapInvitoDipendente();
 admin.MapGroup("/impostazioni").MapImpostazioni();
+admin.MapGroup("/impostazioni").MapSpazioFoto();
 admin.MapGroup("/tipi-lavorazione").MapTipiLavorazione();
 admin.MapGroup("/aliquote-iva").MapAliquoteIva();
 

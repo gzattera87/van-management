@@ -47,6 +47,12 @@ context: |
     change dedicata.
   - Le fatture si emettono dall'app come XML FatturaPA; le carica a mano l'utente sul portale
     Fatture e Corrispettivi. Nessun invio automatico allo SdI.
+  - Fattura elettronica: specifiche tecniche 1.10, in uso dall'11 gennaio 2027. Prima di toccare l'XML
+    controlla su fatturapa.gov.it se ne è uscita una più recente.
+  - L'Ufficio vede la manodopera a costo standard, l'Amministratore a costo reale. Tipo di assenza e
+    stipendi li vede solo l'Amministratore (l'assenza anche l'interessato).
+  - Documenti emessi, movimenti di magazzino e arrivi non si modificano: si correggono con nota di
+    credito, storno o annullamento.
   - Le paghe le calcola il consulente: l'app produce ore e costi, mai cedolini.
   - La manodopera si preventiva con la tariffa e il costo standard del TipoLavorazione;
     si consuntiva con il costo orario della persona in vigore quel giorno.

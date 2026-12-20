@@ -41,7 +41,8 @@ public record PreventivoDto(int Id, short Anno, int Numero, short Revisione, Sta
     string Oggetto, DateOnly Data, DateOnly ValidoFino, decimal ScontoPercento, string? CondizioniPagamento,
     string? Note, string? NoteInterne, decimal Imponibile, decimal Iva, decimal Totale, decimal CostoTotale,
     decimal Margine, bool CostoParziale, List<RiepilogoIva> Riepilogo, DateTimeOffset? InviatoIl, DateOnly? DecisoIl,
-    string? MotivoRifiuto, uint Xmin, List<SezionePreventivoDto> Sezioni, List<RevisioneDto> Revisioni);
+    string? MotivoRifiuto, uint Xmin, List<SezionePreventivoDto> Sezioni, List<RevisioneDto> Revisioni,
+    int? CommessaId = null, string? Commessa = null);
 
 public record PreventivoElencoDto(int Id, short Anno, int Numero, short Revisione, StatoPreventivo Stato, bool Scaduto,
     bool Rapido, DateOnly Data, DateOnly ValidoFino, int SoggettoId, string Soggetto, string? Veicolo, string Oggetto,
@@ -86,7 +87,8 @@ public sealed class PreventivoValidator : AbstractValidator<PreventivoRequest>
                     .WithMessage("Scrivi la descrizione");
                 r.RuleFor(x => x.Descrizione).MaximumLength(2000);
                 r.RuleFor(x => x.UnitaMisura).MaximumLength(15);
-                r.RuleFor(x => x.Quantita).Importo(10, 3);
+                // Il segno lo controlla l'endpoint: solo le varianti ammettono quantità negative.
+                r.RuleFor(x => x.Quantita).PrecisionScale(10, 3, true).WithMessage("Al massimo 3 decimali e 7 cifre intere");
                 r.RuleFor(x => x.PrezzoUnitario).Importo(12, 2);
                 r.RuleFor(x => x.CostoUnitario).Importo(12, 4);
                 r.RuleFor(x => x.ScontoPercento).InclusiveBetween(0m, 100m).WithMessage("Lo sconto va da 0 a 100")
