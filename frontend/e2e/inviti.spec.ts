@@ -34,7 +34,9 @@ function backend() {
         dipendenti.push(nuovo);
         return r.fulfill({ status: 201, json: nuovo });
       }
-      if (percorso === 'admin/dipendenti') return r.fulfill({ json: dipendenti });
+      if (percorso === 'admin/dipendenti')
+        return r.fulfill({ json: { elementi: dipendenti, totale: dipendenti.length } });
+      if (percorso === 'admin/dipendenti/11') return r.fulfill({ json: dipendenti[0] });
       if (percorso === 'admin/dipendenti/11/invito') {
         if (req.method() === 'POST') {
           invito = {
@@ -81,7 +83,7 @@ function backend() {
   return { amministratore, invitato };
 }
 
-test('Il dipendente invitato accede dal link con un\'altra email e arriva su "Oggi"', async ({ browser, baseURL }) => {
+test("Il dipendente invitato accede dal link con un'altra email e arriva in Officina", async ({ browser, baseURL }) => {
   const server = backend();
   const origine = new URL(baseURL!).origin;
 
@@ -89,15 +91,12 @@ test('Il dipendente invitato accede dal link con un\'altra email e arriva su "Og
   const admin = await (await browser.newContext()).newPage();
   await admin.addInitScript(() => localStorage.setItem('e2e-utente', '1'));
   await server.amministratore(admin, origine);
-  await admin.goto('/anagrafiche');
-  await admin.getByTestId('segmento-dipendenti').click();
+  await admin.goto('/gestione/dipendenti');
   await admin.getByTestId('nuovo').click();
   await admin.getByTestId('campo-nome').locator('input').fill('Luca');
   await admin.getByTestId('campo-cognome').locator('input').fill('Bianchi');
   await admin.getByTestId('campo-email').locator('input').fill('luca.bianchi@test.it');
-  await admin.getByTestId('campo-costo-orario').locator('input').fill('32');
   await admin.getByTestId('salva').click();
-  await admin.getByTestId('riga').filter({ hasText: 'Bianchi' }).click();
   await admin.getByTestId('genera-invito').click();
   await expect(admin.getByTestId('qr-invito')).toBeVisible();
   const link = (await admin.getByTestId('link-invito').innerText()).trim();
@@ -113,7 +112,7 @@ test('Il dipendente invitato accede dal link con un\'altra email e arriva su "Og
   await luca.getByTestId('accedi').click();
   await expect(luca.getByTestId('anteprima')).toContainText('Mario Rossi ti invita in Verde Brianza come Luca Bianchi');
   await luca.getByTestId('accetta').click();
-  await expect(luca).toHaveURL(/\/oggi$/);
+  await expect(luca).toHaveURL(/\/officina\/info$/);
 
   // Il link è usato.
   await luca.goto(link);

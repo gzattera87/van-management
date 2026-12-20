@@ -77,3 +77,6 @@ Thumbs.db
 
 # Firebase (cache di deploy)
 /.firebase/
+
+# Registro della Firebase CLI
+firebase-debug.log

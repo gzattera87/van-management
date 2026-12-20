@@ -74,11 +74,11 @@ export class SbloccoService {
   async attiva(): Promise<boolean> {
     const utente = this.auth.utente();
     if (!utente) return false;
-    const nome = utente.email ?? 'Rapportini';
+    const nome = utente.email ?? 'Allestimenti';
     try {
       const credenziale = (await navigator.credentials.create({
         publicKey: {
-          rp: { name: 'Rapportini' },
+          rp: { name: 'Allestimenti' },
           user: { id: casuali(16), name: nome, displayName: utente.displayName ?? nome },
           challenge: casuali(32),
           pubKeyCredParams: [

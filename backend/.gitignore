@@ -1,3 +1,6 @@
 bin/
 obj/
 *.user
+# file caricati in locale (Archivio:Provider=Locale); non le cartelle di codice "Archivio"
+/archivio/
+/src/Allestimenti.Api/archivio/

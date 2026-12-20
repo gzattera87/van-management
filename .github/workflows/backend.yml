@@ -13,12 +13,13 @@ permissions:
 
 env:
   REGION: europe-west1
-  SERVICE: rapportini-api
-  REPOSITORY: rapportini
+  SERVICE: van-management-api
+  REPOSITORY: van-management
   # Variabili del repository (Settings → Variables): GCP_PROJECT_ID, GCP_WORKLOAD_IDENTITY_PROVIDER,
-  # GCP_SERVICE_ACCOUNT, FIREBASE_PROJECT_ID, CORS_ORIGINS. Segreti: NEON_DIRECT_CONNECTION (migrations),
-  # in Secret Manager: rapportini-db-pooled (connection string pooled), rapportini-bootstrap-email,
-  # rapportini-maps-key (chiave Google Maps Platform: Geocoding + Routes).
+  # GCP_SERVICE_ACCOUNT, FIREBASE_PROJECT_ID, CORS_ORIGINS, R2_ENDPOINT, R2_BUCKET.
+  # Segreti: NEON_DIRECT_CONNECTION (migrations, formato "Host=...;Database=...").
+  # In Secret Manager: van-management-db-pooled (connection string pooled), van-management-bootstrap-email,
+  # van-management-r2-access-key-id, van-management-r2-secret-access-key.
 
 jobs:
   test:
@@ -27,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
-      - run: dotnet test backend/Rapportini.sln -c Release
+      - run: dotnet test backend/Allestimenti.sln -c Release
 
   deploy:
     needs: test
@@ -47,14 +48,14 @@ jobs:
       # Migrations: bundle eseguito con la connection string DIRETTA (non pooled) di Neon.
       - name: Applica le migrations
         env:
-          ConnectionStrings__Rapportini: ${{ secrets.NEON_DIRECT_CONNECTION }}
+          ConnectionStrings__Allestimenti: ${{ secrets.NEON_DIRECT_CONNECTION }}
         run: |
           dotnet tool install --global dotnet-ef
-          dotnet restore backend/src/Rapportini.Infrastructure
+          dotnet restore backend/src/Allestimenti.Infrastructure
           dotnet ef migrations bundle \
-            --project backend/src/Rapportini.Infrastructure \
+            --project backend/src/Allestimenti.Infrastructure \
             --self-contained -r linux-x64 --force -o efbundle
-          ./efbundle --connection "$ConnectionStrings__Rapportini"
+          ./efbundle --connection "$ConnectionStrings__Allestimenti"
 
       - name: Build e push dell'immagine
         run: |
@@ -66,14 +67,11 @@ jobs:
 
       - name: Deploy su Cloud Run
         run: |
-          # URL del servizio (già esistente dopo il primo deploy): audience dei token OIDC di Cloud Scheduler e radice
-          # dei link ai calendari dei dipendenti.
-          API_URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)' 2>/dev/null || true)
           gcloud run deploy "$SERVICE" \
             --image "$IMAGE" --region "$REGION" --platform managed \
             --allow-unauthenticated \
-            --service-account "rapportini-api@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
+            --service-account "van-management-api@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
             --min-instances 0 --max-instances 2 \
             --cpu-boost \
-            --set-env-vars "Firebase__ProjectId=${{ vars.FIREBASE_PROJECT_ID }},Cors__Origins__0=${{ vars.CORS_ORIGINS }},Scheduler__Audience=$API_URL,Scheduler__ServiceAccount=scheduler-invoker@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com,Notifiche__UrlApp=${{ vars.CORS_ORIGINS }},Calendario__UrlBase=$API_URL" \
-            --set-secrets "ConnectionStrings__Rapportini=rapportini-db-pooled:latest,Bootstrap__AdminEmail=rapportini-bootstrap-email:latest,Google__MapsApiKey=rapportini-maps-key:latest"
+            --set-env-vars "Firebase__ProjectId=${{ vars.FIREBASE_PROJECT_ID }},Cors__Origins__0=${{ vars.CORS_ORIGINS }},App__Url=${{ vars.CORS_ORIGINS }},Archivio__Provider=R2,Archivio__Endpoint=${{ vars.R2_ENDPOINT }},Archivio__Bucket=${{ vars.R2_BUCKET }}" \
+            --set-secrets "ConnectionStrings__Allestimenti=van-management-db-pooled:latest,Bootstrap__AdminEmail=van-management-bootstrap-email:latest,Archivio__AccessKeyId=van-management-r2-access-key-id:latest,Archivio__SecretAccessKey=van-management-r2-secret-access-key:latest"

@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { CanActivateChildFn, CanActivateFn, Router } from '@angular/router';
+import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from './auth.service';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import { prendiInvitoInSospeso } from './invito-in-sospeso';
@@ -32,21 +32,6 @@ export const authGuard: CanActivateFn = async () => {
   return true;
 };
 
-/**
- * Link delle notifiche (`/oggi/nuovo?azienda=3`): prima di aprire la pagina si passa all'azienda indicata, se è tra
- * quelle dell'utente, poi si prosegue sullo stesso indirizzo senza il parametro.
- */
-export const aziendaDaLink: CanActivateChildFn = async (_route, state) => {
-  const router = inject(Router);
-  const azienda = inject(AziendaCorrenteService);
-  const url = router.parseUrl(state.url);
-  const id = Number(url.queryParams['azienda']);
-  if (!('azienda' in url.queryParams)) return true;
-  delete url.queryParams['azienda'];
-  if (azienda.aziende().some((a) => a.id === id) && id !== azienda.aziendaId()) await azienda.imposta(id);
-  return url;
-};
-
 /** Pagine di accesso: se la sessione c'è già si va direttamente all'app. */
 export const soloOspiteGuard: CanActivateFn = async () => {
   const auth = inject(AuthService);
@@ -54,14 +39,24 @@ export const soloOspiteGuard: CanActivateFn = async () => {
   return auth.autenticato ? inject(Router).parseUrl('/') : true;
 };
 
-const versoSchedaIniziale = () => inject(Router).parseUrl('/' + inject(AziendaCorrenteService).tabIniziale());
+const versoPaginaIniziale = () => inject(Router).parseUrl(inject(AziendaCorrenteService).paginaIniziale());
 
-/** Apre la scheda di partenza del ruolo nell'azienda corrente (Oggi, oppure Mese per chi non registra ore). */
-export const schedaIniziale: CanActivateFn = () => versoSchedaIniziale();
+/** Apre la pagina di partenza del ruolo nell'azienda corrente. */
+export const paginaIniziale: CanActivateFn = () => versoPaginaIniziale();
 
-/** Un Operatore che apre a mano una pagina amministrativa torna alla sua scheda iniziale ("Oggi"). */
+// Chi apre a mano una pagina non permessa dal ruolo torna alla propria pagina iniziale.
 export const soloAmministratore: CanActivateFn = () =>
-  inject(AziendaCorrenteService).amministratore() || versoSchedaIniziale();
+  inject(AziendaCorrenteService).amministratore() || versoPaginaIniziale();
 
-export const soloGestore: CanActivateFn = () =>
-  inject(SessioneService).gestore() || versoSchedaIniziale();
+export const soloGestione: CanActivateFn = () => inject(AziendaCorrenteService).gestione() || versoPaginaIniziale();
+
+export const soloOfficina: CanActivateFn = () => inject(AziendaCorrenteService).officina() || versoPaginaIniziale();
+
+export const soloGestore: CanActivateFn = () => inject(SessioneService).gestore() || versoPaginaIniziale();
+
+/** I dipendenti li importa solo l'Amministratore; il resto anche l'Ufficio. */
+export const importazionePermessa: CanActivateFn = (route) => {
+  const azienda = inject(AziendaCorrenteService);
+  const permessa = route.paramMap.get('anagrafica') === 'dipendenti' ? azienda.amministratore() : azienda.gestione();
+  return permessa || versoPaginaIniziale();
+};

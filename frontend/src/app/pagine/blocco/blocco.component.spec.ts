@@ -8,7 +8,7 @@ import { BloccoComponent } from './blocco.component';
 
 describe('BloccoComponent', () => {
   const sblocco = { errore: signal(false), bloccato: signal(true), sblocca: vi.fn(async () => false) };
-  const uscita = { contaNonInviati: vi.fn(async () => 0), esegui: vi.fn(async () => undefined) };
+  const uscita = { esegui: vi.fn(async () => undefined) };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -47,27 +47,7 @@ describe('BloccoComponent', () => {
     expect(el('blocco-errore')!.textContent).toContain('Sblocco non riuscito: riprova');
   });
 
-  it('con interventi in coda chiede conferma e "Annulla" lascia la schermata bloccata', async () => {
-    uscita.contaNonInviati.mockResolvedValueOnce(2);
-    const { el, tocca } = await crea();
-    await tocca('blocco-esci');
-    expect(el('blocco-conferma')!.textContent).toContain('2 interventi non ancora inviati andranno persi');
-    await tocca('blocco-annulla');
-    expect(el('blocco-conferma')).toBeNull();
-    expect(el('blocco-sblocca')).not.toBeNull();
-    expect(uscita.esegui).not.toHaveBeenCalled();
-    expect(sblocco.bloccato()).toBe(true);
-  });
-
-  it('"Esci comunque" esegue l’uscita', async () => {
-    uscita.contaNonInviati.mockResolvedValueOnce(1);
-    const { tocca } = await crea();
-    await tocca('blocco-esci');
-    await tocca('blocco-esci-comunque');
-    expect(uscita.esegui).toHaveBeenCalledOnce();
-  });
-
-  it('senza interventi in coda esce subito', async () => {
+  it('"Esci dall’account" esegue l’uscita', async () => {
     const { tocca } = await crea();
     await tocca('blocco-esci');
     expect(uscita.esegui).toHaveBeenCalledOnce();

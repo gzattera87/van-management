@@ -1,14 +1,11 @@
 export const environment = {
   production: false,
-  apiBase: 'http://localhost:5080',
+  apiBase: 'http://localhost:5170',
   firebase: {
-    apiKey: 'AIzaSyCl0qogXFKFKDCv7Wev97w7gTS3JwzSviA',
-    authDomain: 'green-sheets-ef2ac.firebaseapp.com',
-    projectId: 'green-sheets-ef2ac',
-    appId: '1:170061183644:web:f6d8b232ec39b94837cb59',
-    messagingSenderId: '170061183644',
+    apiKey: 'AIzaSyD2MmDNpkRcpZFKVuTzxJRLijDTZ4noTWI',
+    authDomain: 'van-management-4a492.firebaseapp.com',
+    projectId: 'van-management-4a492',
+    appId: '1:226008531774:web:113da3e29db78cdccea26f',
+    messagingSenderId: '226008531774',
   },
-  // Chiave pubblica VAPID: console Firebase → Impostazioni progetto → Cloud Messaging → Certificati push web.
-  // Vuota = notifiche non disponibili.
-  vapidKey: '',
 };

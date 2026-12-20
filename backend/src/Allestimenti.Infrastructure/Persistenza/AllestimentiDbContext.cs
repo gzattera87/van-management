@@ -1,0 +1,229 @@
+using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
+using Allestimenti.Domain.Contesto;
+using Allestimenti.Domain.Entita;
+
+namespace Allestimenti.Infrastructure.Persistenza;
+
+public class AllestimentiDbContext(
+    DbContextOptions<AllestimentiDbContext> options,
+    IAziendaCorrente aziendaCorrente,
+    TimeProvider? clock = null) : DbContext(options)
+{
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
+    public DbSet<Utente> Utenti => Set<Utente>();
+    public DbSet<Azienda> Aziende => Set<Azienda>();
+    public DbSet<Dipendente> Dipendenti => Set<Dipendente>();
+    public DbSet<CostoDipendente> CostiDipendenti => Set<CostoDipendente>();
+    public DbSet<UnitaMisura> UnitaMisura => Set<UnitaMisura>();
+    public DbSet<InvitoDipendente> InvitiDipendenti => Set<InvitoDipendente>();
+    public DbSet<LogoAzienda> LoghiAzienda => Set<LogoAzienda>();
+
+    /// <summary>
+    /// <c>immutable_unaccent(testo)</c>: unaccent dichiarata IMMUTABLE (creata nella migration Iniziale) per poterla
+    /// indicizzare. Usata solo nelle query LINQ.
+    /// </summary>
+    public static string SenzaAccenti(string testo) => throw new NotSupportedException("Solo nelle query EF.");
+
+    /// <summary>Letta dal global query filter (parametrizzata da EF a ogni query).</summary>
+    public int AziendaCorrenteId => aziendaCorrente.Id;
+
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        // Ricerca senza accenti: estensione e funzione immutable_unaccent (SQL nella migration Iniziale).
+        b.HasPostgresExtension("unaccent");
+        b.HasDbFunction(typeof(AllestimentiDbContext).GetMethod(nameof(SenzaAccenti))!)
+            .HasName("immutable_unaccent").HasSchema("public");
+
+        b.Entity<Utente>(e =>
+        {
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.FirebaseUid).HasMaxLength(128).IsRequired();
+            e.Property(x => x.Email).HasMaxLength(256).IsRequired();
+            e.Property(x => x.NomeVisualizzato).HasMaxLength(100);
+            e.HasIndex(x => x.FirebaseUid).IsUnique();
+        });
+
+        b.Entity<Azienda>(e =>
+        {
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.RagioneSociale).HasMaxLength(120).IsRequired();
+            e.Property(x => x.PartitaIva).HasMaxLength(11);
+            e.Property(x => x.CodiceFiscale).HasMaxLength(16);
+            e.Property(x => x.Attiva).HasDefaultValue(true);
+            e.Property(x => x.SedeVia).HasMaxLength(150);
+            e.Property(x => x.SedeCap).HasMaxLength(5);
+            e.Property(x => x.SedeComune).HasMaxLength(80);
+            e.Property(x => x.SedeProvincia).HasMaxLength(2);
+            e.Property(x => x.Telefono).HasMaxLength(30);
+            e.Property(x => x.Email).HasMaxLength(256);
+            e.Property(x => x.Pec).HasMaxLength(256);
+            e.Property(x => x.Iban).HasMaxLength(34);
+            e.Property(x => x.NotePiePagina).HasMaxLength(500);
+            e.Property(x => x.ArrotondamentoMinuti).HasDefaultValue((short)15);
+            e.Property(x => x.OreGiornata).HasPrecision(4, 2).HasDefaultValue(8m);
+            e.Property(x => x.FusoOrario).HasMaxLength(40).IsRequired().HasDefaultValue(Azienda.FusoOrarioPredefinito);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Aziende_ArrotondamentoMinuti", "\"ArrotondamentoMinuti\" IN (5, 10, 15, 30)");
+                t.HasCheckConstraint("CK_Aziende_OreGiornata", "\"OreGiornata\" > 0 AND \"OreGiornata\" <= 24");
+            });
+        });
+
+        b.Entity<Dipendente>(e =>
+        {
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Nome).HasMaxLength(60).IsRequired();
+            e.Property(x => x.Cognome).HasMaxLength(60).IsRequired();
+            e.Property(x => x.Email).HasMaxLength(256).IsRequired()
+                .HasConversion(v => v.ToLowerInvariant(), v => v);
+            e.Property(x => x.Ruolo).HasConversion<short>();
+            e.Property(x => x.RegistraOre).HasDefaultValue(true);
+            e.Property(x => x.Attivo).HasDefaultValue(true);
+            e.HasOne(x => x.Azienda).WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Utente).WithMany().HasForeignKey(x => x.UtenteId).OnDelete(DeleteBehavior.Restrict);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasIndex(x => new { x.AziendaId, x.Email }).IsUnique();
+            e.HasIndex(x => new { x.AziendaId, x.UtenteId }).IsUnique().HasFilter("\"UtenteId\" IS NOT NULL");
+            e.HasIndex(x => x.UtenteId);
+            // Sentinel 8 (il default): un valore diverso, anche 0, arriva sempre al database (e al suo check).
+            e.Property(x => x.OreGiornata).HasPrecision(4, 2).HasDefaultValue(8m).HasSentinel(8m);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t => t.HasCheckConstraint("CK_Dipendenti_OreGiornata", "\"OreGiornata\" > 0 AND \"OreGiornata\" <= 24"));
+        });
+
+        b.Entity<CostoDipendente>(e =>
+        {
+            e.ToTable("CostiDipendenti", t => t.HasCheckConstraint("CK_CostiDipendenti_CostoOrario", "\"CostoOrario\" > 0"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.CostoOrario).HasPrecision(12, 4);
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.DipendenteId }).HasPrincipalKey(d => new { d.AziendaId, d.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.DipendenteId, x.Dal }).IsUnique();
+        });
+
+        // Sigla unica tra le attive (indice su lower("Sigla")) e una sola unità di sistema per azienda: SQL nella
+        // migration Iniziale.
+        b.Entity<UnitaMisura>(e =>
+        {
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Sigla).HasMaxLength(15).IsRequired();
+            e.Property(x => x.Descrizione).HasMaxLength(60);
+            e.Property(x => x.Ordine).HasDefaultValue((short)0);
+            e.Property(x => x.Decimali).HasDefaultValue((short)0);
+            e.Property(x => x.Sistema).HasDefaultValue(false);
+            e.Property(x => x.Attivo).HasDefaultValue(true).HasSentinel(true);
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.ToTable("UnitaMisura", t =>
+            {
+                t.HasCheckConstraint("CK_UnitaMisura_Sistema", "NOT \"Sistema\" OR (\"Attivo\" AND \"Sigla\" = 'h')");
+                t.HasCheckConstraint("CK_UnitaMisura_Decimali", "\"Decimali\" BETWEEN 0 AND 3");
+            });
+        });
+
+        // Inviti: al più uno aperto (né usato né revocato) per dipendente; uno scaduto resta aperto finché non si revoca.
+        b.Entity<InvitoDipendente>(e =>
+        {
+            e.ToTable("InvitiDipendenti", t => t.HasCheckConstraint("CK_InvitoDipendente_Uso",
+                "(\"UsatoIl\" IS NULL) = (\"UsatoDaUtenteId\" IS NULL)"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Codice).HasMaxLength(InvitoDipendente.LunghezzaCodice).IsRequired();
+            e.Property(x => x.ScadeIl).HasColumnType("timestamptz");
+            e.Property(x => x.UsatoIl).HasColumnType("timestamptz");
+            e.Property(x => x.RevocatoIl).HasColumnType("timestamptz");
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Dipendente).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.DipendenteId }).HasPrincipalKey(d => new { d.AziendaId, d.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.CreatoDa).WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Utente>().WithMany().HasForeignKey(x => x.UsatoDaUtenteId).OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(x => x.Codice).IsUnique();
+            e.HasIndex(x => x.DipendenteId, "UX_InvitiDipendenti_Aperto").IsUnique()
+                .HasFilter("\"UsatoIl\" IS NULL AND \"RevocatoIl\" IS NULL");
+        });
+
+        // Loghi: al più uno per azienda (indice UNIQUE su AziendaId), eliminato con l'azienda.
+        b.Entity<LogoAzienda>(e =>
+        {
+            e.ToTable("LoghiAzienda", t =>
+            {
+                t.HasCheckConstraint("CK_LoghiAzienda_Dimensione",
+                    $"octet_length(\"Contenuto\") BETWEEN 1 AND {LogoAzienda.DimensioneMassima}");
+                t.HasCheckConstraint("CK_LoghiAzienda_Tipo", "\"TipoContenuto\" IN ('image/png', 'image/jpeg', 'image/webp')");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Contenuto).IsRequired();
+            e.Property(x => x.TipoContenuto).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Versione).HasMaxLength(32).IsRequired();
+            e.HasOne<Azienda>().WithOne().HasForeignKey<LogoAzienda>(x => x.AziendaId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Audit: timestamptz su ogni tabella; filtro per azienda su ogni IDiAzienda.
+        foreach (var et in b.Model.GetEntityTypes())
+        {
+            var clr = et.ClrType;
+            if (typeof(IConAudit).IsAssignableFrom(clr))
+            {
+                b.Entity(clr).Property(nameof(IConAudit.CreatoIl)).HasColumnType("timestamptz");
+                b.Entity(clr).Property(nameof(IConAudit.ModificatoIl)).HasColumnType("timestamptz");
+            }
+            if (typeof(IDiAzienda).IsAssignableFrom(clr))
+            {
+                var p = Expression.Parameter(clr, "e");
+                var filtro = Expression.Lambda(
+                    Expression.Equal(
+                        Expression.Property(p, nameof(IDiAzienda.AziendaId)),
+                        Expression.Property(Expression.Constant(this), nameof(AziendaCorrenteId))),
+                    p);
+                b.Entity(clr).HasQueryFilter(filtro);
+            }
+        }
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        Preparazione();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken ct = default)
+    {
+        Preparazione();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+    }
+
+    private void Preparazione()
+    {
+        var ora = _clock.GetUtcNow();
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified)) continue;
+
+            if (entry.Entity is IConAudit audit)
+            {
+                if (entry.State == EntityState.Added) audit.CreatoIl = ora;
+                audit.ModificatoIl = ora;
+            }
+
+            if (entry.Entity is IDiAzienda dato)
+            {
+                if (entry.State == EntityState.Added && dato.AziendaId == 0 && aziendaCorrente.Impostata)
+                    dato.AziendaId = aziendaCorrente.Id;
+
+                if (dato.AziendaId == 0)
+                    throw new InvalidOperationException($"{entry.Metadata.ClrType.Name}: AziendaId non valorizzato.");
+                if (aziendaCorrente.Impostata && dato.AziendaId != aziendaCorrente.Id)
+                    throw new InvalidOperationException(
+                        $"{entry.Metadata.ClrType.Name}: AziendaId {dato.AziendaId} diverso dall'azienda corrente {aziendaCorrente.Id}.");
+            }
+        }
+    }
+}

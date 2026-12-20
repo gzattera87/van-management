@@ -4,27 +4,18 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { AziendaCorrenteService } from './azienda-corrente.service';
-import { scaricaFile } from './file';
-import { nomeDaContentDisposition } from './periodi.service';
+import { nomeDaContentDisposition, scaricaFile } from './file';
 
 /** Anagrafiche importabili da Excel (segmento della rotta dell'API). */
-export type Anagrafica = 'clienti' | 'dipendenti' | 'tipi-attivita' | 'unita-misura' | 'attrezzature' | 'mezzi';
+export type Anagrafica = 'dipendenti' | 'unita-misura';
 
 export const ANAGRAFICHE: Record<Anagrafica, { titolo: string; plurale: string; singolare: string }> = {
-  clienti: { titolo: 'clienti', plurale: 'clienti importati', singolare: 'cliente importato' },
   dipendenti: { titolo: 'dipendenti', plurale: 'dipendenti importati', singolare: 'dipendente importato' },
-  'tipi-attivita': {
-    titolo: 'tipi di attività',
-    plurale: 'tipi di attività importati',
-    singolare: 'tipo di attività importato',
-  },
   'unita-misura': {
     titolo: 'unità di misura',
     plurale: 'unità di misura importate',
     singolare: 'unità di misura importata',
   },
-  attrezzature: { titolo: 'attrezzature', plurale: 'attrezzature importate', singolare: 'attrezzatura importata' },
-  mezzi: { titolo: 'mezzi', plurale: 'mezzi importati', singolare: 'mezzo importato' },
 };
 
 export function anagraficaValida(x: string | null): x is Anagrafica {
@@ -59,7 +50,7 @@ export class ImportazioniService {
   private readonly http = inject(HttpClient);
   private readonly azienda = inject(AziendaCorrenteService);
   private url(a: Anagrafica, azione: string) {
-    return this.azienda.url(`admin/importazioni/${a}/${azione}`);
+    return this.azienda.url(`gestione/importazioni/${a}/${azione}`);
   }
 
   /** Scarica il modello (con il token: niente link diretto) e lo salva come `modello-{anagrafica}.xlsx`. */

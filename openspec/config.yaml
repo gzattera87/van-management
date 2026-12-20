@@ -1,114 +1,100 @@
 schema: spec-driven
 
 context: |
-  Progetto: "Rapportini" — web app (PWA installabile su smartphone) per
-  un'azienda di cura del verde e progettazione giardini con 4-5 dipendenti.
-  Obiettivo: ogni dipendente registra in pochi tocchi il lavoro della giornata
-  (cliente, indirizzo, attività e durata, attrezzature e materiali, mezzo usato);
-  a fine mese l'amministratore verifica i rapportini, chiude il mese e ottiene
-  un report per cliente con attività, persone e importi, pronto per la fattura.
+  Progetto: "Allestimenti" (nome provvisorio), gestionale web per un'azienda che
+  allestisce camper: allestimenti completi e piccoli lavori di manutenzione.
+  Sostituisce Odoo, i cui costi non sono sostenibili. Obiettivo: preventivare da
+  articoli e distinte base, seguire ogni veicolo come commessa, confrontare costi
+  previsti ed effettivi, emettere le fatture.
   Rispondi sempre in italiano (spiegazioni, commenti e riassunti).
   Mantieni in inglese solo nomi di file, codice, variabili e keyword tecniche se necessario.
-  Prima di iniziare l'apply di una spec crea e spostati sul branch specifico, chiamato come la spec
+  Prima di iniziare l'apply di una spec crea e spostati sul branch specifico, chiamato come la spec.
 
-  Stack (allineato all'app "gestione-casa"):
-  - Frontend: Ionic 9 + Angular 22 (standalone components, signals), PWA con
-    @angular/pwa, Capacitor per build Android/iOS future.
+  Origine: il codice nasce da una copia di green-sheets (app "Rapportini"). Il tag git
+  `origine-green-sheets` contiene tutto il codice di partenza: prima di scrivere da zero
+  una funzione già presente là (interventi, assenze, periodi, pianificazione, simulazione,
+  offline, promemoria, PDF, Excel) recuperala con `git show origine-green-sheets:<percorso>`
+  e adattala.
+
+  Stack:
+  - Frontend: Ionic 9 + Angular 22 (standalone components, signals), PWA con @angular/pwa.
+    Una sola app con due aree: Gestione (laptop e tablet) e Officina (tablet e smartphone).
+    Elenchi ed editor densi con Angular CDK. Niente Angular Material.
   - Backend: ASP.NET Core (.NET 10) Minimal API, EF Core + Npgsql.
-  - Database: PostgreSQL su Neon (piano Free, regione EU).
-  - Auth: Firebase Authentication (Google Sign-In ed email/password con
-    verifica dell'email); il backend valida il JWT Firebase come JWT Bearer.
+  - Database: PostgreSQL su Neon (piano Free, regione EU, 1 GB): mai file nel database,
+    salvo il logo dell'azienda.
+  - File (PDF, foto, allegati) e backup: Cloudflare R2, via API S3, dietro `IArchivioFile`.
+  - Auth: Firebase Authentication (Google ed email/password con verifica dell'email);
+    il backend valida il JWT Firebase come JWT Bearer.
   - Hosting: Firebase Hosting (PWA) + Google Cloud Run europe-west1 (API),
     min-instances 0, max-instances 2, budget alert 1 €.
-  - Geocodifica e distanze: Google Maps Platform (Geocoding API e Routes API
-    Compute Routes Essentials) dietro un'interfaccia sostituibile
-    (`IServizioGeografico`), con quote giornaliere impostate in console per
-    restare sotto la soglia gratuita mensile. Alternativa: openrouteservice.
-  - PDF: QuestPDF; Excel: ClosedXML.
+  - Excel: ClosedXML. PDF: dietro `IGeneratorePdf` (libreria da confermare, vedi LEGGIMI).
   - CI/CD: GitHub Actions (Workload Identity Federation verso GCP).
 
-  Modello organizzativo (multi-azienda fin dalla prima migration):
-  - Oggi c'è un'azienda sola, ma lo schema è multi-azienda per poter offrire
-    l'app ad altre imprese senza migrare i dati. L'entità radice è `Azienda`
-    (anagrafica + parametri di calcolo + sede).
-  - `Utente` è l'account di accesso, globale (Firebase UID, email).
-    `Dipendente` è la persona dentro un'azienda (ruolo, tariffe, RegistraOre)
-    ed è collegata a un Utente tramite UtenteId. Un Utente MAY essere
-    Dipendente di più aziende (es. un consulente o un socio di due imprese).
-  - Ruoli per azienda: Amministratore (vede e modifica tutto dell'azienda) e
-    Operatore (anagrafiche attive senza prezzi e solo i propri interventi).
-  - Ruolo di piattaforma: `Utente.GestorePiattaforma` crea nuove aziende e ne
-    indica il primo amministratore; NON vede i dati delle aziende di cui non è
-    Dipendente.
+  Ruoli per azienda:
+  - Amministratore: tutto, compresi dipendenti, costi orari e impostazioni.
+  - Ufficio: anagrafiche, distinte, preventivi e margini di preventivo; non vede costi
+    orari individuali né stipendi.
+  - Operatore: solo l'area Officina; non riceve mai prezzi, costi, margini o importi.
+  - Ruolo di piattaforma `Utente.GestorePiattaforma`: crea aziende, non ne vede i dati.
+
+  Regole di dominio (vincolanti):
+  - Ogni lavoro su un veicolo è una Commessa. Due tipi: Allestimento (nasce da un preventivo
+    accettato, con budget) e Intervento (piccola manutenzione: si può aprire senza
+    preventivo e si fattura a consuntivo).
+  - Il veicolo oggi è sempre del cliente. Il modello prevede già `Veicolo.Proprieta` = Azienda
+    per comprare, allestire e rivendere, ma la funzione NON è attiva: non costruirla senza una
+    change dedicata.
+  - Le fatture si emettono dall'app come XML FatturaPA; le carica a mano l'utente sul portale
+    Fatture e Corrispettivi. Nessun invio automatico allo SdI.
+  - Le paghe le calcola il consulente: l'app produce ore e costi, mai cedolini.
+  - La manodopera si preventiva con la tariffa e il costo standard del TipoLavorazione;
+    si consuntiva con il costo orario della persona in vigore quel giorno.
 
   Convenzioni dati (vincolanti):
-  - Ogni tabella ha chiave primaria `Id int` generata da IDENTITY
-    (GENERATED BY DEFAULT AS IDENTITY). Niente GUID, niente codici stringa come
-    chiave. Identificativi esterni (Firebase UID, chiave client offline) sono
-    colonne UNIQUE, mai PK o FK.
-  - Ogni dato di dominio (Dipendente, Cliente, IndirizzoCliente, TipoAttivita,
-    Attrezzatura, Mezzo, Intervento, PeriodoMensile, Assenza...) ha la colonna
-    `AziendaId` e implementa `IDiAzienda`. Il DbContext applica un global query
-    filter sull'azienda corrente e valorizza/controlla AziendaId in SaveChanges.
-    Le righe figlie (RigaAttivita, UtilizzoAttrezzatura) ereditano l'azienda
+  - Ogni tabella ha chiave primaria `Id int` IDENTITY (BY DEFAULT). Niente GUID né codici
+    stringa come chiave. Identificativi esterni sono colonne UNIQUE, mai PK o FK.
+  - Ogni dato di dominio ha `AziendaId` e implementa `IDiAzienda`: global query filter
+    sull'azienda corrente e controllo in SaveChanges. Le righe figlie ereditano l'azienda
     dal padre e non hanno AziendaId.
-  - L'azienda corrente è esplicita nella rotta:
-    /api/v1/aziende/{aziendaId}/<risorsa> e /api/v1/aziende/{aziendaId}/admin/<risorsa>.
-    Un utente che non è Dipendente attivo di quell'azienda riceve 404.
-    Restano fuori dall'azienda solo /api/v1/me, /api/v1/dispositivi e
-    /api/v1/piattaforma/*.
-  - Un riferimento a un'entità (es. ClienteId, MezzoId) DEVE appartenere alla
-    stessa azienda dell'entità che lo contiene: validazione (→ 400) e, sulle
-    tabelle principali, FK composite (AziendaId, XId) → X(AziendaId, Id).
-  - Vincoli di unicità di dominio (email del dipendente, nomi di anagrafiche,
-    anno/mese del periodo) sono per azienda: UNIQUE (AziendaId, ...).
-  - Segreti e servizi esterni (chiave Google Maps, FCM, Scheduler) sono della
-    piattaforma, condivisi tra le aziende.
-  - Importi: `numeric(12,2)` / `decimal`, sempre >= 0. Valuta unica: EUR.
-    Tariffe e costi unitari: `numeric(10,2)`. Quantità: `numeric(10,2)`.
-    Km: `numeric(8,1)`. Arrotondamento a 2 decimali per riga, MidpointRounding.AwayFromZero.
-  - Durate: `int` in minuti, multipli dell'arrotondamento impostato (default 15).
-  - Date di lavoro: `date` (DateOnly). Timestamp tecnici: `timestamptz` UTC.
-  - Prezzi storicizzati: ogni riga di intervento salva la tariffa/costo
-    applicato e l'importo calcolato; cambiare un listino non altera i mesi chiusi.
-  - Gli importi li calcola SEMPRE il backend; il client non li invia.
-  - Le anagrafiche referenziate (Cliente, IndirizzoCliente, TipoAttivita,
-    Attrezzatura, Mezzo, Dipendente) non si cancellano fisicamente se usate:
-    si disattivano (Attivo = false).
-  - Insiemi fissi su cui il codice ha logica (RuoloDipendente, TipoCosto,
-    StatoPeriodo, StatoFatturazione, TipoCliente) sono enum C# salvati come smallint.
-  - Colonne di audit su ogni tabella: CreatoIl, ModificatoIl; sulle entità
-    inserite dagli utenti anche CreatoDaId, ModificatoDaId (→ Dipendente).
-  - Un mese Chiuso è in sola lettura per tutti, Amministratore compreso, finché
-    non viene riaperto.
+  - Azienda esplicita nella rotta: /api/v1/aziende/{aziendaId}/<risorsa>. Chi non è Dipendente
+    attivo di quell'azienda riceve 404.
+  - Un riferimento a un'entità DEVE appartenere alla stessa azienda: validazione (400) e FK
+    composite (AziendaId, XId) → X(AziendaId, Id) sulle tabelle principali.
+  - Unicità di dominio per azienda: UNIQUE (AziendaId, ...).
+  - Importi di riga e totali: numeric(12,2). Prezzi unitari: numeric(12,2). Costi unitari:
+    numeric(12,4). Quantità e pesi: numeric(10,3). Percentuali: numeric(5,2). Valuta: EUR.
+    Arrotondamento a 2 decimali per riga, MidpointRounding.AwayFromZero.
+  - Durate: `int` in minuti. Date di lavoro: `date`. Timestamp tecnici: `timestamptz` UTC.
+  - Prezzi, costi, aliquote, sigle e descrizioni si copiano sulla riga del documento: cambiare
+    un'anagrafica non altera i documenti esistenti.
+  - Gli importi li calcola SEMPRE il backend; il client li mostra e non li invia.
+  - Le giacenze non si modificano: sono la somma dei movimenti di magazzino.
+  - Le anagrafiche usate non si cancellano: si disattivano (Attivo = false).
+  - Insiemi fissi su cui il codice ha logica sono enum C# salvati come smallint.
+  - Audit su ogni tabella: CreatoIl, ModificatoIl; sulle entità inserite dagli utenti anche
+    CreatoDaId, ModificatoDaId (→ Dipendente).
+  - Documenti modificabili da più persone: concorrenza ottimistica con `xmin`, conflitto → 409.
 
   Convenzioni di codice:
-  - Nomi di dominio in italiano senza accenti (Intervento, TipoAttivita,
-    IndirizzoCliente), nomi tecnici in inglese (Repository, Endpoint, Dto).
+  - Nomi di dominio in italiano senza accenti, nomi tecnici in inglese.
   - API REST sotto /api/v1, JSON camelCase, errori come ProblemDetails (RFC 9457).
-  - Autorizzazione: `MembroAziendaFilter` sul gruppo /aziende/{aziendaId}
-    (Dipendente attivo dell'azienda, altrimenti 404) che valorizza
-    `IAziendaCorrente` e `IDipendenteCorrente`; policy "Amministratore" sul
-    sottogruppo /admin (ruolo nell'azienda corrente, altrimenti 403); policy
-    "GestorePiattaforma" su /api/v1/piattaforma.
-  - Validazione input con FluentValidation; test con xUnit + Testcontainers
-    (PostgreSQL) per l'API, Vitest per Angular, Playwright per gli e2e.
-  - Struttura: Rapportini.Domain, Rapportini.Infrastructure, Rapportini.Api,
-    Rapportini.Tests. Endpoint raggruppati per feature, DbContext diretto,
-    niente CQRS/MediatR.
+  - Tre gruppi di rotte sotto /aziende/{aziendaId}: base (tutti i ruoli), /gestione (policy
+    "Gestione": Amministratore e Ufficio), /admin (policy "Amministratore"). Ruolo
+    insufficiente → 403.
+  - Elenchi di gestione paginati, ordinati e filtrati dal server.
+  - FluentValidation; xUnit + Testcontainers per l'API, Vitest per Angular, Playwright per e2e.
+  - Struttura: Allestimenti.Domain, .Infrastructure, .Api, .Tests. Endpoint per feature,
+    DbContext diretto, niente CQRS/MediatR.
 
 rules:
   proposal:
     - Scrivi in italiano; indica sempre le capability nuove o modificate.
   specs:
-    - Requisiti in italiano ma con la parola chiave RFC 2119 in inglese
-      (MUST, SHALL, SHOULD, MAY) così `openspec validate` la riconosce.
+    - Requisiti in italiano con la parola chiave RFC 2119 in inglese (MUST, SHALL, SHOULD, MAY).
     - Ogni requisito ha almeno uno scenario #### Scenario con WHEN/THEN.
-    - Per ogni dato di dominio includi uno scenario sull'isolamento tra
-      aziende (utente non dipendente dell'azienda → 404; riferimento a
-      un'entità di un'altra azienda → 400) e uno sui permessi (Operatore che
-      accede a dati altrui o amministrativi → 404 o 403); dove ci sono
-      importi, uno che verifichi che l'Operatore non li riceva.
+    - Per ogni dato di dominio includi uno scenario sull'isolamento tra aziende (404 o 400) e
+      uno sui permessi (403); dove ci sono importi, uno che verifichi che l'Operatore non li riceva.
   design:
     - Riporta tabelle, colonne, tipi, vincoli e indici delle entità toccate.
     - Riporta gli endpoint con metodo, path, request e response.
