@@ -2,9 +2,9 @@
 
 - [x] 1.1 Copiare il repository con tag `origine-green-sheets` (design D1)
 - [x] 1.2 Nuovo progetto Firebase/GCP seguendo `docs/setup-firebase-gcp.md`, con budget alert 1 €
-- [ ] 1.3 Decidere l'account di fatturazione Google: di Mattia (soglie gratuite proprie) o condiviso
-- [ ] 1.4 Nuovo progetto Neon, regione Francoforte, branch `production` e `dev`
-- [ ] 1.5 Bucket R2 privato in giurisdizione UE, token limitato al bucket, regole di ciclo di vita
+- [x] 1.3 Decidere l'account di fatturazione Google: di Mattia (soglie gratuite proprie) o condiviso
+- [x] 1.4 Nuovo progetto Neon, regione Francoforte, branch `production` e `dev`
+- [x] 1.5 Bucket R2 privato in giurisdizione UE, token limitato al bucket, regole di ciclo di vita
 
 ## 2. Backend — pulizia
 

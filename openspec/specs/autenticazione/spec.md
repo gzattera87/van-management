@@ -11,7 +11,7 @@ Google oppure con email e password, e SHALL accettare solo account con email ver
 
 #### Scenario: Accesso con Google
 - **WHEN** una persona completa il login Google con un'email che corrisponde a un Dipendente attivo
-- **THEN** l'app mostra la scheda "Oggi" dell'azienda corrente
+- **THEN** l'app mostra la pagina iniziale del suo ruolo nell'azienda corrente
 
 #### Scenario: Registrazione con email e password
 - **WHEN** una persona si registra con email e password dalla pagina di login
