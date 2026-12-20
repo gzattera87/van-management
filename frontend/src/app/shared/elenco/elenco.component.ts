@@ -39,12 +39,14 @@ export const SCHERMO_STRETTO = '(max-width: 767.98px)';
         data-testid="cerca"
         (ionInput)="cercato($event.detail.value ?? '')"
       />
-      <ion-toggle
-        [checked]="query().disattivati"
-        (ionChange)="mostraDisattivati($event.detail.checked)"
-        data-testid="mostra-disattivati"
-        >Mostra disattivati</ion-toggle
-      >
+      @if (disattivabili()) {
+        <ion-toggle
+          [checked]="query().disattivati"
+          (ionChange)="mostraDisattivati($event.detail.checked)"
+          data-testid="mostra-disattivati"
+          >Mostra disattivati</ion-toggle
+        >
+      }
       <ng-content />
     </div>
 
@@ -60,7 +62,7 @@ export const SCHERMO_STRETTO = '(max-width: 767.98px)';
     @if (stretto()) {
       <ul class="schede">
         @for (x of elementi(); track x.id) {
-          <li data-testid="riga" [class.disattivato]="!x.attivo">
+          <li data-testid="riga" [class.disattivato]="x.attivo === false">
             <a class="titolo" [routerLink]="collegamento()(x)">{{ colonne()[0].valore(x) }}</a>
             <dl>
               @for (c of colonne().slice(1); track c.chiave) {
@@ -70,7 +72,7 @@ export const SCHERMO_STRETTO = '(max-width: 767.98px)';
                 </div>
               }
             </dl>
-            @if (!x.attivo) {
+            @if (x.attivo === false) {
               <ion-badge color="medium">Disattivato</ion-badge>
               @if (riattivabile()) {
                 <ion-button size="small" fill="outline" (click)="riattiva.emit(x)" data-testid="riattiva"
@@ -116,7 +118,7 @@ export const SCHERMO_STRETTO = '(max-width: 767.98px)';
         <ng-container cdkColumnDef="stato">
           <th cdk-header-cell *cdkHeaderCellDef scope="col"><span class="solo-lettori">Stato</span></th>
           <td cdk-cell *cdkCellDef="let x">
-            @if (!x.attivo) {
+            @if (x.attivo === false) {
               <ion-badge color="medium">Disattivato</ion-badge>
               @if (riattivabile()) {
                 <ion-button size="small" fill="outline" (click)="riattiva.emit(x)" data-testid="riattiva"
@@ -127,7 +129,12 @@ export const SCHERMO_STRETTO = '(max-width: 767.98px)';
           </td>
         </ng-container>
         <tr cdk-header-row *cdkHeaderRowDef="chiavi()"></tr>
-        <tr cdk-row *cdkRowDef="let x; columns: chiavi()" data-testid="riga" [class.disattivato]="!x.attivo"></tr>
+        <tr
+          cdk-row
+          *cdkRowDef="let x; columns: chiavi()"
+          data-testid="riga"
+          [class.disattivato]="x.attivo === false"
+        ></tr>
       </table>
     }
 
@@ -243,7 +250,7 @@ export const SCHERMO_STRETTO = '(max-width: 767.98px)';
     }
   `,
 })
-export class ElencoComponent<T extends { id: number; attivo: boolean }> {
+export class ElencoComponent<T extends { id: number; attivo?: boolean }> {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly azienda = inject(AziendaCorrenteService);
@@ -255,6 +262,8 @@ export class ElencoComponent<T extends { id: number; attivo: boolean }> {
   readonly riattiva = output<T>();
   /** Altri parametri della query string da passare al server (i filtri proiettati nel componente). */
   readonly parametriExtra = input<readonly string[]>([]);
+  /** False per i documenti, che non si disattivano. */
+  readonly disattivabili = input(true);
   /** False se il ruolo non può riattivare gli elementi. */
   readonly riattivabile = input(true);
 

@@ -1,0 +1,33 @@
+namespace Allestimenti.Domain.Pdf;
+
+// Il modello del PDF non ha campi per costi, margine e note interne: non possono finire nel documento.
+
+/// <param name="Righe">Indirizzo, contatti e dati fiscali, già composti.</param>
+public record IntestazionePdf(string Nome, IReadOnlyList<string> Righe, byte[]? Logo);
+
+public record ComponentePdf(string Descrizione, decimal Quantita, string Unita);
+
+/// <param name="Nota">Solo testo, senza importi.</param>
+public record RigaPdf(bool Nota, string Descrizione, string? Unita, decimal Quantita, decimal PrezzoUnitario,
+    decimal ScontoPercento, decimal PercentualeIva, decimal Importo, IReadOnlyList<ComponentePdf> Componenti);
+
+/// <param name="Importo">Somma delle righe, IVA esclusa, prima dello sconto finale.</param>
+public record SezionePdf(string? Titolo, decimal Importo, IReadOnlyList<RigaPdf> Righe);
+
+public record IvaPdf(decimal Percentuale, string? Natura, string? Riferimento, decimal Imponibile, decimal Iva);
+
+/// <param name="Numero">Per esempio "12/2027 rev. 1".</param>
+/// <param name="Sezioni">Quelle comprese nel totale.</param>
+/// <param name="Opzioni">Sezioni facoltative non scelte: fuori dal totale.</param>
+/// <param name="Lordo">Somma delle righe comprese, prima dello sconto finale.</param>
+public record DocumentoPreventivo(IntestazionePdf Azienda, string Numero, DateOnly Data, DateOnly ValidoFino,
+    bool Bozza, bool Rapido, string Destinatario, IReadOnlyList<string> RigheDestinatario, string? Veicolo,
+    string Oggetto, IReadOnlyList<SezionePdf> Sezioni, IReadOnlyList<SezionePdf> Opzioni, decimal Lordo,
+    decimal ScontoPercento, IReadOnlyList<IvaPdf> Riepilogo, decimal Imponibile, decimal Iva, decimal Totale,
+    string? CondizioniPagamento, string? Note, string? Iban, string? PiePagina);
+
+/// <summary>Isola la libreria PDF.</summary>
+public interface IGeneratorePdf
+{
+    byte[] Preventivo(DocumentoPreventivo documento);
+}

@@ -42,7 +42,7 @@ export function focalizzaSuccessivo(da: HTMLElement): void {
   imports: [CdkOverlayOrigin, CdkConnectedOverlay],
   providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => CampoRicercaComponent), multi: true }],
   template: `
-    <label [for]="id">{{ etichetta() }}</label>
+    <label [for]="id" [class.solo-lettori]="nascondiEtichetta()">{{ etichetta() }}</label>
     <input
       #campo
       cdkOverlayOrigin
@@ -53,6 +53,7 @@ export function focalizzaSuccessivo(da: HTMLElement): void {
       aria-autocomplete="list"
       [id]="id"
       [value]="testo()"
+      [placeholder]="suggerimento()"
       [disabled]="disabilitato()"
       [attr.aria-expanded]="aperto()"
       [attr.aria-controls]="aperto() ? id + '-elenco' : null"
@@ -123,6 +124,13 @@ export function focalizzaSuccessivo(da: HTMLElement): void {
       background: var(--ion-background-color, #fff);
       color: var(--ion-text-color, #000);
     }
+    label.solo-lettori {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
     .errore {
       color: var(--ion-color-danger);
       margin: 4px 0;
@@ -134,6 +142,11 @@ export class CampoRicercaComponent implements ControlValueAccessor {
   readonly cerca = input.required<(q: string) => Promise<Voce[]>>();
   /** Testo della voce per crearne una nuova, es. "+ Nuovo…"; null = non offerta. */
   readonly nuovo = input<string | null>(null);
+  /** Per le righe di una griglia: l'etichetta resta solo per chi usa un lettore di schermo. */
+  readonly nascondiEtichetta = input(false);
+  readonly suggerimento = input('');
+  /** Il primo risultato è già evidenziato: basta Invio. */
+  readonly primaAttiva = input(false);
   /** Attesa dopo l'ultimo tasto prima di interrogare il server (ms). */
   readonly ritardo = input(250);
   readonly scelta = output<Voce | null>();
@@ -260,6 +273,7 @@ export class CampoRicercaComponent implements ControlValueAccessor {
         const voci = await this.cerca()(testo.trim());
         if (numero !== this.numero) return;
         this.voci.set(voci);
+        if (this.primaAttiva() && this.opzioni()) this.attiva.set(0);
       } catch (e) {
         if (numero !== this.numero) return;
         this.errore.set(messaggioErroreApi(e));

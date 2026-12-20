@@ -116,6 +116,17 @@ public class AutenticazioneTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Primo_accesso_con_richieste_contemporanee_crea_un_solo_utente()
+    {
+        var c = _f.Client("uid-insieme", "insieme@test.it");
+
+        var risposte = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => c.GetAsync("/api/v1/me")));
+
+        Assert.All(risposte, r => Assert.True(r.IsSuccessStatusCode, r.StatusCode.ToString()));
+        Assert.Equal(1, await _f.LeggiAsync(db => db.Utenti.CountAsync(u => u.FirebaseUid == "uid-insieme")));
+    }
+
+    [Fact]
     public async Task Dipendente_gia_collegato_non_viene_ricollegato()
     {
         int primoUtente = 0, dip = 0;

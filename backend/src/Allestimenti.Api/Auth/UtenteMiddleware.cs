@@ -4,6 +4,7 @@ using Allestimenti.Domain.Entita;
 using Allestimenti.Infrastructure.Contesto;
 using Allestimenti.Infrastructure.Persistenza;
 using System.Security.Claims;
+using Npgsql;
 
 namespace Allestimenti.Api.Auth;
 
@@ -58,7 +59,16 @@ public sealed class UtenteMiddleware(RequestDelegate next)
         {
             utente = new Utente { FirebaseUid = uid, Email = email, NomeVisualizzato = Taglia(nome, 100) };
             db.Utenti.Add(utente);
-            await db.SaveChangesAsync(ct);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                // Primo accesso con più richieste insieme: l'utente l'ha appena creato un'altra richiesta.
+                db.ChangeTracker.Clear();
+                utente = await db.Utenti.FirstAsync(u => u.FirebaseUid == uid, ct);
+            }
         }
         else if (utente.Email != email || (nome is not null && utente.NomeVisualizzato != Taglia(nome, 100)))
         {

@@ -70,3 +70,43 @@
     color: var(--ion-color-medium);
   }
 }
+
+/* Controlli nativi dei documenti: densi e percorribili da tastiera. */
+.controlli input:not([type='checkbox'], [role='combobox']),
+.controlli select,
+.controlli textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  font: inherit;
+  border-radius: 6px;
+  border: 1px solid var(--ion-border-color, #bbb);
+  background: var(--ion-background-color, #fff);
+  color: var(--ion-text-color, #000);
+}
+.controlli textarea {
+  resize: vertical;
+}
+.controlli button {
+  background: none;
+  border: 1px solid var(--ion-border-color, #ccc);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.controlli button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.controlli label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+.controlli label.riga-campo {
+  flex-direction: row;
+  align-items: center;
+}

@@ -254,6 +254,21 @@ public static class DistinteBaseEndpoints
             .FirstOrDefaultAsync(d => d.Id == id, ct);
         if (x is null) return Results.NotFound();
 
+        var (r, articoli) = await CalcolaAsync(db, x, ct);
+        List<ComponenteMancanteDto> Mancanti(IReadOnlyList<int> mancanti) =>
+        [
+            .. mancanti.Select(i => articoli[i]).OrderBy(a => a.Codice)
+                .Select(a => new ComponenteMancanteDto(a.Id, a.Codice, a.Descrizione)),
+        ];
+        var listino = articoli[x.ArticoloId].PrezzoListino;
+        return Results.Ok(new CalcoloDistintaDto(r.Costo, r.PrezzoSuggerito, r.Minuti, r.PesoKg, listino,
+            r.PrezzoSuggerito - listino, Mancanti(r.SenzaCosto), Mancanti(r.SenzaPeso)));
+    }
+
+    /// <summary>Calcolo di una distinta: le sottodistinte sono quelle attive oggi, con i costi e le tariffe di oggi.</summary>
+    internal static async Task<(RisultatoDistinta Risultato, Dictionary<int, Articolo> Articoli)> CalcolaAsync(
+        AllestimentiDbContext db, DistintaBase x, CancellationToken ct)
+    {
         // Le sottodistinte sono quelle attive oggi, con i costi e le tariffe di oggi.
         var attive = await db.DistinteBase.AsNoTracking().Where(d => d.Stato == StatoDistinta.Attiva)
             .Include(d => d.Righe).Include(d => d.Fasi).AsSplitQuery().ToListAsync(ct);
@@ -269,15 +284,7 @@ public static class DistinteBaseEndpoints
         var dati = articoli.Values.ToDictionary(a => a.Id, a => new ArticoloCalcolo(a.Id, a.PrezzoListino, a.Costo, a.PesoKg,
             a.Tipo == TipoArticolo.Assieme && sotto.TryGetValue(a.Id, out var d) ? Contenuto(d) : null));
 
-        var r = CalcolatoreDistinta.Calcola(Contenuto(x), dati);
-        List<ComponenteMancanteDto> Mancanti(IReadOnlyList<int> mancanti) =>
-        [
-            .. mancanti.Select(i => articoli[i]).OrderBy(a => a.Codice)
-                .Select(a => new ComponenteMancanteDto(a.Id, a.Codice, a.Descrizione)),
-        ];
-        var listino = articoli[x.ArticoloId].PrezzoListino;
-        return Results.Ok(new CalcoloDistintaDto(r.Costo, r.PrezzoSuggerito, r.Minuti, r.PesoKg, listino,
-            r.PrezzoSuggerito - listino, Mancanti(r.SenzaCosto), Mancanti(r.SenzaPeso)));
+        return (CalcolatoreDistinta.Calcola(Contenuto(x), dati), articoli);
     }
 
     private static async Task<IResult> UsatoInAsync(int id, AllestimentiDbContext db, CancellationToken ct)

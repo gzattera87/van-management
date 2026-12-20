@@ -30,9 +30,14 @@ public class AllestimentiDbContext(
     public DbSet<Veicolo> Veicoli => Set<Veicolo>();
     public DbSet<ProprietaVeicolo> ProprietaVeicoli => Set<ProprietaVeicolo>();
     public DbSet<DistintaBase> DistinteBase => Set<DistintaBase>();
+    public DbSet<Numeratore> Numeratori => Set<Numeratore>();
+    public DbSet<Preventivo> Preventivi => Set<Preventivo>();
 
     /// <summary>Nome della proprietà ombra xmin di <see cref="DistintaBase"/> ("Versione" è la versione della distinta).</summary>
     public const string Revisione = "Revisione";
+
+    /// <summary>Nome della proprietà ombra xmin di <see cref="Preventivo"/> ("Revisione" è la revisione del documento).</summary>
+    public const string Xmin = "Xmin";
 
     /// <summary>
     /// <c>immutable_unaccent(testo)</c>: unaccent dichiarata IMMUTABLE (creata nella migration Iniziale) per poterla
@@ -418,10 +423,84 @@ public class AllestimentiDbContext(
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        b.Entity<Numeratore>(e =>
+        {
+            e.ToTable("Numeratori");
+            e.HasKey(x => new { x.AziendaId, x.TipoDocumento, x.Anno });
+            e.Property(x => x.TipoDocumento).HasConversion<short>();
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<Preventivo>(e =>
+        {
+            e.ToTable("Preventivi", t =>
+            {
+                t.HasCheckConstraint("CK_Preventivi_Stato", "\"Stato\" IN (1, 2, 3, 4, 5)");
+                t.HasCheckConstraint("CK_Preventivi_Sconto", "\"ScontoPercento\" BETWEEN 0 AND 100");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Stato).HasConversion<short>();
+            e.Property(x => x.Oggetto).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ScontoPercento).HasPrecision(5, 2);
+            e.Property(x => x.CondizioniPagamento).HasMaxLength(2000);
+            e.Property(x => x.Note).HasMaxLength(2000);
+            e.Property(x => x.NoteInterne).HasMaxLength(2000);
+            e.Property(x => x.Imponibile).HasPrecision(12, 2);
+            e.Property(x => x.Iva).HasPrecision(12, 2);
+            e.Property(x => x.Totale).HasPrecision(12, 2);
+            e.Property(x => x.CostoTotale).HasPrecision(12, 2);
+            e.Property(x => x.InviatoIl).HasColumnType("timestamptz");
+            e.Property(x => x.MotivoRifiuto).HasMaxLength(500);
+            e.Property(x => x.ChiavePdf).HasMaxLength(200);
+            e.Property<uint>(Xmin).IsRowVersion();
+            e.HasOne<Soggetto>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.SoggettoId }).HasPrincipalKey(s => new { s.AziendaId, s.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Veicolo>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.VeicoloId }).HasPrincipalKey(v => new { v.AziendaId, v.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AziendaId, x.Anno, x.Numero, x.Revisione }).IsUnique();
+            e.HasIndex(x => new { x.AziendaId, x.Stato, x.ValidoFino });
+        });
+
+        // Sezioni e righe: figlie, l'azienda è quella del preventivo.
+        b.Entity<SezionePreventivo>(e =>
+        {
+            e.ToTable("SezioniPreventivo");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Titolo).HasMaxLength(200);
+            e.HasOne<Preventivo>().WithMany(p => p.Sezioni).HasForeignKey(x => x.PreventivoId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<RigaPreventivo>(e =>
+        {
+            e.ToTable("RighePreventivo", t => t.HasCheckConstraint("CK_RighePreventivo_Valori",
+                "\"Quantita\" >= 0 AND \"PrezzoUnitario\" >= 0 AND \"ScontoPercento\" BETWEEN 0 AND 100"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Tipo).HasConversion<short>();
+            e.Property(x => x.Descrizione).HasMaxLength(2000).IsRequired();
+            e.Property(x => x.UnitaMisura).HasMaxLength(15);
+            e.Property(x => x.Quantita).HasPrecision(10, 3);
+            e.Property(x => x.PrezzoUnitario).HasPrecision(12, 2);
+            e.Property(x => x.CostoUnitario).HasPrecision(12, 4);
+            e.Property(x => x.ScontoPercento).HasPrecision(5, 2);
+            e.Property(x => x.PercentualeIva).HasPrecision(5, 2);
+            e.Property(x => x.NaturaIva).HasMaxLength(4);
+            e.Property(x => x.Importo).HasPrecision(12, 2);
+            e.HasOne<SezionePreventivo>().WithMany(s => s.Righe).HasForeignKey(x => x.SezioneId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Articolo>().WithMany().HasForeignKey(x => x.ArticoloId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<DistintaBase>().WithMany().HasForeignKey(x => x.DistintaBaseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<TipoLavorazione>().WithMany().HasForeignKey(x => x.TipoLavorazioneId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AliquotaIva>().WithMany().HasForeignKey(x => x.AliquotaIvaId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         foreach (var clr in new[]
         {
             typeof(CategoriaArticolo), typeof(AliquotaIva), typeof(TipoLavorazione), typeof(Articolo), typeof(Soggetto),
-            typeof(ArticoloFornitore), typeof(Veicolo), typeof(DistintaBase),
+            typeof(ArticoloFornitore), typeof(Veicolo), typeof(DistintaBase), typeof(Preventivo),
         })
         {
             b.Entity(clr).HasOne(typeof(Azienda)).WithMany().HasForeignKey(nameof(IDiAzienda.AziendaId))

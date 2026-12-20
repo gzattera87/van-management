@@ -1,0 +1,308 @@
+<ion-content class="ion-padding">
+  <a routerLink="/gestione/preventivi">← Preventivi</a>
+  @if (errore()) {
+  <ion-text color="danger"><p role="alert" data-testid="errore">{{ errore() }}</p></ion-text>
+  } @if (p(); as p) { @if (testata(); as t) {
+  <div class="titolo">
+    <h1 data-testid="titolo">{{ p.rapido ? 'Preventivo rapido' : 'Preventivo' }} {{ numero(p) }}</h1>
+    <span class="stato" data-testid="stato">{{ p.scaduto ? 'Scaduto' : p.stato }}</span>
+    @if (bozza()) {
+    <span class="salvataggio" role="status" data-testid="salvataggio" [attr.data-stato]="salvataggio.stato()">
+      @switch (salvataggio.stato()) { @case ('salvato') { Salvato } @case ('modificato') { Modifiche da salvare } @case
+      ('salvataggio') { Salvataggio in corso… } @case ('errore') {
+      <ion-text color="danger">Non salvato: {{ salvataggio.errore() }}</ion-text>
+      <button type="button" (click)="salvaSubito()">Riprova</button>
+      } @case ('conflitto') {
+      <ion-text color="danger">{{ salvataggio.errore() }}</ion-text>
+      <button type="button" (click)="ricarica()" data-testid="ricarica">
+        Ricarica (le modifiche non salvate si perdono)
+      </button>
+      } }
+    </span>
+    }
+  </div>
+
+  @if (p.motivoRifiuto) {
+  <p>Rifiutato: {{ p.motivoRifiuto }}</p>
+  } @if (p.revisioni.length > 1) {
+  <p class="revisioni">
+    Revisioni: @for (r of p.revisioni; track r.id) {
+    <a [routerLink]="['/gestione/preventivi', r.id]" [class.corrente]="r.id === p.id"
+      >rev. {{ r.revisione }} ({{ r.stato }})</a
+    >
+    }
+  </p>
+  }
+
+  <app-preventivo-azioni [p]="p" [prima]="salvaSubito" (aggiornato)="mostra($event)" />
+
+  <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
+  <div class="controlli" (keydown.control.enter)="nuovaSezione($event)">
+    <fieldset [disabled]="!bozza()">
+      <div class="testata">
+        <app-campo-ricerca
+          class="largo"
+          etichetta="Cliente"
+          [cerca]="cercaCliente"
+          [primaAttiva]="true"
+          [ngModel]="cliente()"
+          [disabled]="!bozza()"
+          (scelta)="scegliCliente($event)"
+          data-testid="campo-cliente"
+        />
+        <label class="largo">
+          Oggetto
+          <input maxlength="200" [(ngModel)]="t.oggetto" (ngModelChange)="modificato()" data-testid="oggetto" />
+        </label>
+        <label>
+          Veicolo
+          <select [(ngModel)]="t.veicoloId" (ngModelChange)="modificato()">
+            <option [ngValue]="null">Nessuno</option>
+            @if (t.veicoloId && !veicoli().length) {
+            <option [ngValue]="t.veicoloId">{{ p.veicolo }}</option>
+            } @for (v of veicoli(); track v.id) {
+            <option [ngValue]="v.id">{{ v.marca }} {{ v.modello }} {{ v.targa ?? v.telaio }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Data
+          <input type="date" [(ngModel)]="t.data" (ngModelChange)="modificato()" />
+        </label>
+        <label>
+          Valido fino al
+          <input type="date" [(ngModel)]="t.validoFino" (ngModelChange)="modificato()" />
+        </label>
+      </div>
+
+      <div cdkDropListGroup>
+        @for (s of sezioni(); track s.chiave; let si = $index; let prima = $first; let ultima = $last) {
+        <section class="sezione" [class.facoltativa]="s.facoltativa" data-testid="sezione">
+          @if (!t.rapido) {
+          <header>
+            <input
+              class="titolo-sezione"
+              placeholder="Titolo della sezione"
+              aria-label="Titolo della sezione"
+              maxlength="200"
+              [(ngModel)]="s.titolo"
+              (ngModelChange)="modificato()"
+              [attr.data-sezione]="s.chiave"
+              data-testid="titolo-sezione"
+            />
+            <label class="riga-campo">
+              <input
+                type="checkbox"
+                [(ngModel)]="s.facoltativa"
+                (ngModelChange)="modificato()"
+                data-testid="facoltativa"
+              />
+              Facoltativa
+            </label>
+            @if (s.importo !== null) {
+            <strong>{{ euro(s.importo) }}</strong>
+            } @if (s.facoltativa && !s.selezionata) {
+            <em>fuori dal totale</em>
+            } @if (bozza()) {
+            <button type="button" [disabled]="prima" (click)="muoviSezione(si, -1)" aria-label="Sposta su">▲</button>
+            <button type="button" [disabled]="ultima" (click)="muoviSezione(si, 1)" aria-label="Sposta giù">▼</button>
+            <button type="button" (click)="togliSezione(si)" aria-label="Elimina la sezione">✕</button>
+            }
+          </header>
+          }
+
+          <div class="griglia intestazione" aria-hidden="true">
+            <span></span><span>Descrizione</span><span>U.M.</span><span>Q.tà</span><span>Prezzo</span> <span>Sc. %</span
+            ><span>IVA</span><span>Costo</span><span class="num">Importo</span><span></span>
+          </div>
+          <div
+            class="righe"
+            cdkDropList
+            [cdkDropListData]="s"
+            [cdkDropListDisabled]="!bozza()"
+            (cdkDropListDropped)="trascinata($event)"
+          >
+            @for (r of s.righe; track r.chiave; let i = $index) {
+            <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
+            <div
+              class="griglia riga"
+              cdkDrag
+              (keydown.alt.arrowup)="muovi($event, s, i, -1)"
+              (keydown.alt.arrowdown)="muovi($event, s, i, 1)"
+              data-testid="riga-preventivo"
+            >
+              <span class="maniglia" cdkDragHandle title="Trascina (o Alt+frecce)">⋮⋮</span>
+              <div class="descrizione">
+                <textarea
+                  rows="1"
+                  maxlength="2000"
+                  [attr.aria-label]="r.tipo === 'Nota' ? 'Nota' : 'Descrizione'"
+                  [placeholder]="r.tipo === 'Nota' ? 'Nota' : 'Descrizione'"
+                  [(ngModel)]="r.descrizione"
+                  (ngModelChange)="modificato()"
+                  [attr.data-riga]="r.chiave"
+                  data-campo="descrizione"
+                ></textarea>
+                @if (r.codice) {
+                <small>{{ r.codice }}</small>
+                } @if (r.distintaBaseId) {
+                <label class="riga-campo">
+                  <input type="checkbox" [(ngModel)]="r.mostraComponenti" (ngModelChange)="modificato()" />
+                  Elenca i componenti nel PDF
+                </label>
+                }
+              </div>
+              @if (r.tipo !== 'Nota') {
+              <input
+                aria-label="Unità di misura"
+                maxlength="15"
+                [(ngModel)]="r.unitaMisura"
+                (ngModelChange)="modificato()"
+              />
+              <input
+                class="num"
+                inputmode="decimal"
+                aria-label="Quantità"
+                [(ngModel)]="r.quantita"
+                (ngModelChange)="modificato()"
+                (keydown.enter)="invio($event, s, r, 'quantita')"
+                [attr.data-riga]="r.chiave"
+                data-campo="quantita"
+              />
+              <input
+                class="num"
+                inputmode="decimal"
+                aria-label="Prezzo unitario"
+                [(ngModel)]="r.prezzoUnitario"
+                (ngModelChange)="modificato()"
+                (keydown.enter)="invio($event, s, r, 'prezzo')"
+                [attr.data-riga]="r.chiave"
+                data-campo="prezzo"
+              />
+              <input
+                class="num"
+                inputmode="decimal"
+                aria-label="Sconto percentuale"
+                [(ngModel)]="r.scontoPercento"
+                (ngModelChange)="modificato()"
+                (keydown.enter)="invio($event, s, r, 'sconto')"
+                [attr.data-riga]="r.chiave"
+                data-campo="sconto"
+              />
+              <select aria-label="Aliquota IVA" [(ngModel)]="r.aliquotaIvaId" (ngModelChange)="modificato()">
+                @for (a of aliquote(); track a.id) { @if (a.attivo || a.id === r.aliquotaIvaId) {
+                <option [ngValue]="a.id">{{ a.codice }}</option>
+                } }
+              </select>
+              <input
+                class="num"
+                inputmode="decimal"
+                aria-label="Costo unitario (non va nel PDF)"
+                [(ngModel)]="r.costoUnitario"
+                (ngModelChange)="modificato()"
+              />
+              <span class="num importo" data-testid="importo">{{ r.importo === null ? '' : euro(r.importo) }}</span>
+              } @else {
+              <span class="vuoto-nota"></span>
+              } @if (bozza()) {
+              <button type="button" (click)="togliRiga(s, i)" aria-label="Elimina la riga">✕</button>
+              }
+            </div>
+            }
+          </div>
+
+          @if (bozza()) {
+          <div class="nuova" [attr.data-nuova]="s.chiave">
+            <!-- Ricreato a ogni riga aggiunta: il campo torna vuoto. -->
+            @for (k of [s.righe.length]; track k) {
+            <app-campo-ricerca
+              etichetta="Nuova riga"
+              suggerimento="Nuova riga: articolo, lavorazione o testo libero"
+              [nascondiEtichetta]="true"
+              [primaAttiva]="true"
+              [cerca]="cercaVoce"
+              nuovo="+ Riga libera con questo testo"
+              (scelta)="scegliVoce(s, $event)"
+              (nuovoRichiesto)="rigaLibera(s, $event)"
+              data-testid="nuova-riga"
+            />
+            }
+            <button type="button" (click)="nota(s)" data-testid="nuova-nota">+ Nota</button>
+          </div>
+          }
+        </section>
+        }
+      </div>
+
+      @if (bozza() && !t.rapido) {
+      <ion-button fill="outline" (click)="nuovaSezione()" data-testid="nuova-sezione">
+        Aggiungi sezione (Ctrl+Invio)
+      </ion-button>
+      }
+
+      <div class="fondo">
+        <div class="testi">
+          <label>
+            Condizioni di pagamento
+            <textarea
+              rows="2"
+              maxlength="2000"
+              [(ngModel)]="t.condizioniPagamento"
+              (ngModelChange)="modificato()"
+            ></textarea>
+          </label>
+          <label>
+            Note (nel PDF)
+            <textarea rows="2" maxlength="2000" [(ngModel)]="t.note" (ngModelChange)="modificato()"></textarea>
+          </label>
+          <label>
+            Note interne (mai nel PDF)
+            <textarea rows="2" maxlength="2000" [(ngModel)]="t.noteInterne" (ngModelChange)="modificato()"></textarea>
+          </label>
+        </div>
+
+        <div class="riepilogo" data-testid="riepilogo">
+          <label>
+            Sconto finale %
+            <input
+              class="num"
+              inputmode="decimal"
+              [(ngModel)]="t.scontoPercento"
+              (ngModelChange)="modificato()"
+              data-testid="sconto-finale"
+            />
+          </label>
+          <dl [class.vecchio]="salvataggio.stato() !== 'salvato'">
+            <dt>Imponibile</dt>
+            <dd data-testid="imponibile">{{ euro(p.imponibile) }}</dd>
+            @for (iva of p.riepilogo; track iva.percentuale + (iva.natura ?? '')) {
+            <dt>IVA {{ iva.percentuale }}% {{ iva.natura }} su {{ euro(iva.imponibile) }}</dt>
+            <dd>{{ euro(iva.iva) }}</dd>
+            }
+            <dt><strong>Totale</strong></dt>
+            <dd data-testid="totale">
+              <strong>{{ euro(p.totale) }}</strong>
+            </dd>
+            @if (!p.costoParziale) {
+            <dt>Costo previsto</dt>
+            <dd>{{ euro(p.costoTotale) }}</dd>
+            <dt>Margine previsto</dt>
+            <dd data-testid="margine">{{ euro(p.margine) }}</dd>
+            }
+          </dl>
+          @if (p.costoParziale) {
+          <ion-text color="warning">
+            <p data-testid="margine-non-affidabile">Margine non affidabile: mancano dei costi.</p>
+          </ion-text>
+          <ul>
+            @for (r of senzaCosto(); track r.chiave) {
+            <li>{{ r.codice ?? r.descrizione }}</li>
+            }
+          </ul>
+          }
+        </div>
+      </div>
+    </fieldset>
+  </div>
+  } }
+</ion-content>

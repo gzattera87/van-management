@@ -54,6 +54,8 @@ test('Amministratore: apre la pagina iniziale della Gestione, con il menu affian
     'inizio',
     'soggetti',
     'veicoli',
+
+    'preventivi',
     'dipendenti',
     'articoli',
     'configurazione',
@@ -84,6 +86,8 @@ test('Amministratore che non registra ore: niente Officina', async ({ page }) =>
     'inizio',
     'soggetti',
     'veicoli',
+
+    'preventivi',
     'dipendenti',
     'articoli',
     'configurazione',
@@ -96,7 +100,15 @@ test('Ufficio: Gestione senza Dipendenti né Impostazioni', async ({ page }) => 
   await accedi(page, [azienda(1, 'Ufficio')]);
   await expect(page).toHaveURL(/\/gestione$/);
   await expect(page.getByTestId('menu-articoli')).toBeVisible();
-  expect(await vociMenu(page)).toEqual(['inizio', 'soggetti', 'veicoli', 'articoli', 'configurazione', 'esci']);
+  expect(await vociMenu(page)).toEqual([
+    'inizio',
+    'soggetti',
+    'veicoli',
+    'preventivi',
+    'articoli',
+    'configurazione',
+    'esci',
+  ]);
   for (const percorso of ['/gestione/dipendenti', '/gestione/impostazioni', '/officina']) {
     await page.goto(percorso);
     await expect(page).toHaveURL(/\/gestione$/);
