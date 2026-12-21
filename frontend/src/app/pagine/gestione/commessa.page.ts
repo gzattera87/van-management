@@ -21,6 +21,7 @@ import { FotoCommessaComponent } from '../../shared/foto-commessa.component';
 import { Scheda } from '../../shared/scheda';
 
 import { CommessaAccontiComponent } from './commessa-acconti.component';
+import { CommessaFatturazioneComponent } from './commessa-fatturazione.component';
 import { CommessaFasiComponent } from './commessa-fasi.component';
 
 interface Azione {
@@ -66,6 +67,7 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
     IonText,
     CommessaFasiComponent,
     CommessaAccontiComponent,
+    CommessaFatturazioneComponent,
     FotoCommessaComponent,
   ],
   template: `
@@ -222,6 +224,7 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
 
         <app-commessa-fasi [commessa]="c" (aggiornata)="aggiorna($event)" />
         <app-commessa-acconti [commessa]="c" (aggiornata)="aggiorna($event)" />
+        <app-commessa-fatturazione [commessaId]="c.id" [stato]="c.stato" />
 
         @if (c.preventivoId) {
           <h2>Conferma d'ordine</h2>

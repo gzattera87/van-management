@@ -323,7 +323,15 @@ public class ArticoliTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(url,
             new { codice = "5", descrizione = "IVA 5%", percentuale = 5, natura = "N4" })).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync(url,
-            new { codice = "N4", descrizione = "Esente", percentuale = 0, natura = "N4" })).StatusCode);
+            new { codice = "N4", descrizione = "Esente", percentuale = 0, natura = "N4", riferimentoNormativo = "Art. 8 DPR 633/72" })).StatusCode);
+        var generica = await admin.PostAsJsonAsync(url,
+            new { codice = "N2", descrizione = "Non soggetta", percentuale = 0, natura = "N2", riferimentoNormativo = "Art. 7" });
+        Assert.Equal(HttpStatusCode.BadRequest, generica.StatusCode);
+        Assert.Contains("N2.1", (await Leggi<JsonElement>(generica)).GetProperty("errors").GetProperty("natura")[0].GetString());
+        var senzaRiferimento = await admin.PostAsJsonAsync(url,
+            new { codice = "N5", descrizione = "Regime margine", percentuale = 0, natura = "N5" });
+        Assert.Equal(HttpStatusCode.BadRequest, senzaRiferimento.StatusCode);
+        Assert.True((await Leggi<JsonElement>(senzaRiferimento)).GetProperty("errors").TryGetProperty("riferimentoNormativo", out _));
     }
 
     [Fact]

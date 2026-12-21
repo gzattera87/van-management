@@ -43,4 +43,22 @@ public interface IGeneratorePdf
 {
     byte[] Preventivo(DocumentoPreventivo documento);
     byte[] ConfermaOrdine(DocumentoConfermaOrdine documento);
+    byte[] Fattura(DocumentoFattura documento);
 }
+
+/// <param name="Importo">Con segno: negativo per sconti e storni di acconto. Descrittiva: solo testo.</param>
+public record RigaFatturaPdf(bool Descrittiva, string Descrizione, string? Unita, decimal Quantita,
+    decimal PrezzoUnitario, decimal ScontoPercento, decimal PercentualeIva, decimal Importo);
+
+public record ScadenzaPdf(DateOnly Data, decimal Importo);
+
+/// <summary>Copia di cortesia di una fattura emessa: gli stessi totali dell'XML.</summary>
+/// <param name="Titolo">"Fattura", "Fattura di acconto" o "Nota di credito".</param>
+/// <param name="Collegati">Per esempio "Acconto: fattura 14/2027 del 01/03/2027".</param>
+public record DocumentoFattura(IntestazionePdf Azienda, string Titolo, string Numero, DateOnly Data, string Destinatario,
+    IReadOnlyList<string> RigheDestinatario, string? Causale, IReadOnlyList<DocumentoFatturaRiferimento> Collegati,
+    IReadOnlyList<RigaFatturaPdf> Righe, IReadOnlyList<IvaPdf> Riepilogo, decimal Imponibile, decimal Iva, decimal Totale,
+    IReadOnlyList<ScadenzaPdf> Scadenze, string? ModalitaPagamento, string? Iban, bool BolloVirtuale, string? Note,
+    string? PiePagina);
+
+public record DocumentoFatturaRiferimento(string Descrizione, string Numero, DateOnly Data);

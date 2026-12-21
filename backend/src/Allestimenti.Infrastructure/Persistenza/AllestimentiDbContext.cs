@@ -37,6 +37,9 @@ public class AllestimentiDbContext(
     public DbSet<FaseCommessa> FasiCommessa => Set<FaseCommessa>();
     public DbSet<RataCommessa> RateCommessa => Set<RataCommessa>();
     public DbSet<FotoCommessa> FotoCommesse => Set<FotoCommessa>();
+    public DbSet<Fattura> Fatture => Set<Fattura>();
+    public DbSet<RigaFattura> RigheFattura => Set<RigaFattura>();
+    public DbSet<Scadenza> Scadenze => Set<Scadenza>();
 
     /// <summary>Nome della proprietà ombra xmin di <see cref="DistintaBase"/> ("Versione" è la versione della distinta).</summary>
     public const string Revisione = "Revisione";
@@ -89,10 +92,17 @@ public class AllestimentiDbContext(
             e.Property(x => x.ArrotondamentoMinuti).HasDefaultValue((short)15);
             e.Property(x => x.OreGiornata).HasPrecision(4, 2).HasDefaultValue(8m);
             e.Property(x => x.FusoOrario).HasMaxLength(40).IsRequired().HasDefaultValue(Azienda.FusoOrarioPredefinito);
+            e.Property(x => x.RegimeFiscale).HasMaxLength(4).IsRequired().HasDefaultValue("RF01");
+            e.Property(x => x.ReaUfficio).HasMaxLength(2);
+            e.Property(x => x.ReaNumero).HasMaxLength(20);
+            e.Property(x => x.CapitaleSociale).HasPrecision(12, 2);
+            e.Property(x => x.PrefissoFattura).HasMaxLength(6);
+            e.Property(x => x.GiorniPagamento).HasDefaultValue((short)30);
             e.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Aziende_ArrotondamentoMinuti", "\"ArrotondamentoMinuti\" IN (5, 10, 15, 30)");
                 t.HasCheckConstraint("CK_Aziende_OreGiornata", "\"OreGiornata\" > 0 AND \"OreGiornata\" <= 24");
+                t.HasCheckConstraint("CK_Aziende_GiorniPagamento", "\"GiorniPagamento\" BETWEEN 0 AND 365");
             });
         });
 
@@ -619,10 +629,99 @@ public class AllestimentiDbContext(
             e.HasIndex(x => x.CommessaId);
         });
 
+        // Fatture: numero solo dall'emissione; righe e scadenze seguono la fattura.
+        b.Entity<Fattura>(e =>
+        {
+            e.ToTable("Fatture", t =>
+            {
+                t.HasCheckConstraint("CK_Fatture_Tipo", "\"Tipo\" IN (1, 2, 3)");
+                t.HasCheckConstraint("CK_Fatture_Stato", "\"Stato\" IN (1, 2, 3, 4)");
+                t.HasCheckConstraint("CK_Fatture_Numero", "\"Stato\" NOT IN (2, 3) OR \"Numero\" IS NOT NULL");
+                t.HasCheckConstraint("CK_Fatture_NotaCredito", "\"Tipo\" <> 3 OR \"FatturaOrigineId\" IS NOT NULL");
+                t.HasCheckConstraint("CK_Fatture_Importi", "\"Imponibile\" >= 0 AND \"Iva\" >= 0 AND \"Totale\" >= 0");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Tipo).HasConversion<short>();
+            e.Property(x => x.Stato).HasConversion<short>();
+            e.Property(x => x.NumeroStampato).HasMaxLength(20);
+            e.Property(x => x.DatiCliente).HasColumnType("jsonb");
+            e.Property(x => x.Causale).HasMaxLength(200);
+            e.Property(x => x.Note).HasMaxLength(2000);
+            e.Property(x => x.ModalitaPagamento).HasMaxLength(4).IsRequired();
+            e.Property(x => x.Imponibile).HasPrecision(12, 2);
+            e.Property(x => x.Iva).HasPrecision(12, 2);
+            e.Property(x => x.Totale).HasPrecision(12, 2);
+            e.Property(x => x.NomeFile).HasMaxLength(50);
+            e.Property(x => x.ChiaveXml).HasMaxLength(200);
+            e.Property(x => x.ChiavePdf).HasMaxLength(200);
+            e.Property(x => x.EmessaIl).HasColumnType("timestamptz");
+            e.Property(x => x.MotivoScarto).HasMaxLength(500);
+            e.Property<uint>(Xmin).IsRowVersion();
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasOne<Soggetto>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.SoggettoId }).HasPrincipalKey(s => new { s.AziendaId, s.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Commessa>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.CommessaId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Fattura>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.FatturaOrigineId }).HasPrincipalKey(f => new { f.AziendaId, f.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AziendaId, x.Anno, x.Numero }).IsUnique();
+            e.HasIndex(x => new { x.AziendaId, x.NomeFile }).IsUnique();
+            e.HasIndex(x => new { x.AziendaId, x.Stato, x.Data });
+            e.HasIndex(x => x.CommessaId);
+        });
+
+        b.Entity<RigaFattura>(e =>
+        {
+            e.ToTable("RigheFattura", t =>
+            {
+                t.HasCheckConstraint("CK_RigheFattura_Tipo", "\"Tipo\" IN (1, 2, 3, 4)");
+                t.HasCheckConstraint("CK_RigheFattura_Natura", "\"Tipo\" = 4 OR (\"PercentualeIva\" = 0) = (\"NaturaIva\" IS NOT NULL)");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Tipo).HasConversion<short>();
+            e.Property(x => x.Descrizione).HasMaxLength(1000).IsRequired();
+            e.Property(x => x.UnitaMisura).HasMaxLength(10);
+            e.Property(x => x.Quantita).HasPrecision(10, 3);
+            e.Property(x => x.PrezzoUnitario).HasPrecision(12, 2);
+            e.Property(x => x.ScontoPercento).HasPrecision(5, 2);
+            e.Property(x => x.PercentualeIva).HasPrecision(5, 2);
+            e.Property(x => x.NaturaIva).HasMaxLength(4);
+            e.Property(x => x.RiferimentoNormativo).HasMaxLength(100);
+            e.Property(x => x.Importo).HasPrecision(12, 2);
+            e.HasOne<Fattura>().WithMany(f => f.Righe).HasForeignKey(x => x.FatturaId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Fattura>().WithMany().HasForeignKey(x => x.FatturaAccontoId).IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AliquotaIva>().WithMany().HasForeignKey(x => x.AliquotaIvaId).IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.FatturaId);
+            e.HasIndex(x => x.FatturaAccontoId);
+        });
+
+        b.Entity<Scadenza>(e =>
+        {
+            e.ToTable("Scadenze", t => t.HasCheckConstraint("CK_Scadenze_Verso", "\"Verso\" IN (1, 2)"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Verso).HasConversion<short>();
+            e.Property(x => x.Descrizione).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Importo).HasPrecision(12, 2);
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Fattura>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.FatturaId }).HasPrincipalKey(f => new { f.AziendaId, f.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Soggetto>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.SoggettoId }).HasPrincipalKey(s => new { s.AziendaId, s.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AziendaId, x.Verso, x.Data });
+            e.HasIndex(x => x.FatturaId);
+        });
+
         foreach (var clr in new[]
         {
             typeof(CategoriaArticolo), typeof(AliquotaIva), typeof(TipoLavorazione), typeof(Articolo), typeof(Soggetto),
-            typeof(ArticoloFornitore), typeof(Veicolo), typeof(DistintaBase), typeof(Preventivo), typeof(Commessa), typeof(FotoCommessa),
+            typeof(ArticoloFornitore), typeof(Veicolo), typeof(DistintaBase), typeof(Preventivo), typeof(Commessa), typeof(FotoCommessa), typeof(Fattura),
         })
         {
             b.Entity(clr).HasOne(typeof(Azienda)).WithMany().HasForeignKey(nameof(IDiAzienda.AziendaId))

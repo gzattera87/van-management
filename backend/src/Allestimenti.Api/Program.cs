@@ -98,6 +98,8 @@ gestione.MapGroup("/veicoli").MapVeicoli();
 gestione.MapGroup("/veicoli").MapCommesseVeicolo();
 gestione.MapGroup("/preventivi").MapPreventivi();
 gestione.MapGroup("/commesse").MapCommesse();
+gestione.MapGroup("/commesse").MapFatturazioneCommessa();
+gestione.MapGroup("/fatture").MapFatture();
 gestione.MapGroup("/categorie-articolo").MapCategorieArticolo();
 gestione.MapGroup("/tipi-lavorazione").MapTipiLavorazioneLettura();
 gestione.MapGroup("/aliquote-iva").MapAliquoteIvaLettura();
@@ -109,6 +111,7 @@ admin.MapGroup("/dipendenti").MapDipendenti();
 admin.MapGroup("/dipendenti").MapInvitoDipendente();
 admin.MapGroup("/impostazioni").MapImpostazioni();
 admin.MapGroup("/impostazioni").MapSpazioFoto();
+admin.MapGroup("/impostazioni").MapNumerazioneFatture();
 admin.MapGroup("/tipi-lavorazione").MapTipiLavorazione();
 admin.MapGroup("/aliquote-iva").MapAliquoteIva();
 

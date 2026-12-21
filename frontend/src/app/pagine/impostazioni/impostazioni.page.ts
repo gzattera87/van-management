@@ -22,13 +22,25 @@ import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { dataOraIt, numero } from '../../core/formati';
 import { LogoAziendaService } from '../../core/logo-azienda.service';
+import { FattureService, type NumerazioneFatture } from '../../core/fatture.service';
 import { CommesseService, type SpazioFoto } from '../../core/commesse.service';
 import type { Impostazioni, StatoBackup } from '../../core/modelli';
 import { ridimensionaLogo } from '../../core/ridimensiona-logo';
 import { SessioneService } from '../../core/sessione.service';
 import { LogoAziendaComponent } from '../shell/logo-azienda.component';
 
-type CampoTesto = Exclude<keyof Impostazioni, 'arrotondamentoMinuti' | 'oreGiornata' | 'fusoOrario'>;
+type CampoTesto =
+  | 'ragioneSociale'
+  | 'partitaIva'
+  | 'codiceFiscale'
+  | 'iban'
+  | 'sedeVia'
+  | 'sedeCap'
+  | 'sedeComune'
+  | 'sedeProvincia'
+  | 'telefono'
+  | 'email'
+  | 'pec';
 
 interface Campo {
   nome: CampoTesto;
@@ -209,6 +221,100 @@ const SEZIONI: { titolo: string; campi: Campo[] }[] = [
               data-testid="campo-ore-giornata"
             />
           </ion-item>
+          <ion-list-header>Fattura elettronica</ion-list-header>
+          <ion-item>
+            <ion-select
+              label="Regime fiscale"
+              name="regime"
+              interface="popover"
+              [(ngModel)]="f.regimeFiscale"
+              data-testid="campo-regime"
+            >
+              @for (r of regimi; track r[0]) {
+                <ion-select-option [value]="r[0]">{{ r[0] }} · {{ r[1] }}</ion-select-option>
+              }
+            </ion-select>
+          </ion-item>
+          <ion-item>
+            <ion-input
+              label="Ufficio REA (sigla provincia)"
+              labelPlacement="floating"
+              name="reaUfficio"
+              maxlength="2"
+              [(ngModel)]="f.reaUfficio"
+              data-testid="campo-rea-ufficio"
+            />
+          </ion-item>
+          <ion-item>
+            <ion-input
+              label="Numero REA"
+              labelPlacement="floating"
+              name="reaNumero"
+              maxlength="20"
+              [(ngModel)]="f.reaNumero"
+              data-testid="campo-rea-numero"
+            />
+          </ion-item>
+          <ion-item>
+            <ion-input
+              label="Capitale sociale"
+              labelPlacement="floating"
+              name="capitale"
+              type="number"
+              inputmode="decimal"
+              min="0"
+              step="0.01"
+              [(ngModel)]="f.capitaleSociale"
+              data-testid="campo-capitale"
+            />
+          </ion-item>
+          <ion-item>
+            <ion-select
+              label="Socio unico"
+              name="socioUnico"
+              interface="popover"
+              [(ngModel)]="f.socioUnico"
+              data-testid="campo-socio-unico"
+            >
+              <ion-select-option [value]="null">Non indicato</ion-select-option>
+              <ion-select-option [value]="true">Socio unico</ion-select-option>
+              <ion-select-option [value]="false">Più soci</ion-select-option>
+            </ion-select>
+          </ion-item>
+          <ion-item>
+            <ion-select
+              label="In liquidazione"
+              name="liquidazione"
+              interface="popover"
+              [(ngModel)]="f.inLiquidazione"
+              data-testid="campo-liquidazione"
+            >
+              <ion-select-option [value]="false">No</ion-select-option>
+              <ion-select-option [value]="true">Sì</ion-select-option>
+            </ion-select>
+          </ion-item>
+          <ion-item>
+            <ion-input
+              label="Prefisso del numero fattura"
+              labelPlacement="floating"
+              name="prefisso"
+              maxlength="6"
+              [(ngModel)]="f.prefissoFattura"
+              data-testid="campo-prefisso"
+            />
+          </ion-item>
+          <ion-item>
+            <ion-input
+              label="Giorni di pagamento predefiniti"
+              labelPlacement="floating"
+              name="giorniPagamento"
+              type="number"
+              min="0"
+              max="365"
+              [(ngModel)]="f.giorniPagamento"
+              data-testid="campo-giorni-pagamento"
+            />
+          </ion-item>
         </ion-list>
         @if (errore()) {
           <ion-text color="danger"
@@ -217,7 +323,42 @@ const SEZIONI: { titolo: string; campi: Campo[] }[] = [
         }
         <ion-button expand="block" type="submit" [disabled]="inCorso()" data-testid="salva">Salva</ion-button>
       </form>
-    } @else if (errore()) {
+    }
+
+    @if (num(); as n) {
+      <ion-list lines="full" data-testid="sezione-numerazione">
+        <ion-list-header>Numerazione delle fatture {{ n.anno }}</ion-list-header>
+        <ion-item>
+          <ion-input
+            label="Ultimo numero già usato"
+            labelPlacement="floating"
+            type="number"
+            min="0"
+            [disabled]="!n.modificabile"
+            [(ngModel)]="ultimoNumero"
+            name="ultimoNumero"
+            data-testid="campo-ultimo-numero"
+          />
+        </ion-item>
+        @if (!n.modificabile) {
+          <ion-note>Già emessa una fattura quest'anno: il numero non si cambia più.</ion-note>
+        }
+      </ion-list>
+      @if (erroreNumero()) {
+        <ion-text color="danger"
+          ><p role="alert" data-testid="errore-numero">{{ erroreNumero() }}</p></ion-text
+        >
+      }
+      <ion-button
+        fill="outline"
+        (click)="salvaNumero()"
+        [disabled]="inCorso() || !n.modificabile"
+        data-testid="salva-numero"
+      >
+        Salva la numerazione
+      </ion-button>
+    }
+    @if (!form() && errore()) {
       <ion-text color="danger"
         ><p role="alert" data-testid="errore">{{ errore() }}</p></ion-text
       >
@@ -227,6 +368,7 @@ const SEZIONI: { titolo: string; campi: Campo[] }[] = [
 export class ImpostazioniPage implements ViewWillEnter {
   private readonly api = inject(AnagraficheService);
   private readonly commesse = inject(CommesseService);
+  private readonly fatture = inject(FattureService);
   private readonly sessione = inject(SessioneService);
   readonly azienda = inject(AziendaCorrenteService);
   private readonly loghi = inject(LogoAziendaService);
@@ -235,6 +377,15 @@ export class ImpostazioniPage implements ViewWillEnter {
 
   readonly sezioni = SEZIONI;
   readonly passi = [5, 10, 15, 30];
+  readonly regimi: [string, string][] = [
+    ['RF01', 'Ordinario'],
+    ['RF02', 'Contribuenti minimi'],
+    ['RF04', 'Agricoltura e attività connesse'],
+    ['RF19', 'Forfettario'],
+  ];
+  readonly num = signal<NumerazioneFatture | null>(null);
+  readonly erroreNumero = signal('');
+  ultimoNumero: number | null = null;
   readonly form = signal<Impostazioni | null>(null);
   readonly backup = signal<StatoBackup | null>(null);
   readonly spazio = signal<SpazioFoto | null>(null);
@@ -274,6 +425,31 @@ export class ImpostazioniPage implements ViewWillEnter {
     // Lo stato del backup è informativo: se non si legge, il resto della pagina funziona.
     this.backup.set(await this.api.statoBackup().catch(() => null));
     this.spazio.set(await this.commesse.spazioFoto().catch(() => null));
+    this.num.set(null);
+    this.erroreNumero.set('');
+    const n = await this.fatture.numerazione(new Date().getFullYear()).catch(() => null);
+    this.ultimoNumero = n?.ultimoNumero ?? null;
+    this.num.set(n);
+  }
+
+  async salvaNumero() {
+    const n = this.num();
+    const v = numero(this.ultimoNumero);
+    if (!n) return;
+    if (v === null || v < 0 || !Number.isInteger(v)) {
+      this.erroreNumero.set('Indica un numero intero, zero se non hai ancora emesso fatture');
+      return;
+    }
+    this.erroreNumero.set('');
+    this.inCorso.set(true);
+    try {
+      this.num.set(await this.fatture.impostaNumerazione(n.anno, v));
+      await this.avvisa('Numerazione salvata');
+    } catch (e) {
+      this.erroreNumero.set(messaggioErroreApi(e));
+    } finally {
+      this.inCorso.set(false);
+    }
   }
 
   async salva(f: Impostazioni) {
@@ -285,6 +461,11 @@ export class ImpostazioniPage implements ViewWillEnter {
       for (const { campi } of SEZIONI)
         for (const { nome } of campi) if (nome !== 'ragioneSociale') dati[nome] = dati[nome]?.trim() || null;
       dati.notePiePagina = dati.notePiePagina?.trim() || null;
+      dati.reaUfficio = dati.reaUfficio?.trim() || null;
+      dati.reaNumero = dati.reaNumero?.trim() || null;
+      dati.prefissoFattura = dati.prefissoFattura?.trim() || null;
+      dati.capitaleSociale = numero(dati.capitaleSociale);
+      dati.giorniPagamento = numero(dati.giorniPagamento);
       dati.ragioneSociale = dati.ragioneSociale.trim();
       this.form.set(await this.api.salvaImpostazioni(dati));
       // Il nome dell'azienda compare nella barra: si rilegge /me se è cambiato.

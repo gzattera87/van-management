@@ -6,7 +6,7 @@ import { messaggioErroreApi } from '../core/errori';
 /** Parte comune delle schede dell'area Gestione: errore, attesa, avvisi e conferma delle eliminazioni. */
 @Directive()
 export abstract class Scheda {
-  private readonly alert = inject(AlertController);
+  protected readonly alert = inject(AlertController);
   private readonly toast = inject(ToastController);
 
   readonly errore = signal('');
