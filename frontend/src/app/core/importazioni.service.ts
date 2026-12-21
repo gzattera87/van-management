@@ -7,10 +7,31 @@ import { AziendaCorrenteService } from './azienda-corrente.service';
 import { nomeDaContentDisposition, scaricaFile } from './file';
 
 /** Anagrafiche importabili da Excel (segmento della rotta dell'API). */
-export type Anagrafica = 'dipendenti' | 'unita-misura' | 'articoli' | 'clienti' | 'fornitori';
+export type Anagrafica =
+  | 'dipendenti'
+  | 'unita-misura'
+  | 'articoli'
+  | 'clienti'
+  | 'fornitori'
+  | 'categorie'
+  | 'tipi-lavorazione'
+  | 'aliquote-iva';
 
-export const ANAGRAFICHE: Record<Anagrafica, { titolo: string; plurale: string; singolare: string }> = {
-  dipendenti: { titolo: 'dipendenti', plurale: 'dipendenti importati', singolare: 'dipendente importato' },
+interface InfoAnagrafica {
+  titolo: string;
+  plurale: string;
+  singolare: string;
+  /** Le crea solo l'Amministratore, quindi solo lui le importa. */
+  soloAmministratore?: boolean;
+}
+
+export const ANAGRAFICHE: Record<Anagrafica, InfoAnagrafica> = {
+  dipendenti: {
+    titolo: 'dipendenti',
+    plurale: 'dipendenti importati',
+    singolare: 'dipendente importato',
+    soloAmministratore: true,
+  },
   'unita-misura': {
     titolo: 'unità di misura',
     plurale: 'unità di misura importate',
@@ -19,6 +40,19 @@ export const ANAGRAFICHE: Record<Anagrafica, { titolo: string; plurale: string; 
   articoli: { titolo: 'articoli', plurale: 'articoli importati', singolare: 'articolo importato' },
   clienti: { titolo: 'clienti', plurale: 'clienti importati', singolare: 'cliente importato' },
   fornitori: { titolo: 'fornitori', plurale: 'fornitori importati', singolare: 'fornitore importato' },
+  categorie: { titolo: 'categorie di articolo', plurale: 'categorie importate', singolare: 'categoria importata' },
+  'tipi-lavorazione': {
+    titolo: 'tipi di lavorazione',
+    plurale: 'tipi di lavorazione importati',
+    singolare: 'tipo di lavorazione importato',
+    soloAmministratore: true,
+  },
+  'aliquote-iva': {
+    titolo: 'aliquote IVA',
+    plurale: 'aliquote IVA importate',
+    singolare: 'aliquota IVA importata',
+    soloAmministratore: true,
+  },
 };
 
 export function anagraficaValida(x: string | null): x is Anagrafica {

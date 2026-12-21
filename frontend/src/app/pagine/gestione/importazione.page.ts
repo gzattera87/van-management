@@ -221,6 +221,7 @@ export class ImportazionePage {
     // Clienti e fornitori sono schede dello stesso elenco.
     if (a === 'clienti') return '/gestione/soggetti';
     if (a === 'fornitori') return '/gestione/soggetti?ruolo=fornitore';
+    if (a === 'categorie') return '/gestione/categorie-articolo';
     return a ? `/gestione/${a}` : '/';
   });
   readonly anteprima = signal<AnteprimaImportazione | null>(null);

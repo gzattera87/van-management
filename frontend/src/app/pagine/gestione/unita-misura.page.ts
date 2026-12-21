@@ -1,6 +1,6 @@
 import { Component, inject, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IonButton, IonContent, type ViewWillEnter } from '@ionic/angular';
+import { IonBackButton, IonButton, IonButtons, IonContent, type ViewWillEnter } from '@ionic/angular';
 
 import { AnagraficheService } from '../../core/anagrafiche.service';
 import { messaggioErroreApi } from '../../core/errori';
@@ -9,9 +9,12 @@ import { Colonna, ElencoComponent } from '../../shared/elenco/elenco.component';
 
 @Component({
   selector: 'app-unita-misura',
-  imports: [IonContent, IonButton, RouterLink, ElencoComponent],
+  imports: [IonContent, IonButtons, IonBackButton, IonButton, RouterLink, ElencoComponent],
   template: `
     <ion-content class="ion-padding">
+      <ion-buttons>
+        <ion-back-button defaultHref="/gestione/configurazione" text="Configurazione" />
+      </ion-buttons>
       <h1>Unità di misura</h1>
       <ion-button routerLink="/gestione/unita-misura/nuova" data-testid="nuovo">Nuova unità</ion-button>
       <ion-button fill="outline" routerLink="/gestione/importa/unita-misura" data-testid="importa-excel">

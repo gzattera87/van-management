@@ -1,10 +1,12 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import {
+  IonButton,
   IonButtons,
   IonContent,
   IonHeader,
+  IonIcon,
   IonItem,
   IonLabel,
   IonList,
@@ -20,6 +22,8 @@ import {
   ToastController,
   MenuController,
 } from '@ionic/angular';
+import { addIcons } from 'ionicons';
+import { chevronBackOutline, chevronForwardOutline } from 'ionicons/icons';
 import { filter, map } from 'rxjs';
 
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
@@ -27,6 +31,9 @@ import { SbloccoService } from '../../core/sblocco.service';
 import { SessioneService } from '../../core/sessione.service';
 import { UscitaService } from '../../core/uscita.service';
 import { LogoAziendaComponent } from './logo-azienda.component';
+
+/** Chiave del dispositivo: la scelta non va al server e vale per tutte le aziende. */
+export const CHIAVE_MENU_COMPRESSO = 'menu-compresso';
 
 interface Voce {
   percorso: string;
@@ -52,7 +59,9 @@ interface Voce {
     IonList,
     IonItem,
     IonLabel,
+    IonButton,
     IonButtons,
+    IonIcon,
     IonMenuButton,
     IonSelect,
     IonSelectOption,
@@ -75,13 +84,22 @@ interface Voce {
     app-logo-azienda {
       margin-inline-end: 4px;
     }
+    /* Il pulsante serve solo dove il menu può stare affiancato (da 992 px). */
+    .comprimi {
+      display: none;
+    }
+    @media (min-width: 992px) {
+      .comprimi {
+        display: inline-flex;
+      }
+    }
     ion-item.attiva {
       --color: var(--ion-color-primary);
       font-weight: 600;
     }
   `,
   template: `
-    <ion-split-pane contentId="principale" [when]="area() === 'gestione' ? 'lg' : false">
+    <ion-split-pane contentId="principale" [when]="area() === 'gestione' && !menuCompresso() ? 'lg' : false">
       <ion-menu contentId="principale">
         <ion-header
           ><ion-toolbar><ion-title>Menu</ion-title></ion-toolbar></ion-header
@@ -119,7 +137,22 @@ interface Voce {
       <div class="ion-page" id="principale">
         <ion-header>
           <ion-toolbar color="primary">
-            <ion-buttons slot="start"><ion-menu-button data-testid="apri-menu" /></ion-buttons>
+            <ion-buttons slot="start">
+              <ion-menu-button data-testid="apri-menu" />
+              @if (area() === 'gestione') {
+                <ion-button
+                  class="comprimi"
+                  data-testid="comprimi-menu"
+                  [attr.aria-label]="menuCompresso() ? 'Riapri il menu laterale' : 'Comprimi il menu laterale'"
+                  (click)="commutaMenu()"
+                >
+                  <ion-icon
+                    slot="icon-only"
+                    [name]="menuCompresso() ? 'chevron-forward-outline' : 'chevron-back-outline'"
+                  />
+                </ion-button>
+              }
+            </ion-buttons>
             <app-logo-azienda
               slot="start"
               [aziendaId]="azienda.aziendaId()"
@@ -199,6 +232,23 @@ export class ShellPage {
     return voci;
   });
 
+  readonly menuCompresso = signal(leggiCompresso());
+
+  constructor() {
+    addIcons({ chevronBackOutline, chevronForwardOutline });
+  }
+
+  /** Comprime o riapre il menu affiancato e ricorda la scelta sul dispositivo. */
+  commutaMenu() {
+    const valore = !this.menuCompresso();
+    this.menuCompresso.set(valore);
+    try {
+      localStorage.setItem(CHIAVE_MENU_COMPRESSO, valore ? '1' : '0');
+    } catch {
+      // Archivio non disponibile (navigazione privata): la scelta vale per la sessione.
+    }
+  }
+
   /** Non fa nulla se il menu è affiancato o già chiuso: a differenza di un "toggle", non lo apre mai. */
   chiudiMenu() {
     void this.menu.close();
@@ -235,5 +285,13 @@ export class ShellPage {
   async esci() {
     await this.menu.close();
     await this.uscita.esegui();
+  }
+}
+
+function leggiCompresso(): boolean {
+  try {
+    return localStorage.getItem(CHIAVE_MENU_COMPRESSO) === '1';
+  } catch {
+    return false;
   }
 }

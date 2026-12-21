@@ -20,6 +20,9 @@ import { ElencoComponent } from '../../shared/elenco/elenco.component';
       <h1>Aliquote IVA</h1>
       @if (azienda.amministratore()) {
         <ion-button routerLink="/gestione/aliquote-iva/nuova" data-testid="nuovo">Nuova aliquota</ion-button>
+        <ion-button fill="outline" routerLink="/gestione/importa/aliquote-iva" data-testid="importa-excel">
+          Importa da Excel
+        </ion-button>
       }
       <app-elenco
         [colonne]="colonne"

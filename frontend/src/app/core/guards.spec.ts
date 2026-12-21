@@ -42,6 +42,8 @@ describe('pagine per ruolo', () => {
     expect(esito(soloAmministratore)).toBe(true);
     expect(esito(soloOfficina)).toBe(true);
     expect(esito(importazionePermessa, { anagrafica: 'dipendenti' })).toBe(true);
+    expect(esito(importazionePermessa, { anagrafica: 'aliquote-iva' })).toBe(true);
+    expect(esito(importazionePermessa, { anagrafica: 'tipi-lavorazione' })).toBe(true);
   });
 
   it('Amministratore che non registra ore: niente Officina', async () => {
@@ -57,6 +59,9 @@ describe('pagine per ruolo', () => {
     expect(esito(soloOfficina)).toBe('/gestione');
     expect(esito(importazionePermessa, { anagrafica: 'unita-misura' })).toBe(true);
     expect(esito(importazionePermessa, { anagrafica: 'dipendenti' })).toBe('/gestione');
+    expect(esito(importazionePermessa, { anagrafica: 'aliquote-iva' })).toBe('/gestione');
+    expect(esito(importazionePermessa, { anagrafica: 'tipi-lavorazione' })).toBe('/gestione');
+    expect(esito(importazionePermessa, { anagrafica: 'categorie' })).toBe(true);
   });
 
   it('Operatore: ogni pagina di Gestione riporta in Officina', async () => {

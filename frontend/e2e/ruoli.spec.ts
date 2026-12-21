@@ -197,3 +197,13 @@ test('A 360 px l’elenco è fatto di schede, senza scorrimento orizzontale', as
   });
   expect(larghezze[0]).toBeLessThanOrEqual(larghezze[1]);
 });
+
+test('Unità di misura: «Indietro» riporta alla Configurazione, anche da apertura diretta', async ({ page }) => {
+  await accedi(page, [azienda(1, 'Ufficio')], '/gestione/unita-misura');
+  await page.locator('app-unita-misura ion-back-button').click();
+  await expect(page).toHaveURL(/\/gestione\/configurazione$/);
+
+  await page.getByTestId('menu-configurazione').click();
+  await page.goto('/gestione/unita-misura');
+  await expect(page.locator('app-unita-misura ion-back-button')).toBeVisible();
+});

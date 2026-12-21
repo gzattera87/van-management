@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import {
   IonBackButton,
   IonBadge,
@@ -30,6 +31,7 @@ import { Scheda } from '../../shared/scheda';
   selector: 'app-categorie',
   imports: [
     FormsModule,
+    RouterLink,
     IonHeader,
     IonToolbar,
     IonButtons,
@@ -67,6 +69,9 @@ import { Scheda } from '../../shared/scheda';
           ><p role="alert" data-testid="errore">{{ errore() }}</p></ion-text
         >
       }
+      <ion-button fill="outline" routerLink="/gestione/importa/categorie" data-testid="importa-excel">
+        Importa da Excel
+      </ion-button>
       <ion-toggle [checked]="disattivate()" (ionChange)="mostraDisattivate($event.detail.checked)"
         >Mostra disattivate</ion-toggle
       >

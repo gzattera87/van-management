@@ -13,10 +13,14 @@ public static class ImportazioniEndpoints
     public static void MapImportazioni(this RouteGroupBuilder g)
     {
         // Rotte letterali: un'anagrafica non prevista non corrisponde a nessuna rotta (404).
-        // I dipendenti li crea solo l'Amministratore, anche se importati.
-        Mappa(g.MapGroup("").RequireAuthorization(Auth.Policy.Amministratore), () => new TracciatoDipendenti());
+        // Come i dipendenti, anche aliquote IVA e tipi di lavorazione li crea solo l'Amministratore.
+        var admin = g.MapGroup("").RequireAuthorization(Auth.Policy.Amministratore);
+        Mappa(admin, () => new TracciatoDipendenti());
+        Mappa(admin, () => new TracciatoTipiLavorazione());
+        Mappa(admin, () => new TracciatoAliquoteIva());
         Mappa(g, () => new TracciatoUnitaMisura());
         Mappa(g, () => new TracciatoArticoli());
+        Mappa(g, () => new TracciatoCategorie());
         Mappa(g, () => new TracciatoSoggetti(fornitori: false));
         Mappa(g, () => new TracciatoSoggetti(fornitori: true));
     }

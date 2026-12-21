@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from './auth.service';
 import { AziendaCorrenteService } from './azienda-corrente.service';
+import { ANAGRAFICHE, anagraficaValida } from './importazioni.service';
 import { prendiInvitoInSospeso } from './invito-in-sospeso';
 import { SessioneService } from './sessione.service';
 
@@ -54,9 +55,11 @@ export const soloOfficina: CanActivateFn = () => inject(AziendaCorrenteService).
 
 export const soloGestore: CanActivateFn = () => inject(SessioneService).gestore() || versoPaginaIniziale();
 
-/** I dipendenti li importa solo l'Amministratore; il resto anche l'Ufficio. */
+/** Le anagrafiche che crea solo l'Amministratore le importa solo lui; il resto anche l'Ufficio. */
 export const importazionePermessa: CanActivateFn = (route) => {
   const azienda = inject(AziendaCorrenteService);
-  const permessa = route.paramMap.get('anagrafica') === 'dipendenti' ? azienda.amministratore() : azienda.gestione();
+  const anagrafica = route.paramMap.get('anagrafica');
+  const soloAmministratore = anagraficaValida(anagrafica) && !!ANAGRAFICHE[anagrafica].soloAmministratore;
+  const permessa = soloAmministratore ? azienda.amministratore() : azienda.gestione();
   return permessa || versoPaginaIniziale();
 };

@@ -87,6 +87,27 @@ describe('ImportazionePage', () => {
     expect(el().querySelector('[data-testid="esito"]')?.textContent).toContain('1 unità di misura importata');
   });
 
+  it('importa le categorie di articolo e torna alle categorie', async () => {
+    await monta('categorie');
+    expect(el().textContent).toContain('Importa categorie di articolo');
+    expect(pagina.elenco()).toBe('/gestione/categorie-articolo');
+    await caricaAnteprima(anteprima([valido(2)]));
+    servizio.conferma.mockResolvedValue({ creati: 1 });
+    await pagina.importa();
+    expect(servizio.conferma).toHaveBeenCalledWith('categorie', [{ riga: 2, nome: 'Riga 2' }]);
+    fixture.detectChanges();
+    expect(el().querySelector('[data-testid="esito"]')?.textContent).toContain('1 categoria importata');
+  });
+
+  it.each([
+    ['tipi-lavorazione', 'Importa tipi di lavorazione', '/gestione/tipi-lavorazione'],
+    ['aliquote-iva', 'Importa aliquote IVA', '/gestione/aliquote-iva'],
+  ])('titolo ed elenco di %s', async (anagrafica, titolo, elenco) => {
+    await monta(anagrafica);
+    expect(el().textContent).toContain(titolo);
+    expect(pagina.elenco()).toBe(elenco);
+  });
+
   it('elementi validi preselezionati: Importa abilitato e conferma solo dei dati scelti', async () => {
     await monta();
     await caricaAnteprima(anteprima([valido(2), valido(3), giaPresente(4)]));
