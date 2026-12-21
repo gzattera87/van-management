@@ -170,7 +170,19 @@ export const routes: Routes = [
         canActivate: [soloOfficina],
         loadComponent: () => import('./pagine/officina/officina.page').then((m) => m.OfficinaPage),
         children: [
-          { path: '', pathMatch: 'full', redirectTo: 'lavori' },
+          { path: '', pathMatch: 'full', redirectTo: 'oggi' },
+          {
+            path: 'oggi',
+            loadComponent: () => import('./pagine/officina/oggi-officina.page').then((m) => m.OggiOfficinaPage),
+          },
+          {
+            path: 'registra',
+            loadComponent: () => import('./pagine/officina/registra-ore.page').then((m) => m.RegistraOrePage),
+          },
+          {
+            path: 'storico',
+            loadComponent: () => import('./pagine/officina/storico-officina.page').then((m) => m.StoricoOfficinaPage),
+          },
           {
             path: 'lavori',
             loadComponent: () => import('./pagine/officina/lavori-officina.page').then((m) => m.LavoriOfficinaPage),

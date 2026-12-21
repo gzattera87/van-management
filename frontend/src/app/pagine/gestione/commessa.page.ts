@@ -23,6 +23,7 @@ import { Scheda } from '../../shared/scheda';
 import { CommessaAccontiComponent } from './commessa-acconti.component';
 import { CommessaFatturazioneComponent } from './commessa-fatturazione.component';
 import { CommessaFasiComponent } from './commessa-fasi.component';
+import { CommessaOreComponent } from './commessa-ore.component';
 
 interface Azione {
   stato: StatoCommessa;
@@ -66,6 +67,7 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
     IonBadge,
     IonText,
     CommessaFasiComponent,
+    CommessaOreComponent,
     CommessaAccontiComponent,
     CommessaFatturazioneComponent,
     FotoCommessaComponent,
@@ -223,6 +225,7 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
         }
 
         <app-commessa-fasi [commessa]="c" (aggiornata)="aggiorna($event)" />
+        <app-commessa-ore [commessaId]="c.id" />
         <app-commessa-acconti [commessa]="c" (aggiornata)="aggiorna($event)" />
         <app-commessa-fatturazione [commessaId]="c.id" [stato]="c.stato" />
 

@@ -26,6 +26,9 @@ builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<CacheAccessi>();
 builder.Services.AddScoped<IDatiInizialiAzienda, DatiInizialiAzienda>();
 builder.Services.AddScoped<IVerificaUtilizzo, VerificaUtilizzo>();
+builder.Services.AddScoped<IStatoPeriodo, StatoPeriodoDb>();
+builder.Services.AddScoped<VerificaMeseService>();
+builder.Services.AddScoped<ProspettoOreBuilder>();
 builder.Services.AddArchivioFile(cfg);
 builder.Services.AddSingleton<IGeneratorePdf, GeneratorePdfQuestPdf>();
 builder.Services.ConfigureHttpJsonOptions(o =>
@@ -82,6 +85,8 @@ var admin = azienda.MapGroup("/admin").RequireAuthorization(Policy.Amministrator
 azienda.MapContesto();
 azienda.MapLogo();
 azienda.MapGroup("/commesse").MapLavoriOfficina();
+azienda.MapGroup("/ore").MapOre();
+azienda.MapGroup("/assenze").MapAssenze();
 
 // Amministratore e Ufficio.
 gestione.MapContesto();
@@ -99,6 +104,8 @@ gestione.MapGroup("/veicoli").MapCommesseVeicolo();
 gestione.MapGroup("/preventivi").MapPreventivi();
 gestione.MapGroup("/commesse").MapCommesse();
 gestione.MapGroup("/commesse").MapFatturazioneCommessa();
+gestione.MapGroup("/commesse").MapOreCommessa();
+gestione.MapGroup("/assenze").MapAssenzeGestione();
 gestione.MapGroup("/fatture").MapFatture();
 gestione.MapGroup("/categorie-articolo").MapCategorieArticolo();
 gestione.MapGroup("/tipi-lavorazione").MapTipiLavorazioneLettura();
@@ -113,6 +120,10 @@ admin.MapGroup("/impostazioni").MapImpostazioni();
 admin.MapGroup("/impostazioni").MapSpazioFoto();
 admin.MapGroup("/impostazioni").MapNumerazioneFatture();
 admin.MapGroup("/tipi-lavorazione").MapTipiLavorazione();
+admin.MapGroup("/ore").MapOreAdmin();
+admin.MapGroup("/assenze").MapAssenzeAdmin();
+admin.MapGroup("/periodi").MapPeriodi();
+admin.MapGroup("/prospetto-ore").MapProspettoOre();
 admin.MapGroup("/aliquote-iva").MapAliquoteIva();
 
 app.Run();

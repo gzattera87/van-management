@@ -40,6 +40,10 @@ public class AllestimentiDbContext(
     public DbSet<Fattura> Fatture => Set<Fattura>();
     public DbSet<RigaFattura> RigheFattura => Set<RigaFattura>();
     public DbSet<Scadenza> Scadenze => Set<Scadenza>();
+    public DbSet<RegistrazioneOre> RegistrazioniOre => Set<RegistrazioneOre>();
+    public DbSet<Assenza> Assenze => Set<Assenza>();
+    public DbSet<PeriodoMensile> PeriodiMensili => Set<PeriodoMensile>();
+    public DbSet<RegistroPeriodo> RegistriPeriodo => Set<RegistroPeriodo>();
 
     /// <summary>Nome della proprietà ombra xmin di <see cref="DistintaBase"/> ("Versione" è la versione della distinta).</summary>
     public const string Revisione = "Revisione";
@@ -731,6 +735,86 @@ public class AllestimentiDbContext(
             b.Entity(clr).HasOne(typeof(Dipendente)).WithMany().HasForeignKey(nameof(IConAutore.ModificatoDaId))
                 .OnDelete(DeleteBehavior.Restrict);
         }
+
+        // Ore, assenze e mesi.
+        b.Entity<RegistrazioneOre>(e =>
+        {
+            e.ToTable("RegistrazioniOre", t =>
+            {
+                t.HasCheckConstraint("CK_RegistrazioniOre_Minuti", "\"Minuti\" > 0");
+                t.HasCheckConstraint("CK_RegistrazioniOre_Fase", "\"FaseId\" IS NULL OR \"CommessaId\" IS NOT NULL");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Data).HasColumnType("date");
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.CostoOrarioApplicato).HasPrecision(12, 4);
+            e.HasOne<Dipendente>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.DipendenteId }).HasPrincipalKey(d => new { d.AziendaId, d.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Commessa>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.CommessaId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<FaseCommessa>().WithMany().HasForeignKey(x => x.FaseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<TipoLavorazione>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.TipoLavorazioneId }).HasPrincipalKey(t => new { t.AziendaId, t.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AziendaId, x.Data });
+            e.HasIndex(x => x.CommessaId);
+            e.HasIndex(x => new { x.DipendenteId, x.Data });
+            e.HasIndex(x => new { x.AziendaId, x.ChiaveClient }).IsUnique().HasFilter("\"ChiaveClient\" IS NOT NULL");
+        });
+
+        b.Entity<Assenza>(e =>
+        {
+            e.ToTable("Assenze", t =>
+            {
+                t.HasCheckConstraint("CK_Assenze_Tipo", "\"Tipo\" IN (1, 2, 3, 4, 5)");
+                t.HasCheckConstraint("CK_Assenze_Minuti",
+                    "(\"GiornataIntera\" AND \"Minuti\" IS NULL) OR (NOT \"GiornataIntera\" AND \"Minuti\" > 0)");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Data).HasColumnType("date");
+            e.Property(x => x.Tipo).HasConversion<short>();
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.HasOne<Dipendente>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.DipendenteId }).HasPrincipalKey(d => new { d.AziendaId, d.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AziendaId, x.Data });
+            e.HasIndex(x => new { x.DipendenteId, x.Data });
+        });
+
+        b.Entity<PeriodoMensile>(e =>
+        {
+            e.ToTable("PeriodiMensili", t =>
+            {
+                t.HasCheckConstraint("CK_PeriodiMensili_Stato", "\"Stato\" IN (1, 2, 3)");
+                t.HasCheckConstraint("CK_PeriodiMensili_Mese", "\"Mese\" BETWEEN 1 AND 12");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Stato).HasConversion<short>();
+            e.Property(x => x.ChiusoIl).HasColumnType("timestamptz");
+            e.Property(x => x.AnomalieIgnorate).HasColumnType("text[]");
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ChiusoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AziendaId, x.Anno, x.Mese }).IsUnique();
+        });
+
+        b.Entity<RegistroPeriodo>(e =>
+        {
+            e.ToTable("RegistriPeriodo");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.DaStato).HasConversion<short>();
+            e.Property(x => x.AStato).HasConversion<short>();
+            e.Property(x => x.Motivo).HasMaxLength(500);
+            e.Property(x => x.CreatoIl).HasColumnType("timestamptz");
+            e.HasOne<PeriodoMensile>().WithMany(p => p.Registro).HasForeignKey(x => x.PeriodoMensileId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.DipendenteId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.PeriodoMensileId);
+        });
 
         // Audit: timestamptz su ogni tabella; filtro per azienda su ogni IDiAzienda.
         foreach (var et in b.Model.GetEntityTypes())

@@ -219,6 +219,7 @@ export class ShellPage {
         voce('/gestione/fatture', 'Fatture', 'menu-fatture');
       }
       if (admin) voce('/gestione/dipendenti', 'Dipendenti', 'menu-dipendenti');
+      if (admin) voce('/gestione/ore', 'Ore e mesi', 'menu-ore');
       if (this.azienda.gestione()) {
         voce('/gestione/articoli', 'Articoli', 'menu-articoli');
         voce('/gestione/configurazione', 'Configurazione', 'menu-configurazione');
