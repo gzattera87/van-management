@@ -1,24 +1,44 @@
-import { Component } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { IonIcon, IonLabel, IonTabBar, IonTabButton, IonTabs } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { hammerOutline } from 'ionicons/icons';
+import { calendarOutline, hammerOutline, timeOutline } from 'ionicons/icons';
 
-/** Area Officina: schede in basso. Le altre funzioni di lavoro arriveranno in seguito. */
+import { CodaService } from '../../core/coda.service';
+import { SincronizzazioneService } from '../../core/sincronizzazione.service';
+import { BarraStatoComponent } from '../../shared/barra-stato.component';
+
+/** Area Officina: schede in basso (Oggi, Lavori, Storico) e barra di stato della rete e della coda. */
 @Component({
   selector: 'app-officina',
-  imports: [IonTabs, IonTabBar, IonTabButton, IonIcon, IonLabel],
+  imports: [IonTabs, IonTabBar, IonTabButton, IonIcon, IonLabel, BarraStatoComponent],
   template: `
+    <app-barra-stato />
     <ion-tabs>
       <ion-tab-bar slot="bottom">
+        <ion-tab-button tab="oggi" data-testid="scheda-oggi">
+          <ion-icon name="time-outline" /><ion-label>Oggi</ion-label>
+        </ion-tab-button>
         <ion-tab-button tab="lavori" data-testid="scheda-lavori">
           <ion-icon name="hammer-outline" /><ion-label>Lavori</ion-label>
+        </ion-tab-button>
+        <ion-tab-button tab="storico" data-testid="scheda-storico">
+          <ion-icon name="calendar-outline" /><ion-label>Storico</ion-label>
         </ion-tab-button>
       </ion-tab-bar>
     </ion-tabs>
   `,
 })
-export class OfficinaPage {
+export class OfficinaPage implements OnInit {
+  private readonly sync = inject(SincronizzazioneService);
+  private readonly coda = inject(CodaService);
+
   constructor() {
-    addIcons({ hammerOutline });
+    addIcons({ calendarOutline, hammerOutline, timeOutline });
+  }
+
+  ngOnInit(): void {
+    // Da qui in poi cataloghi, ore e coda seguono la rete e l'azienda.
+    this.sync.avvia();
+    void this.coda.ricarica();
   }
 }

@@ -116,6 +116,7 @@ test('Da un preventivo accettato si apre la commessa', async ({ page }) => {
       return r.fulfill({ status: 201, json: commessa });
     }
     if (percorso === 'commesse/5') return r.fulfill({ json: commessa });
+    if (percorso === 'commesse/5/ore') return r.fulfill({ json: { minuti: 0, fasi: [], persone: [], righe: [] } });
     if (percorso === 'soggetti/1/veicoli') return r.fulfill({ json: [] });
     if (percorso === 'tipi-lavorazione' || percorso === 'aliquote-iva') {
       return r.fulfill({ json: { elementi: [], totale: 0 } });

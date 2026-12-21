@@ -32,7 +32,8 @@ public sealed class VerificaUtilizzo(AllestimentiDbContext db) : IVerificaUtiliz
                 .AnyAsync(d => d.Fasi.Any(f => f.TipoLavorazioneId == id), ct)
             || await RighePreventivo.AnyAsync(r => r.TipoLavorazioneId == id, ct)
             || await db.VociBudget.AnyAsync(v => v.TipoLavorazioneId == id, ct)
-            || await db.FasiCommessa.AnyAsync(f => f.TipoLavorazioneId == id, ct),
+            || await db.FasiCommessa.AnyAsync(f => f.TipoLavorazioneId == id, ct)
+            || await db.RegistrazioniOre.AnyAsync(r => r.TipoLavorazioneId == id, ct),
         _ => false,
     };
 }
