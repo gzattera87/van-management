@@ -35,6 +35,7 @@ async function accedi(page: Page, aziende: ReturnType<typeof azienda>[], percors
     if (url.pathname.endsWith('/categorie-articolo')) return r.fulfill({ json: [] });
     if (url.pathname.endsWith('/commesse')) return r.fulfill({ json: [] });
     if (url.pathname.endsWith('/da-ricontattare')) return r.fulfill({ json: [] });
+    if (url.pathname.endsWith('/da-caricare')) return r.fulfill({ json: [] });
     return r.fulfill({ json: { elementi: [], totale: 0 } });
   });
   await page.goto(percorso);
@@ -58,6 +59,7 @@ test('Amministratore: apre la pagina iniziale della Gestione, con il menu affian
 
     'preventivi',
     'commesse',
+    'fatture',
     'dipendenti',
     'articoli',
     'configurazione',
@@ -91,6 +93,7 @@ test('Amministratore che non registra ore: niente Officina', async ({ page }) =>
 
     'preventivi',
     'commesse',
+    'fatture',
     'dipendenti',
     'articoli',
     'configurazione',
@@ -109,6 +112,7 @@ test('Ufficio: Gestione senza Dipendenti né Impostazioni', async ({ page }) => 
     'veicoli',
     'preventivi',
     'commesse',
+    'fatture',
     'articoli',
     'configurazione',
     'esci',

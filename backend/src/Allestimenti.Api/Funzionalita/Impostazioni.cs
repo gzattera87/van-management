@@ -13,7 +13,10 @@ public record ImpostazioniDto(string RagioneSociale, string? PartitaIva, string?
     string? Telefono, string? Email, string? Pec, string? Iban, string? NotePiePagina,
     short ArrotondamentoMinuti = 15, decimal OreGiornata = 8m,
     // Null in scrittura = invariato.
-    string? FusoOrario = null);
+    string? FusoOrario = null,
+    // Fattura elettronica. Il regime null in scrittura = invariato.
+    string? RegimeFiscale = null, string? ReaUfficio = null, string? ReaNumero = null, decimal? CapitaleSociale = null,
+    bool? SocioUnico = null, bool InLiquidazione = false, string? PrefissoFattura = null, short? GiorniPagamento = null);
 
 public sealed class ImpostazioniValidator : AbstractValidator<ImpostazioniDto>
 {
@@ -41,6 +44,16 @@ public sealed class ImpostazioniValidator : AbstractValidator<ImpostazioniDto>
             .WithMessage($"Valori ammessi: {string.Join(", ", Azienda.ArrotondamentiAmmessi)} minuti");
         RuleFor(x => x.OreGiornata).GreaterThan(0m).LessThanOrEqualTo(24m).WithMessage("Tra 0 e 24 ore")
             .PrecisionScale(4, 2, true).WithMessage("Al massimo 2 decimali");
+        RuleFor(x => x.RegimeFiscale).Matches(@"^RF(0[1-9]|1[0-9]|20)$").When(x => x.RegimeFiscale is not null)
+            .WithMessage("Regime fiscale non valido (da RF01 a RF20)");
+        RuleFor(x => x.ReaUfficio).Matches(@"^\s*[A-Za-z]{2}\s*$").When(x => !string.IsNullOrWhiteSpace(x.ReaUfficio))
+            .WithMessage("L'ufficio REA è la sigla di 2 lettere della provincia");
+        RuleFor(x => x.ReaNumero).MaximumLength(20);
+        RuleFor(x => x.CapitaleSociale).Importo(12, 2);
+        RuleFor(x => x.PrefissoFattura).MaximumLength(6).WithMessage("Il prefisso ha al massimo 6 caratteri")
+            .Matches(@"^[A-Za-z0-9 _.\-]*$").WithMessage("Il prefisso ammette lettere, cifre, spazio, punto e trattino");
+        RuleFor(x => x.GiorniPagamento).InclusiveBetween((short)0, (short)365).When(x => x.GiorniPagamento is not null)
+            .WithMessage("Tra 0 e 365 giorni");
         RuleFor(x => x.FusoOrario).MaximumLength(40)
             .Must(f => TimeZoneInfo.TryFindSystemTimeZoneById(f!, out _)).When(x => x.FusoOrario is not null)
             .WithMessage("Fuso orario non riconosciuto");
@@ -109,6 +122,14 @@ public static class ImpostazioniEndpoints
             a.ArrotondamentoMinuti = req.ArrotondamentoMinuti;
             a.OreGiornata = req.OreGiornata;
             if (req.FusoOrario is { } fuso) a.FusoOrario = fuso.Trim();
+            if (req.RegimeFiscale is { } regime) a.RegimeFiscale = regime;
+            a.ReaUfficio = Pulito(req.ReaUfficio)?.ToUpperInvariant();
+            a.ReaNumero = Pulito(req.ReaNumero);
+            a.CapitaleSociale = req.CapitaleSociale;
+            a.SocioUnico = req.SocioUnico;
+            a.InLiquidazione = req.InLiquidazione;
+            a.PrefissoFattura = Pulito(req.PrefissoFattura);
+            if (req.GiorniPagamento is { } giorni) a.GiorniPagamento = giorni;
             await db.SaveChangesAsync(ct);
             return Dto(a);
         }).Valida<ImpostazioniDto>();
@@ -162,7 +183,8 @@ public static class ImpostazioniEndpoints
 
     private static ImpostazioniDto Dto(Azienda a) => new(a.RagioneSociale, a.PartitaIva, a.CodiceFiscale, a.SedeVia,
         a.SedeCap, a.SedeComune, a.SedeProvincia, a.Telefono, a.Email, a.Pec, a.Iban, a.NotePiePagina,
-        a.ArrotondamentoMinuti, a.OreGiornata, a.FusoOrario);
+        a.ArrotondamentoMinuti, a.OreGiornata, a.FusoOrario, a.RegimeFiscale, a.ReaUfficio, a.ReaNumero, a.CapitaleSociale,
+        a.SocioUnico, a.InLiquidazione, a.PrefissoFattura, a.GiorniPagamento);
 }
 
 // --- Logo: lo legge ogni dipendente dell'azienda (si carica e si rimuove dalle impostazioni) ---

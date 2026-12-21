@@ -31,6 +31,19 @@ public class Azienda : IConAudit
     public const string FusoOrarioPredefinito = "Europe/Rome";
     public static readonly short[] ArrotondamentiAmmessi = [5, 10, 15, 30];
 
+    // Fattura elettronica.
+    public string RegimeFiscale { get; set; } = "RF01";
+    /// <summary>Sigla della provincia dell'ufficio del registro delle imprese.</summary>
+    public string? ReaUfficio { get; set; }
+    public string? ReaNumero { get; set; }
+    public decimal? CapitaleSociale { get; set; }
+    public bool? SocioUnico { get; set; }
+    public bool InLiquidazione { get; set; }
+    /// <summary>Premesso al numero nel documento, per esempio "FT".</summary>
+    public string? PrefissoFattura { get; set; }
+    /// <summary>Giorni di pagamento predefiniti dalla data della fattura.</summary>
+    public short GiorniPagamento { get; set; } = 30;
+
     public DateTimeOffset CreatoIl { get; set; }
     public DateTimeOffset ModificatoIl { get; set; }
 }

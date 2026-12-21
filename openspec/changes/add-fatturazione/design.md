@@ -9,6 +9,11 @@ Riferimenti, letti a dicembre 2026:
 All'inizio della change si scaricano XSD e allegato aggiornati da fatturapa.gov.it: questo documento
 riporta i controlli principali, non sostituisce l'allegato.
 
+**Schema in uso**: FatturaPA `1.2.2` (XSD ufficiale, scaricato da fatturapa.gov.it il 20 dicembre 2026; non ne esiste uno
+più recente: le specifiche tecniche 1.10 non cambiano lo schema). Il file è nel repository, in
+`backend/src/Allestimenti.Domain/FatturaPa/Schema/`, insieme a quello delle firme, ed è incorporato nell'assembly: la
+validazione non usa la rete.
+
 ## Goals / Non-Goals
 
 **Goals**: nessuna fattura con numero ma senza XML valido; stessi totali del preventivo accettato.

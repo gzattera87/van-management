@@ -18,6 +18,7 @@ const unita = () => import('./pagine/gestione/unita.page').then((m) => m.UnitaPa
 const soggetto = () => import('./pagine/gestione/soggetto.page').then((m) => m.SoggettoPage);
 const veicolo = () => import('./pagine/gestione/veicolo.page').then((m) => m.VeicoloPage);
 const commessa = () => import('./pagine/gestione/commessa.page').then((m) => m.CommessaPage);
+const fattura = () => import('./pagine/gestione/fattura.page').then((m) => m.FatturaPage);
 const preventivo = () => import('./pagine/gestione/preventivo.page').then((m) => m.PreventivoPage);
 
 export const routes: Routes = [
@@ -135,6 +136,13 @@ export const routes: Routes = [
       },
       { path: 'gestione/tipi-lavorazione/nuovo', canActivate: [soloAmministratore], loadComponent: lavorazione },
       { path: 'gestione/tipi-lavorazione/:id', canActivate: [soloGestione], loadComponent: lavorazione },
+      {
+        path: 'gestione/fatture',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/fatture.page').then((m) => m.FatturePage),
+      },
+      { path: 'gestione/fatture/nuova', canActivate: [soloGestione], loadComponent: fattura },
+      { path: 'gestione/fatture/:id', canActivate: [soloGestione], loadComponent: fattura },
       {
         path: 'gestione/aliquote-iva',
         canActivate: [soloGestione],

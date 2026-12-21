@@ -3,7 +3,8 @@ import { RouterLink } from '@angular/router';
 import { IonContent, IonItem, IonLabel, IonList, IonNote, IonText, type ViewWillEnter } from '@ionic/angular';
 
 import { messaggioErroreApi } from '../../core/errori';
-import { dataIt } from '../../core/formati';
+import { dataIt, euro } from '../../core/formati';
+import { FattureService, type DaCaricare } from '../../core/fatture.service';
 import { SoggettiService, type DaRicontattare } from '../../core/soggetti.service';
 
 /** Pagina iniziale dell'area Gestione. */
@@ -40,11 +41,34 @@ import { SoggettiService, type DaRicontattare } from '../../core/soggetti.servic
           </ion-list>
         }
       </section>
+      <section data-testid="da-caricare">
+        <h2>Da caricare sul portale</h2>
+        @if (daCaricare(); as righe) {
+          @if (!righe.length) {
+            <p>Nessuna fattura in attesa.</p>
+          }
+          <ion-list>
+            @for (x of righe; track x.id) {
+              <ion-item button [routerLink]="['/gestione/fatture', x.id]" data-testid="da-caricare-riga">
+                <ion-label class="ion-text-wrap">
+                  <h3>{{ x.numeroStampato }} · {{ x.cliente }}</h3>
+                  <p>{{ dataIt(x.data) }} · {{ euro(x.totale) }}</p>
+                </ion-label>
+                <ion-note slot="end" [color]="x.inRitardo ? 'danger' : undefined">{{ attesa(x) }}</ion-note>
+              </ion-item>
+            }
+          </ion-list>
+        }
+      </section>
     </ion-content>
   `,
 })
 export class InizioPage implements ViewWillEnter {
   private readonly api = inject(SoggettiService);
+  private readonly fatture = inject(FattureService);
+  readonly daCaricare = signal<DaCaricare[] | null>(null);
+  readonly dataIt = dataIt;
+  readonly euro = euro;
   readonly elenco = signal<DaRicontattare[] | null>(null);
   readonly errore = signal('');
 
@@ -52,11 +76,15 @@ export class InizioPage implements ViewWillEnter {
     this.errore.set('');
     try {
       this.elenco.set(await this.api.daRicontattare());
+      this.daCaricare.set(await this.fatture.daCaricare());
     } catch (e) {
       this.errore.set(messaggioErroreApi(e));
     }
   }
 
+  attesa(x: DaCaricare): string {
+    return x.giorni === 1 ? 'da 1 giorno' : `da ${x.giorni} giorni`;
+  }
   recapiti(x: DaRicontattare): string {
     return [x.telefono, x.email].filter(Boolean).join(' · ');
   }

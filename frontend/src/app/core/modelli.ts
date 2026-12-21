@@ -122,6 +122,14 @@ export interface Impostazioni {
   oreGiornata: number;
   /** Fuso orario IANA dell'azienda, es. "Europe/Rome". */
   fusoOrario?: string | null;
+  regimeFiscale?: string | null;
+  reaUfficio?: string | null;
+  reaNumero?: string | null;
+  capitaleSociale?: number | null;
+  socioUnico?: boolean | null;
+  inLiquidazione?: boolean;
+  prefissoFattura?: string | null;
+  giorniPagamento?: number | null;
 }
 
 export interface StatoBackup {

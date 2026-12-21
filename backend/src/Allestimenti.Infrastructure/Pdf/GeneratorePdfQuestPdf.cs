@@ -207,6 +207,141 @@ public sealed class GeneratorePdfQuestPdf : IGeneratorePdf
         });
     })).GeneratePdf();
 
+    public const string DicituraCortesia =
+        "Copia di cortesia priva di valore fiscale. L'originale è il file XML trasmesso tramite il Sistema di Interscambio.";
+
+    public byte[] Fattura(DocumentoFattura d) => Document.Create(documento => documento.Page(pagina =>
+    {
+        pagina.Size(PageSizes.A4);
+        pagina.Margin(36);
+        pagina.DefaultTextStyle(t => t.FontSize(9));
+
+        pagina.Header().Column(col =>
+        {
+            col.Item().Row(r =>
+            {
+                r.RelativeItem().Column(azienda =>
+                {
+                    if (d.Azienda.Logo is { } logo) azienda.Item().Height(48).Width(160).Image(logo).FitArea();
+                    azienda.Item().Text(d.Azienda.Nome).FontSize(12).Bold();
+                    foreach (var riga in d.Azienda.Righe) azienda.Item().Text(riga).FontColor(Grigio);
+                });
+                r.ConstantItem(200).AlignRight().Column(doc =>
+                {
+                    doc.Item().AlignRight().Text($"{d.Titolo} {d.Numero}").FontSize(14).Bold();
+                    doc.Item().AlignRight().Text($"Data {Data(d.Data)}");
+                });
+            });
+            col.Item().PaddingTop(10).Row(r =>
+            {
+                r.RelativeItem();
+                r.ConstantItem(240).Column(cliente =>
+                {
+                    cliente.Item().Text("Spettabile").FontColor(Grigio);
+                    cliente.Item().Text(d.Destinatario).Bold();
+                    foreach (var riga in d.RigheDestinatario) cliente.Item().Text(riga);
+                });
+            });
+            col.Item().PaddingTop(8).LineHorizontal(0.5f).LineColor(Linea);
+        });
+        pagina.Content().PaddingTop(12).Column(col =>
+        {
+            col.Spacing(10);
+            col.Item().Text(DicituraCortesia).Italic().FontColor(Grigio);
+            if (!string.IsNullOrWhiteSpace(d.Causale)) col.Item().Text(d.Causale).FontSize(11).Bold();
+            foreach (var c in d.Collegati) col.Item().Text($"{c.Descrizione}: fattura {c.Numero} del {Data(c.Data)}").FontColor(Grigio);
+
+            col.Item().Table(t =>
+            {
+                t.ColumnsDefinition(k =>
+                {
+                    k.RelativeColumn();
+                    k.ConstantColumn(28);
+                    k.ConstantColumn(40);
+                    k.ConstantColumn(68);
+                    k.ConstantColumn(34);
+                    k.ConstantColumn(30);
+                    k.ConstantColumn(72);
+                });
+                t.Header(h =>
+                {
+                    Titolo(h.Cell(), "Descrizione", false);
+                    Titolo(h.Cell(), "U.M.", false);
+                    Titolo(h.Cell(), "Q.tà", true);
+                    Titolo(h.Cell(), "Prezzo", true);
+                    Titolo(h.Cell(), "Sc. %", true);
+                    Titolo(h.Cell(), "IVA", true);
+                    Titolo(h.Cell(), "Importo", true);
+                });
+                foreach (var riga in d.Righe)
+                {
+                    if (riga.Descrittiva)
+                    {
+                        Cella(t.Cell().ColumnSpan(7)).Text(riga.Descrizione).Italic().FontColor(Grigio);
+                        continue;
+                    }
+                    Cella(t.Cell()).Text(riga.Descrizione);
+                    Cella(t.Cell()).Text(riga.Unita ?? "");
+                    Cella(t.Cell()).AlignRight().Text(Numero(riga.Quantita));
+                    Cella(t.Cell()).AlignRight().Text(Euro(riga.PrezzoUnitario));
+                    Cella(t.Cell()).AlignRight().Text(riga.ScontoPercento == 0 ? "" : Numero(riga.ScontoPercento));
+                    Cella(t.Cell()).AlignRight().Text(Numero(riga.PercentualeIva) + "%");
+                    Cella(t.Cell()).AlignRight().Text(Euro(riga.Importo));
+                }
+            });
+
+            col.Item().ShowEntire().Row(r =>
+            {
+                r.RelativeItem();
+                r.ConstantItem(260).Column(tot =>
+                {
+                    void Voce(string nome, decimal valore, bool forte = false) => tot.Item().Row(x =>
+                    {
+                        var stile = TextStyle.Default.FontSize(forte ? 12 : 9);
+                        if (forte) stile = stile.Bold();
+                        x.RelativeItem().Text(nome).Style(stile);
+                        x.ConstantItem(90).AlignRight().Text(Euro(valore)).Style(stile);
+                    });
+                    Voce("Imponibile", d.Imponibile);
+                    foreach (var iva in d.Riepilogo)
+                        Voce(iva.Natura is null
+                            ? $"IVA {Numero(iva.Percentuale)}% su {Euro(iva.Imponibile)}"
+                            : $"IVA {Numero(iva.Percentuale)}% ({iva.Natura}) su {Euro(iva.Imponibile)}", iva.Iva);
+                    tot.Item().PaddingVertical(2).LineHorizontal(0.8f).LineColor(Grigio);
+                    Voce("Totale", d.Totale, forte: true);
+                    foreach (var riferimento in d.Riepilogo.Select(x => x.Riferimento).OfType<string>().Distinct())
+                        tot.Item().PaddingTop(2).Text(riferimento).FontSize(7).FontColor(Grigio);
+                });
+            });
+
+            if (d.BolloVirtuale) col.Item().Text("Imposta di bollo assolta in modo virtuale.").FontColor(Grigio);
+            if (d.Scadenze.Count > 0)
+            {
+                col.Item().Text("Pagamento").FontColor(Grigio);
+                foreach (var s in d.Scadenze)
+                    col.Item().Row(x =>
+                    {
+                        x.RelativeItem().Text($"{d.ModalitaPagamento} · entro il {Data(s.Data)}");
+                        x.ConstantItem(90).AlignRight().Text(Euro(s.Importo));
+                    });
+            }
+            Paragrafo(col, "IBAN", d.Iban);
+            Paragrafo(col, "Note", d.Note);
+        });
+        pagina.Footer().Column(col =>
+        {
+            if (d.PiePagina is { } pie) col.Item().Text(pie).FontSize(7).FontColor(Grigio);
+            col.Item().AlignRight().Text(t =>
+            {
+                t.DefaultTextStyle(x => x.FontSize(7).FontColor(Grigio));
+                t.Span("Pagina ");
+                t.CurrentPageNumber();
+                t.Span(" di ");
+                t.TotalPages();
+            });
+        });
+    })).GeneratePdf();
+
     private static void Intestazione(IContainer c, DocumentoPreventivo d) => c.Column(col =>
     {
         col.Item().Row(r =>

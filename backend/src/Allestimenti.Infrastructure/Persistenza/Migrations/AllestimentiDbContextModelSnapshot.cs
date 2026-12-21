@@ -283,6 +283,10 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
+                    b.Property<decimal?>("CapitaleSociale")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
                     b.Property<string>("CodiceFiscale")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
@@ -301,9 +305,17 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         .HasColumnType("character varying(40)")
                         .HasDefaultValue("Europe/Rome");
 
+                    b.Property<short>("GiorniPagamento")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)30);
+
                     b.Property<string>("Iban")
                         .HasMaxLength(34)
                         .HasColumnType("character varying(34)");
+
+                    b.Property<bool>("InLiquidazione")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTimeOffset>("ModificatoIl")
                         .HasColumnType("timestamptz");
@@ -326,10 +338,29 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<string>("PrefissoFattura")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
+
                     b.Property<string>("RagioneSociale")
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
+
+                    b.Property<string>("ReaNumero")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("ReaUfficio")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<string>("RegimeFiscale")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasDefaultValue("RF01");
 
                     b.Property<string>("SedeCap")
                         .HasMaxLength(5)
@@ -347,6 +378,9 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
+                    b.Property<bool?>("SocioUnico")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Telefono")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
@@ -356,6 +390,8 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                     b.ToTable("Aziende", t =>
                         {
                             t.HasCheckConstraint("CK_Aziende_ArrotondamentoMinuti", "\"ArrotondamentoMinuti\" IN (5, 10, 15, 30)");
+
+                            t.HasCheckConstraint("CK_Aziende_GiorniPagamento", "\"GiorniPagamento\" BETWEEN 0 AND 365");
 
                             t.HasCheckConstraint("CK_Aziende_OreGiornata", "\"OreGiornata\" > 0 AND \"OreGiornata\" <= 24");
                         });
@@ -885,6 +921,152 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                     b.ToTable("FasiDistinta", null, t =>
                         {
                             t.HasCheckConstraint("CK_FasiDistinta_Minuti", "\"Minuti\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Allestimenti.Domain.Entita.Fattura", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<short>("Anno")
+                        .HasColumnType("smallint");
+
+                    b.Property<int>("AziendaId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("BolloVirtuale")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateOnly?>("CaricataIl")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Causale")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ChiavePdf")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ChiaveXml")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int?>("CommessaId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("CreatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateOnly>("Data")
+                        .HasColumnType("date");
+
+                    b.Property<string>("DatiCliente")
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset?>("EmessaIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<int?>("FatturaOrigineId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Imponibile")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<decimal>("Iva")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<string>("ModalitaPagamento")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)");
+
+                    b.Property<int?>("ModificatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("MotivoScarto")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("NomeFile")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<int?>("Numero")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("NumeroStampato")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("SoggettoId")
+                        .HasColumnType("integer");
+
+                    b.Property<short>("Stato")
+                        .HasColumnType("smallint");
+
+                    b.Property<short>("Tipo")
+                        .HasColumnType("smallint");
+
+                    b.Property<decimal>("Totale")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<uint>("Xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CommessaId");
+
+                    b.HasIndex("CreatoDaId");
+
+                    b.HasIndex("ModificatoDaId");
+
+                    b.HasIndex("AziendaId", "CommessaId");
+
+                    b.HasIndex("AziendaId", "FatturaOrigineId");
+
+                    b.HasIndex("AziendaId", "NomeFile")
+                        .IsUnique();
+
+                    b.HasIndex("AziendaId", "SoggettoId");
+
+                    b.HasIndex("AziendaId", "Anno", "Numero")
+                        .IsUnique();
+
+                    b.HasIndex("AziendaId", "Stato", "Data");
+
+                    b.ToTable("Fatture", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Fatture_Importi", "\"Imponibile\" >= 0 AND \"Iva\" >= 0 AND \"Totale\" >= 0");
+
+                            t.HasCheckConstraint("CK_Fatture_NotaCredito", "\"Tipo\" <> 3 OR \"FatturaOrigineId\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_Fatture_Numero", "\"Stato\" NOT IN (2, 3) OR \"Numero\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_Fatture_Stato", "\"Stato\" IN (1, 2, 3, 4)");
+
+                            t.HasCheckConstraint("CK_Fatture_Tipo", "\"Tipo\" IN (1, 2, 3)");
                         });
                 });
 
@@ -1419,6 +1601,88 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Allestimenti.Domain.Entita.RigaFattura", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AliquotaIvaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Descrizione")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int?>("FatturaAccontoId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("FatturaId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Importo")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("NaturaIva")
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)");
+
+                    b.Property<short>("Ordine")
+                        .HasColumnType("smallint");
+
+                    b.Property<decimal>("PercentualeIva")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<decimal>("PrezzoUnitario")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<decimal>("Quantita")
+                        .HasPrecision(10, 3)
+                        .HasColumnType("numeric(10,3)");
+
+                    b.Property<string>("RiferimentoNormativo")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("ScontoPercento")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<short>("Tipo")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("UnitaMisura")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AliquotaIvaId");
+
+                    b.HasIndex("FatturaAccontoId");
+
+                    b.HasIndex("FatturaId");
+
+                    b.ToTable("RigheFattura", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RigheFattura_Natura", "\"Tipo\" = 4 OR (\"PercentualeIva\" = 0) = (\"NaturaIva\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_RigheFattura_Tipo", "\"Tipo\" IN (1, 2, 3, 4)");
+                        });
+                });
+
             modelBuilder.Entity("Allestimenti.Domain.Entita.RigaPreventivo", b =>
                 {
                     b.Property<int>("Id")
@@ -1509,6 +1773,60 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                     b.ToTable("RighePreventivo", null, t =>
                         {
                             t.HasCheckConstraint("CK_RighePreventivo_Valori", "\"PrezzoUnitario\" >= 0 AND \"ScontoPercento\" BETWEEN 0 AND 100");
+                        });
+                });
+
+            modelBuilder.Entity("Allestimenti.Domain.Entita.Scadenza", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AziendaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateOnly>("Data")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Descrizione")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int?>("FatturaId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Importo")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<int>("SoggettoId")
+                        .HasColumnType("integer");
+
+                    b.Property<short>("Verso")
+                        .HasColumnType("smallint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FatturaId");
+
+                    b.HasIndex("AziendaId", "FatturaId");
+
+                    b.HasIndex("AziendaId", "SoggettoId");
+
+                    b.HasIndex("AziendaId", "Verso", "Data");
+
+                    b.ToTable("Scadenze", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Scadenze_Verso", "\"Verso\" IN (1, 2)");
                         });
                 });
 
@@ -2316,6 +2634,44 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Allestimenti.Domain.Entita.Fattura", b =>
+                {
+                    b.HasOne("Allestimenti.Domain.Entita.Azienda", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Allestimenti.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("CreatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Allestimenti.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("ModificatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Allestimenti.Domain.Entita.Commessa", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "CommessaId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Allestimenti.Domain.Entita.Fattura", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "FatturaOrigineId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Allestimenti.Domain.Entita.Soggetto", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "SoggettoId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Allestimenti.Domain.Entita.FotoCommessa", b =>
                 {
                     b.HasOne("Allestimenti.Domain.Entita.Azienda", null)
@@ -2507,6 +2863,25 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Allestimenti.Domain.Entita.RigaFattura", b =>
+                {
+                    b.HasOne("Allestimenti.Domain.Entita.AliquotaIva", null)
+                        .WithMany()
+                        .HasForeignKey("AliquotaIvaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Allestimenti.Domain.Entita.Fattura", null)
+                        .WithMany()
+                        .HasForeignKey("FatturaAccontoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Allestimenti.Domain.Entita.Fattura", null)
+                        .WithMany("Righe")
+                        .HasForeignKey("FatturaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Allestimenti.Domain.Entita.RigaPreventivo", b =>
                 {
                     b.HasOne("Allestimenti.Domain.Entita.AliquotaIva", null)
@@ -2534,6 +2909,28 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         .WithMany()
                         .HasForeignKey("TipoLavorazioneId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Allestimenti.Domain.Entita.Scadenza", b =>
+                {
+                    b.HasOne("Allestimenti.Domain.Entita.Azienda", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Allestimenti.Domain.Entita.Fattura", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "FatturaId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Allestimenti.Domain.Entita.Soggetto", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "SoggettoId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Allestimenti.Domain.Entita.SezionePreventivo", b =>
@@ -2662,6 +3059,11 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                 {
                     b.Navigation("Fasi");
 
+                    b.Navigation("Righe");
+                });
+
+            modelBuilder.Entity("Allestimenti.Domain.Entita.Fattura", b =>
+                {
                     b.Navigation("Righe");
                 });
 

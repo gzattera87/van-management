@@ -1,5 +1,6 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Allestimenti.Domain;
 using Allestimenti.Domain.Contesto;
 using Allestimenti.Domain.Entita;
 using Allestimenti.Infrastructure.Contesto;
@@ -28,6 +29,11 @@ public sealed class AliquotaIvaValidator : AbstractValidator<AliquotaIvaRequest>
             .WithMessage("Con percentuale 0 la natura è obbligatoria");
         RuleFor(x => x.Natura).Empty().When(x => x.Percentuale > 0)
             .WithMessage("La natura vale solo con percentuale 0");
+        RuleFor(x => x.Natura).Must(n => NatureIva.Errore(n!.Trim().ToUpperInvariant()) is null)
+            .When(x => !string.IsNullOrWhiteSpace(x.Natura) && x.Percentuale == 0)
+            .WithMessage(x => NatureIva.Errore(x.Natura!.Trim().ToUpperInvariant()) ?? "Natura non ammessa");
+        RuleFor(x => x.RiferimentoNormativo).NotEmpty().When(x => x.Percentuale == 0)
+            .WithMessage("Con percentuale 0 il riferimento normativo è obbligatorio");
         RuleFor(x => x.RiferimentoNormativo).MaximumLength(100);
     }
 }
