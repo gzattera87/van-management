@@ -20,8 +20,7 @@ public sealed class TracciatoArticoli : ITracciato<DatiArticolo>
     private Dictionary<string, int> _unita = [];
     private Dictionary<string, int> _aliquote = [];
     private int _predefinita;
-    /// <summary>Categorie attive per "nome" o "superiore/nome", in minuscolo.</summary>
-    private Dictionary<string, int> _categorie = [];
+    private readonly CategorieImportate _categorie = new();
     private IReadOnlyList<ColonnaModello> _colonne = [];
 
     public string Nome => "articoli";
@@ -44,13 +43,10 @@ public sealed class TracciatoArticoli : ITracciato<DatiArticolo>
     {
         var unita = await db.UnitaMisura.Where(x => x.Attivo).OrderBy(x => x.Ordine).ToListAsync(ct);
         var aliquote = await db.AliquoteIva.Where(x => x.Attivo).ToListAsync(ct);
-        var categorie = await db.CategorieArticolo.Where(x => x.Attivo).ToListAsync(ct);
         _unita = unita.ToDictionary(x => Formati.Chiave(x.Sigla), x => x.Id);
         _aliquote = aliquote.ToDictionary(x => Formati.Chiave(x.Codice), x => x.Id);
         _predefinita = aliquote.FirstOrDefault(x => x.Predefinita)?.Id ?? 0;
-        var nomi = categorie.ToDictionary(x => x.Id, x => x.Nome);
-        _categorie = categorie.ToDictionary(
-            x => Formati.Chiave(x.CategoriaPadreId is { } p ? $"{nomi[p]}/{x.Nome}" : x.Nome), x => x.Id);
+        await _categorie.CaricaAsync(db, ct);
         _colonne =
         [
             new("Codice", "Codice", Obbligatoria: true, Formato: Formati.Testo),
@@ -81,9 +77,6 @@ public sealed class TracciatoArticoli : ITracciato<DatiArticolo>
 
     public int[] Righe(DatiArticolo d) => [d.Riga];
 
-    /// <summary>Parti del percorso "Categoria / Sottocategoria"; vuoto se la cella è vuota.</summary>
-    private static string[] Percorso(string? categoria)
-        => Formati.Pulito(categoria) is { } c ? [.. c.Split('/').Select(p => p.Trim())] : [];
 
     private ArticoloRequest Richiesta(DatiArticolo d, int? categoriaId) => new(
         d.Codice!, d.Descrizione!, d.DescrizioneEstesa,
@@ -101,17 +94,16 @@ public sealed class TracciatoArticoli : ITracciato<DatiArticolo>
         if (sconosciuta) motivi.Add(new Motivo(d.Riga, "UnitaMisuraId", UnitaSconosciuta));
         if (req.AliquotaIvaId == 0) motivi.Add(new Motivo(d.Riga, "AliquotaIvaId", "Aliquota IVA sconosciuta"));
 
-        var percorso = Percorso(d.Categoria);
-        if (percorso.Length > 2 || percorso.Any(p => p.Length is 0 or > 60))
-            motivi.Add(new Motivo(d.Riga, "CategoriaId",
-                "Categoria: al massimo due livelli (\"Categoria / Sottocategoria\") di 60 caratteri ciascuno"));
+        var percorso = CategorieImportate.Percorso(d.Categoria);
+        if (percorso.Length > 0 && !CategorieImportate.Valido(percorso))
+            motivi.Add(new Motivo(d.Riga, "CategoriaId", CategorieImportate.ErrorePercorso));
         return motivi;
     }
 
     public string? Avviso(DatiArticolo d)
     {
-        var percorso = Percorso(d.Categoria);
-        return percorso.Length > 0 && !_categorie.ContainsKey(Formati.Chiave(string.Join('/', percorso)))
+        var percorso = CategorieImportate.Percorso(d.Categoria);
+        return percorso.Length > 0 && !_categorie.Esiste(percorso)
             ? $"La categoria \"{string.Join(" / ", percorso)}\" verrà creata"
             : null;
     }
@@ -128,27 +120,11 @@ public sealed class TracciatoArticoli : ITracciato<DatiArticolo>
 
     public async Task CreaAsync(IReadOnlyList<DatiArticolo> elementi, ContestoImportazione c, CancellationToken ct)
     {
-        var ordine = await CategorieArticoloEndpoints.ProssimoOrdineAsync(c.Db, ct);
-
-        // Ogni categoria mancante si crea una volta sola; il salvataggio intermedio sta nella transazione del motore.
-        async Task<int> CategoriaAsync(string nome, int? padreId, string chiave)
-        {
-            if (_categorie.TryGetValue(chiave, out var id)) return id;
-            var nuova = new CategoriaArticolo { Nome = nome, CategoriaPadreId = padreId, Ordine = ordine++ };
-            nuova.Firma(c.Ctx, true);
-            c.Db.CategorieArticolo.Add(nuova);
-            await c.Db.SaveChangesAsync(ct);
-            return _categorie[chiave] = nuova.Id;
-        }
+        _categorie.Ordine = await CategorieArticoloEndpoints.ProssimoOrdineAsync(c.Db, ct);
 
         foreach (var d in elementi)
         {
-            var percorso = Percorso(d.Categoria);
-            int? categoriaId = null;
-            for (var i = 0; i < percorso.Length; i++)
-                categoriaId = await CategoriaAsync(percorso[i], categoriaId,
-                    Formati.Chiave(string.Join('/', percorso.Take(i + 1))));
-
+            var categoriaId = await _categorie.AssicuraAsync(CategorieImportate.Percorso(d.Categoria), c, ct);
             var req = Richiesta(d, categoriaId);
             var x = new Articolo();
             ArticoliEndpoints.Applica(x, req, req.AliquotaIvaId!.Value);

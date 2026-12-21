@@ -21,6 +21,9 @@ import { ElencoComponent } from '../../shared/elenco/elenco.component';
       <h1>Tipi di lavorazione</h1>
       @if (azienda.amministratore()) {
         <ion-button routerLink="/gestione/tipi-lavorazione/nuovo" data-testid="nuovo">Nuova lavorazione</ion-button>
+        <ion-button fill="outline" routerLink="/gestione/importa/tipi-lavorazione" data-testid="importa-excel">
+          Importa da Excel
+        </ion-button>
       }
       <app-elenco
         [colonne]="colonne"
