@@ -269,6 +269,8 @@ public static class MagazzinoEndpoints
             if (origine.Tipo == TipoMovimento.Storno)
                 throw new MagazzinoException(Esiti.Conflitto("Uno storno non si storna: registra un nuovo movimento"));
             await registro.VerificaArticoloAsync(origine.ArticoloId, "articoloId", ct);
+            if (await db.ConsuntivoChiusoAsync(origine.CommessaId, ct))
+                throw new MagazzinoException(Esiti.Conflitto(ConsuntivoEndpoints.Chiuso));
             var saldo = await registro.BloccaAsync(origine.ArticoloId, ct);
             // Dopo il blocco: un secondo storno contemporaneo vede il primo.
             if (await db.MovimentiMagazzino.AnyAsync(m => m.StornoDiId == id, ct))

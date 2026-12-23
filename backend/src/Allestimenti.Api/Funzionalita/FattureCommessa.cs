@@ -24,6 +24,40 @@ public static class FattureCommessaEndpoints
         g.MapGet("/{id:int}/fatturazione", FatturazioneAsync);
         g.MapPost("/{id:int}/fatture/acconto", AccontoAsync).Valida<AccontoFatturaRequest>();
         g.MapPost("/{id:int}/fatture/saldo", SaldoAsync);
+        g.MapPost("/{id:int}/fatture/consuntivo", ConsuntivoAsync).Valida<FatturaConsuntivoRequest>();
+    }
+
+    /// <summary>Bozza per un Intervento senza preventivo, da ciò che si è fatto: le righe si modificano.</summary>
+    private static async Task<IResult> ConsuntivoAsync(int id, FatturaConsuntivoRequest req, AllestimentiDbContext db,
+        ContestoRichiesta ctx, IAziendaCorrente azienda, TimeProvider clock, CancellationToken ct)
+    {
+        if (await db.Commesse.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct) is not { } x) return Results.NotFound();
+        if (x.Stato == StatoCommessa.Annullata) return Esiti.Conflitto("La commessa è annullata");
+        if (x.PreventivoId is not null)
+            return Results.Problem(statusCode: 409, type: "usa-saldo",
+                title: "La commessa ha un preventivo: si fattura con gli acconti e il saldo");
+
+        var caricatore = new CaricatoreConsuntivo(db);
+        var d = (await caricatore.CaricaAsync([x], false, ct))[id];
+        if (d.Fatturato > 0) return Esiti.Conflitto("L'intervento è già stato fatturato");
+
+        var ore = await db.RegistrazioniOre.AsNoTracking().Where(r => r.CommessaId == id).ToListAsync(ct);
+        var movimenti = await db.MovimentiMagazzino.AsNoTracking().Where(m => m.CommessaId == id).ToListAsync(ct);
+        var esterni = await db.CostiCommessa.AsNoTracking().Where(c => c.CommessaId == id).OrderBy(c => c.Data)
+            .ThenBy(c => c.Id).ToListAsync(ct);
+        var proposta = caricatore.Proposta(CaricatoreConsuntivo.Cose(ore, movimenti, esterni), req.RicaricoEsterni);
+        if (proposta.Righe.Count == 0)
+            return Esiti.Conflitto("Non ci sono ore, materiali prelevati né costi esterni da fatturare");
+        if (proposta.RigheSenzaAliquota > 0) return Esiti.Conflitto("Manca l'aliquota IVA predefinita");
+
+        var oggi = await db.OggiAsync(azienda.Id, clock, ct);
+        var f = NuovaFattura(x, TipoFattura.Fattura, oggi, $"Intervento: {x.Titolo}", "MP05");
+        f.Righe.AddRange(proposta.Righe);
+        FattureEndpoints.Ricalcola(f);
+        f.Firma(ctx, true);
+        db.Fatture.Add(f);
+        if (await db.SalvaOConflittoAsync(FattureEndpoints.Cambiata, ct) is { } conflitto) return conflitto;
+        return Results.Created($"/fatture/{f.Id}", await FattureEndpoints.SchedaAsync(db, f.Id, ct));
     }
 
     private sealed record Lavori(List<RigaFattura> Righe, List<QuotaIva> Lordo, List<QuotaIva> Imponibile);
@@ -86,7 +120,7 @@ public static class FattureCommessaEndpoints
 
     private static string? MotivoNonFatturabile(Commessa x)
         => x.Stato == StatoCommessa.Annullata ? "La commessa è annullata"
-            : x.PreventivoId is null ? "La commessa non ha un preventivo accettato: usa una fattura libera"
+            : x.PreventivoId is null ? "La commessa non ha un preventivo accettato: usa la fattura a consuntivo"
             : null;
 
     private static async Task<IResult> FatturazioneAsync(int id, AllestimentiDbContext db, CancellationToken ct)

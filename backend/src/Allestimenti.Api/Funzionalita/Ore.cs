@@ -163,6 +163,7 @@ public static class OreEndpoints
     {
         // Vale lo stato del mese d'origine e, se la data cambia, anche quello del mese di destinazione.
         if (await s.Periodo.MotivoBloccoAsync(x.Data, s.Ctx.Ruolo, ct) is { } blocco) return Esiti.Conflitto(blocco);
+        if (await s.Db.ConsuntivoChiusoAsync(x.CommessaId, ct)) return Esiti.Conflitto(ConsuntivoEndpoints.Chiuso);
         var esito = await ApplicaAsync(x, req, dipendenteId, false, s, ct);
         if (esito.Errore is not null) return esito.Errore;
         x.Firma(s.Ctx, false);
@@ -173,6 +174,7 @@ public static class OreEndpoints
     private static async Task<IResult> EliminaAsync(RegistrazioneOre x, Servizi s, CancellationToken ct)
     {
         if (await s.Periodo.MotivoBloccoAsync(x.Data, s.Ctx.Ruolo, ct) is { } blocco) return Esiti.Conflitto(blocco);
+        if (await s.Db.ConsuntivoChiusoAsync(x.CommessaId, ct)) return Esiti.Conflitto(ConsuntivoEndpoints.Chiuso);
         s.Db.RegistrazioniOre.Remove(x);
         await s.Db.SaveChangesAsync(ct);
         return Results.NoContent();
@@ -212,6 +214,7 @@ public static class OreEndpoints
             commessa = await db.Commesse.FirstOrDefaultAsync(c => c.Id == commessaId, ct);
             if (commessa is null) return No(Esiti.Campo("commessaId", "Commessa non trovata"));
             if (commessa.Stato == StatoCommessa.Annullata) return No(Esiti.Conflitto("La commessa è annullata"));
+            if (await db.ConsuntivoChiusoAsync(commessaId, ct)) return No(Esiti.Conflitto(ConsuntivoEndpoints.Chiuso));
             if (commessa.Stato == StatoCommessa.Consegnata && s.Ctx.Ruolo != RuoloDipendente.Amministratore)
                 return No(Esiti.Conflitto("La commessa è consegnata: solo l'amministratore può registrare ore"));
             if (req.FaseId is { } faseId)

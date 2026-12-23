@@ -49,6 +49,15 @@ public record FatturaRequest(int? SoggettoId = null, DateOnly? Data = null, stri
 
 public record AccontoFatturaRequest(int? RataId = null, decimal? Importo = null);
 
+/// <param name="RicaricoEsterni">Percentuale aggiunta ai costi esterni.</param>
+public record FatturaConsuntivoRequest(decimal RicaricoEsterni = 0);
+
+public sealed class FatturaConsuntivoValidator : AbstractValidator<FatturaConsuntivoRequest>
+{
+    public FatturaConsuntivoValidator() => RuleFor(x => x.RicaricoEsterni).InclusiveBetween(0m, 500m)
+        .WithMessage("Il ricarico va da 0 a 500").PrecisionScale(5, 2, true).WithMessage("Al massimo 2 decimali");
+}
+
 public record ScadenzaRequest(DateOnly Data, decimal Importo);
 
 /// <param name="Scadenze">Senza: una sola scadenza per l'intero totale, dopo i giorni di pagamento predefiniti.</param>

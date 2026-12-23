@@ -1,19 +1,22 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonItem, IonLabel, IonList, IonNote, IonText, type ViewWillEnter } from '@ionic/angular';
 
 import { messaggioErroreApi } from '../../core/errori';
-import { dataIt, euro } from '../../core/formati';
 import { FattureService, type DaCaricare } from '../../core/fatture.service';
+import { dataIt, euro } from '../../core/formati';
 import { SoggettiService, type DaRicontattare } from '../../core/soggetti.service';
+
+import { CruscottoComponent } from './cruscotto.component';
 
 /** Pagina iniziale dell'area Gestione. */
 @Component({
   selector: 'app-inizio',
-  imports: [IonContent, IonList, IonItem, IonLabel, IonNote, IonText, RouterLink],
+  imports: [IonContent, IonList, IonItem, IonLabel, IonNote, IonText, RouterLink, CruscottoComponent],
   template: `
     <ion-content class="ion-padding">
       <h1>Inizio</h1>
+      <app-cruscotto />
       <section data-testid="da-ricontattare">
         <h2>Da ricontattare</h2>
         @if (errore()) {
@@ -64,6 +67,7 @@ import { SoggettiService, type DaRicontattare } from '../../core/soggetti.servic
   `,
 })
 export class InizioPage implements ViewWillEnter {
+  private readonly cruscotto = viewChild(CruscottoComponent);
   private readonly api = inject(SoggettiService);
   private readonly fatture = inject(FattureService);
   readonly daCaricare = signal<DaCaricare[] | null>(null);
@@ -73,6 +77,7 @@ export class InizioPage implements ViewWillEnter {
   readonly errore = signal('');
 
   async ionViewWillEnter(): Promise<void> {
+    void this.cruscotto()?.carica();
     this.errore.set('');
     try {
       this.elenco.set(await this.api.daRicontattare());

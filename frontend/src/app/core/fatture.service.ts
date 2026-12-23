@@ -308,20 +308,34 @@ export class FattureService {
       this.http.post<Fattura>(this.azienda.url(`gestione/commesse/${commessaId}/fatture/acconto`), x),
     );
   }
+  aConsuntivo(commessaId: number, ricaricoEsterni: number): Promise<Fattura> {
+    return firstValueFrom(
+      this.http.post<Fattura>(this.azienda.url(`gestione/commesse/${commessaId}/fatture/consuntivo`), {
+        ricaricoEsterni,
+      }),
+    );
+  }
   saldo(commessaId: number): Promise<Fattura> {
-    return firstValueFrom(this.http.post<Fattura>(this.azienda.url(`gestione/commesse/${commessaId}/fatture/saldo`), {}));
+    return firstValueFrom(
+      this.http.post<Fattura>(this.azienda.url(`gestione/commesse/${commessaId}/fatture/saldo`), {}),
+    );
   }
 
   // --- Numerazione (Amministratore) ---
 
   numerazione(anno: number): Promise<NumerazioneFatture> {
     return firstValueFrom(
-      this.http.get<NumerazioneFatture>(this.azienda.url('admin/impostazioni/numerazione-fatture'), { params: { anno } }),
+      this.http.get<NumerazioneFatture>(this.azienda.url('admin/impostazioni/numerazione-fatture'), {
+        params: { anno },
+      }),
     );
   }
   impostaNumerazione(anno: number, ultimoNumero: number): Promise<NumerazioneFatture> {
     return firstValueFrom(
-      this.http.put<NumerazioneFatture>(this.azienda.url('admin/impostazioni/numerazione-fatture'), { anno, ultimoNumero }),
+      this.http.put<NumerazioneFatture>(this.azienda.url('admin/impostazioni/numerazione-fatture'), {
+        anno,
+        ultimoNumero,
+      }),
     );
   }
 }
