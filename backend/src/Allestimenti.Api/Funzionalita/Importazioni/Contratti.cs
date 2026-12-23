@@ -74,6 +74,8 @@ public interface IModello
     string Foglio { get; }
     IReadOnlyList<ColonnaModello> Colonne { get; }
     IReadOnlyList<string> Istruzioni { get; }
+    /// <summary>Righe già compilate nel modello, con i valori nell'ordine delle colonne.</summary>
+    IEnumerable<object?[]> RigheIniziali => [];
     /// <summary>
     /// Carica dall'azienda corrente quanto serve a colonne e regole; il motore la chiama prima di usare il tracciato.
     /// </summary>
@@ -88,6 +90,8 @@ public interface ITracciato<TDati> : IModello
 {
     /// <summary>Messaggio se la conferma viola un indice unico per una scrittura concorrente.</summary>
     string ErroreUnicita => "Alcuni elementi sono stati creati nel frattempo: ricarica il file";
+    /// <summary>Messaggio per un elemento che alla conferma risulta già presente.</summary>
+    string MotivoGiaPresente => MotoreImportazione.MotivoGiaPresente;
 
     List<ElementoLetto<TDati>> Costruisci(IReadOnlyList<RigaLetta> righe);
     /// <summary>Numeri di riga del file da cui viene l'elemento (il primo identifica l'elemento negli errori).</summary>

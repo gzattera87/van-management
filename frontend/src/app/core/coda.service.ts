@@ -6,7 +6,13 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import { ConnessioneService } from './connessione.service';
-import { DbLocaleService, type ElementoCoda, type TipoElementoCoda } from './db-locale.service';
+import {
+  DbLocaleService,
+  type CaricoMovimento,
+  type ElementoCoda,
+  type TipoElementoCoda,
+  type TipoMovimentoCoda,
+} from './db-locale.service';
 import { messaggioErroreApi } from './errori';
 import type { OreInput } from './ore.service';
 import { SessioneService } from './sessione.service';
@@ -18,7 +24,11 @@ export const ATTESE_MS = [5_000, 30_000, 120_000, 600_000];
 export const attesa = (tentativi: number) => ATTESE_MS[Math.min(Math.max(tentativi, 1), ATTESE_MS.length) - 1];
 
 /** Rotta di ogni tipo di elemento, sotto `/aziende/{id}/`. */
-export const ROTTE_CODA: Record<TipoElementoCoda, string> = { ore: 'ore' };
+export const ROTTE_CODA: Record<TipoElementoCoda, (e: ElementoCoda) => string> = {
+  ore: () => 'ore',
+  prelievi: (e) => `commesse/${e.carico.commessaId}/prelievi`,
+  resi: (e) => `commesse/${e.carico.commessaId}/resi`,
+};
 
 /**
  * Rifiuto del server per l'elemento stesso (4xx): resta "Da correggere". Non lo sono 401 (sessione da rinnovare),
@@ -30,6 +40,11 @@ export function rifiutato(e: unknown): e is HttpErrorResponse {
 
 /** Elemento in coda con l'azienda in cui è stato creato. */
 export type ElementoCodaAzienda = ElementoCoda & { aziendaId: number };
+
+export type OreInCoda = Extract<ElementoCodaAzienda, { tipo: 'ore' }>;
+export type MovimentoInCoda = Extract<ElementoCodaAzienda, { tipo: TipoMovimentoCoda }>;
+export const oreInCoda = (e: ElementoCodaAzienda): e is OreInCoda => e.tipo === 'ore';
+export const movimentoInCoda = (e: ElementoCodaAzienda): e is MovimentoInCoda => e.tipo !== 'ore';
 
 /**
  * Coda delle registrazioni create senza rete, nel database locale dell'azienda in cui sono state create. Si invia in
@@ -60,12 +75,21 @@ export class CodaService {
   readonly inviati = this._inviati.asReadonly();
 
   /** Mette in coda una registrazione di ore dell'azienda corrente; `chiave` = quella del tentativo online fallito. */
-  async accodaOre(carico: OreInput): Promise<ElementoCoda> {
+  accodaOre(carico: OreInput): Promise<ElementoCoda> {
+    return this.accoda({ ...this.nuovo(carico.chiaveClient), tipo: 'ore', carico });
+  }
+
+  /** Mette in coda un prelievo o un reso; `chiave` = quella della riga già tentata online. */
+  accodaMovimento(tipo: TipoMovimentoCoda, chiave: string, carico: CaricoMovimento): Promise<ElementoCoda> {
+    return this.accoda({ ...this.nuovo(chiave), tipo, carico });
+  }
+
+  private nuovo(chiave: string) {
+    return { chiave, stato: 'DaInviare' as const, errore: null, tentativi: 0, creatoIl: new Date().toISOString() };
+  }
+
+  private async accoda(e: ElementoCoda): Promise<ElementoCoda> {
     const aziendaId = this.aziendaCorrente();
-    const e: ElementoCoda = {
-      chiave: carico.chiaveClient, tipo: 'ore', carico, stato: 'DaInviare', errore: null, tentativi: 0,
-      creatoIl: new Date().toISOString(),
-    };
     await (await this.dbLocale.db(aziendaId)).put('coda', e);
     await this.ricarica();
     void this.invia();
@@ -143,6 +167,7 @@ export class CodaService {
   private async eseguiInvio(): Promise<number> {
     clearTimeout(this.timer);
     let inviati = 0;
+    const avvisi = new Set<string>();
     if (this.connessione.online()) {
       esterno: for (const aziendaId of await this.aziende()) {
         const db = await this.dbLocale.db(aziendaId);
@@ -153,9 +178,14 @@ export class CodaService {
           await db.put('coda', { ...e, stato: 'InInvio' });
           try {
             // 201 la prima volta, 200 se il server l'aveva già: per l'app è lo stesso esito.
-            await firstValueFrom(
-              this.http.post(`${environment.apiBase}/api/v1/aziende/${aziendaId}/${ROTTE_CODA[e.tipo]}`, e.carico),
+            const risposta = await firstValueFrom(
+              this.http.post<{ avvisi?: string[] } | null>(
+                `${environment.apiBase}/api/v1/aziende/${aziendaId}/${ROTTE_CODA[e.tipo](e)}`,
+                e.carico,
+              ),
             );
+            // Gli avvisi di un prelievo (giacenza negativa) arrivano solo adesso: si mostrano.
+            if (e.tipo !== 'ore') for (const a of risposta?.avvisi ?? []) avvisi.add(a);
             await db.delete('coda', chiave);
             inviati++;
           } catch (err) {
@@ -181,6 +211,10 @@ export class CodaService {
         color: 'success',
         position: 'top',
       });
+      await t.present();
+    }
+    for (const message of avvisi) {
+      const t = await this.toast.create({ message, duration: 5000, color: 'warning', position: 'top' });
       await t.present();
     }
     return inviati;

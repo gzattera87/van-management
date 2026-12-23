@@ -143,7 +143,7 @@ test('In Officina l’operatore segna una fase come fatta, senza vedere importi'
     if (percorso === '/5/fasi/31/stato') {
       stato = (req.postDataJSON() as { stato: string }).stato;
     }
-    if (percorso.startsWith('/5/foto')) return r.fulfill({ json: [] });
+    if (percorso.startsWith('/5/foto') || percorso === '/5/materiali') return r.fulfill({ json: [] });
     if (percorso === '/5' || percorso === '/5/fasi/31/stato') {
       return r.fulfill({ json: { ...lavoro, fasi: [fase(stato)] } });
     }

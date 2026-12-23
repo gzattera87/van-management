@@ -62,7 +62,7 @@ export const SCHERMO_STRETTO = '(max-width: 767.98px)';
     @if (stretto()) {
       <ul class="schede">
         @for (x of elementi(); track x.id) {
-          <li data-testid="riga" [class.disattivato]="x.attivo === false">
+          <li data-testid="riga" [class]="classe()(x)" [class.disattivato]="x.attivo === false">
             <a class="titolo" [routerLink]="collegamento()(x)">{{ colonne()[0].valore(x) }}</a>
             <dl>
               @for (c of colonne().slice(1); track c.chiave) {
@@ -133,6 +133,7 @@ export const SCHERMO_STRETTO = '(max-width: 767.98px)';
           cdk-row
           *cdkRowDef="let x; columns: chiavi()"
           data-testid="riga"
+          [class]="classe()(x)"
           [class.disattivato]="x.attivo === false"
         ></tr>
       </table>
@@ -191,6 +192,14 @@ export const SCHERMO_STRETTO = '(max-width: 767.98px)';
       font-weight: 600;
       color: inherit;
       cursor: pointer;
+    }
+    tr.negativo td,
+    li.negativo {
+      background: rgba(var(--ion-color-danger-rgb), 0.12);
+    }
+    tr.sotto-scorta td,
+    li.sotto-scorta {
+      background: rgba(var(--ion-color-warning-rgb), 0.18);
     }
     .disattivato td,
     li.disattivato {
@@ -260,6 +269,8 @@ export class ElencoComponent<T extends { id: number; attivo?: boolean }> {
   /** Comandi del router per aprire la scheda di un elemento. */
   readonly collegamento = input.required<(x: T) => unknown[]>();
   readonly riattiva = output<T>();
+  /** Classe per evidenziare una riga: `negativo` o `sotto-scorta`. */
+  readonly classe = input<(x: T) => string>(() => '');
   /** Altri parametri della query string da passare al server (i filtri proiettati nel componente). */
   readonly parametriExtra = input<readonly string[]>([]);
   /** False per i documenti, che non si disattivano. */

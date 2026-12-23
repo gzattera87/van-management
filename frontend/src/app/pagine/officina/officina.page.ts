@@ -1,9 +1,12 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, effect, inject, untracked } from '@angular/core';
 import { IonIcon, IonLabel, IonTabBar, IonTabButton, IonTabs } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { calendarOutline, hammerOutline, timeOutline } from 'ionicons/icons';
 
+import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { CodaService } from '../../core/coda.service';
+import { ConnessioneService } from '../../core/connessione.service';
+import { MaterialiService } from '../../core/materiali.service';
 import { SincronizzazioneService } from '../../core/sincronizzazione.service';
 import { BarraStatoComponent } from '../../shared/barra-stato.component';
 
@@ -31,9 +34,17 @@ import { BarraStatoComponent } from '../../shared/barra-stato.component';
 export class OfficinaPage implements OnInit {
   private readonly sync = inject(SincronizzazioneService);
   private readonly coda = inject(CodaService);
+  private readonly azienda = inject(AziendaCorrenteService);
+  private readonly connessione = inject(ConnessioneService);
+  private readonly materiali = inject(MaterialiService);
 
   constructor() {
     addIcons({ calendarOutline, hammerOutline, timeOutline });
+    // Lavori, materiali e articoli si scaricano in anticipo: in officina la rete può mancare.
+    effect(() => {
+      if (this.azienda.aziendaId() === null || !this.connessione.online()) return;
+      untracked(() => void this.materiali.scarica());
+    });
   }
 
   ngOnInit(): void {

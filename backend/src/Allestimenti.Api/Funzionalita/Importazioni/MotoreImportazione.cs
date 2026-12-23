@@ -76,7 +76,7 @@ public static class MotoreImportazione
             var motivi = s.Stato switch
             {
                 StatoElemento.Errore => s.Errori,
-                StatoElemento.GiaPresente => [MotivoGiaPresente],
+                StatoElemento.GiaPresente => [t.MotivoGiaPresente],
                 _ => null,
             };
             if (motivi is null) continue;
@@ -95,6 +95,10 @@ public static class MotoreImportazione
             catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
                 // Scrittura concorrente: la transazione si annulla alla dispose, nulla resta salvato.
+                return Esiti.Campo("elementi", t.ErroreUnicita);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
                 return Esiti.Campo("elementi", t.ErroreUnicita);
             }
             await tx.CommitAsync(ct);

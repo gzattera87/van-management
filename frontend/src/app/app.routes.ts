@@ -120,6 +120,16 @@ export const routes: Routes = [
       { path: 'gestione/articoli/nuovo', canActivate: [soloGestione], loadComponent: articolo },
       { path: 'gestione/articoli/:id', canActivate: [soloGestione], loadComponent: articolo },
       {
+        path: 'gestione/magazzino',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/magazzino.page').then((m) => m.MagazzinoPage),
+      },
+      {
+        path: 'gestione/magazzino/:id',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/magazzino-articolo.page').then((m) => m.MagazzinoArticoloPage),
+      },
+      {
         path: 'gestione/configurazione',
         canActivate: [soloGestione],
         loadComponent: () => import('./pagine/gestione/configurazione.page').then((m) => m.ConfigurazionePage),

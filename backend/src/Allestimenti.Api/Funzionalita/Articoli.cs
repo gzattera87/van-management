@@ -100,7 +100,7 @@ public static class ArticoliEndpoints
                 || db.CategorieArticolo.Any(c => c.Id == x.CategoriaId && c.CategoriaPadreId == id));
 
     /// <summary>Per codice, descrizione, codice a barre o codice usato da un fornitore.</summary>
-    private static IQueryable<Articolo> CercaArticolo(this IQueryable<Articolo> q, AllestimentiDbContext db, string? testo)
+    internal static IQueryable<Articolo> CercaArticolo(this IQueryable<Articolo> q, AllestimentiDbContext db, string? testo)
         => q.CercaOAnche(testo,
             modello => x => db.ArticoliFornitori.Any(f => f.ArticoloId == x.Id && EF.Functions.ILike(
                 AllestimentiDbContext.SenzaAccenti(f.CodiceFornitore ?? ""), AllestimentiDbContext.SenzaAccenti(modello), @"\")),
@@ -229,6 +229,9 @@ public static class ArticoliEndpoints
             return Esiti.Campo("aliquotaIvaId", "Aliquota IVA non valida");
         if (await db.Articoli.AnyAsync(a => a.Id != x.Id && a.Codice.ToLower() == codice.ToLower(), ct))
             return Esiti.Conflitto(CodiceDuplicato);
+        if (!req.GestitoAMagazzino && x.GestitoAMagazzino
+            && await db.SaldiMagazzino.AnyAsync(s => s.ArticoloId == x.Id && s.Giacenza != 0, ct))
+            return Esiti.Conflitto("La giacenza non è zero: azzerala prima di togliere la gestione a magazzino");
 
         Applica(x, req, aliquotaId);
         x.Firma(ctx, nuovo);

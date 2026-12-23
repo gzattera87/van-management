@@ -2,13 +2,14 @@ import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonBadge, IonButton, IonContent, IonItem, IonLabel, IonList, IonText, type ViewWillEnter } from '@ionic/angular';
 
-import { CodaService, type ElementoCodaAzienda } from '../../core/coda.service';
+import { CodaService, oreInCoda, type ElementoCodaAzienda } from '../../core/coda.service';
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { ConnessioneService } from '../../core/connessione.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { dataIt, oggiIso } from '../../core/formati';
 import { OreService, etichettaCommessaOre, formatoMinuti, type CommessaPerOre, type OreRegistrata } from '../../core/ore.service';
 import { SincronizzazioneService } from '../../core/sincronizzazione.service';
+import { MovimentiInCodaComponent } from '../../shared/movimenti-in-coda.component';
 
 interface RigaOggi {
   chiave: string;
@@ -23,7 +24,7 @@ interface RigaOggi {
 /** Scheda "Oggi": le ore del giorno, con quelle ancora sul dispositivo, il totale e il pulsante per registrare. */
 @Component({
   selector: 'app-oggi-officina',
-  imports: [RouterLink, IonContent, IonList, IonItem, IonLabel, IonButton, IonBadge, IonText],
+  imports: [RouterLink, IonContent, IonList, IonItem, IonLabel, IonButton, IonBadge, IonText, MovimentiInCodaComponent],
   template: `
     <ion-content class="ion-padding">
       <h1>Oggi</h1>
@@ -62,6 +63,7 @@ interface RigaOggi {
       @if (caricato() && !righe().length) {
         <p data-testid="nessuna-ora">Nessuna ora registrata oggi.</p>
       }
+      <app-movimenti-in-coda />
     </ion-content>
   `,
 })
@@ -142,7 +144,9 @@ export class OggiOfficinaPage implements ViewWillEnter {
     const oggi = oggiIso();
     if (!this.commesse().length) this.commesse.set((await this.sync.commesseLocali())?.commesse ?? []);
     const doveSono = (id: number | null) => this.commesse().find((c) => c.id === id);
-    const accodate = elementi.filter((e) => e.carico.data === oggi && e.aziendaId === this.azienda.aziendaId());
+    const accodate = elementi
+      .filter(oreInCoda)
+      .filter((e) => e.carico.data === oggi && e.aziendaId === this.azienda.aziendaId());
     const chiaviCoda = new Set(accodate.map((e) => e.chiave));
     const righe: RigaOggi[] = [
       ...this.server()

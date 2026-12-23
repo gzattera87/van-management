@@ -11,13 +11,16 @@ import {
   type StatoFase,
 } from '../../core/commesse.service';
 import { dataIt, dataOraIt } from '../../core/formati';
+import { MaterialiService } from '../../core/materiali.service';
 import { FotoCommessaComponent } from '../../shared/foto-commessa.component';
 import { Scheda } from '../../shared/scheda';
+
+import { MaterialiLavoroComponent } from './materiali-lavoro.component';
 
 /** Dettaglio di un lavoro: fasi da segnare e foto. Nessun importo. */
 @Component({
   selector: 'app-lavoro-officina',
-  imports: [RouterLink, IonContent, IonButton, IonText, FotoCommessaComponent],
+  imports: [RouterLink, IonContent, IonButton, IonText, MaterialiLavoroComponent, FotoCommessaComponent],
   template: `
     <ion-content class="ion-padding">
       <a routerLink="/officina/lavori">← Lavori</a>
@@ -40,6 +43,8 @@ import { Scheda } from '../../shared/scheda';
         @if (l.noteOfficina) {
           <p class="note" data-testid="note-officina">{{ l.noteOfficina }}</p>
         }
+
+        <app-materiali-lavoro [commessaId]="l.id" />
 
         <h2>Fasi ({{ l.fasiFatte }}/{{ l.fasiTotali }})</h2>
         @for (f of l.fasi; track f.id) {
@@ -97,6 +102,7 @@ import { Scheda } from '../../shared/scheda';
 })
 export class LavoroOfficinaPage extends Scheda implements OnInit {
   private readonly api = inject(CommesseService);
+  private readonly copia = inject(MaterialiService);
 
   readonly id = input.required<string>();
   readonly lavoro = signal<LavoroDettaglio | null>(null);
@@ -108,7 +114,7 @@ export class LavoroOfficinaPage extends Scheda implements OnInit {
   readonly dataOra = dataOraIt;
 
   async ngOnInit(): Promise<void> {
-    await this.esegui(async () => this.lavoro.set(await this.api.lavoro(Number(this.id()))));
+    await this.esegui(async () => this.lavoro.set(await this.copia.lavoro(Number(this.id()))));
   }
 
   ore(minuti: number): string {

@@ -85,6 +85,8 @@ var admin = azienda.MapGroup("/admin").RequireAuthorization(Policy.Amministrator
 azienda.MapContesto();
 azienda.MapLogo();
 azienda.MapGroup("/commesse").MapLavoriOfficina();
+azienda.MapGroup("/commesse").MapMaterialiCommessa();
+azienda.MapGroup("/articoli").MapRicercaArticoli();
 azienda.MapGroup("/ore").MapOre();
 azienda.MapGroup("/assenze").MapAssenze();
 
@@ -107,6 +109,7 @@ gestione.MapGroup("/commesse").MapFatturazioneCommessa();
 gestione.MapGroup("/commesse").MapOreCommessa();
 gestione.MapGroup("/assenze").MapAssenzeGestione();
 gestione.MapGroup("/fatture").MapFatture();
+gestione.MapGroup("/magazzino").MapMagazzino();
 gestione.MapGroup("/categorie-articolo").MapCategorieArticolo();
 gestione.MapGroup("/tipi-lavorazione").MapTipiLavorazioneLettura();
 gestione.MapGroup("/aliquote-iva").MapAliquoteIvaLettura();
