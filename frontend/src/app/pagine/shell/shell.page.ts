@@ -222,6 +222,7 @@ export class ShellPage {
       if (admin) voce('/gestione/ore', 'Ore e mesi', 'menu-ore');
       if (this.azienda.gestione()) {
         voce('/gestione/articoli', 'Articoli', 'menu-articoli');
+        voce('/gestione/magazzino', 'Magazzino', 'menu-magazzino');
         voce('/gestione/configurazione', 'Configurazione', 'menu-configurazione');
       }
       if (admin) voce('/gestione/impostazioni', 'Impostazioni', 'menu-impostazioni');

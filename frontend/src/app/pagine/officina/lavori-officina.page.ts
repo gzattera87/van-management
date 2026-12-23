@@ -11,9 +11,10 @@ import {
   type ViewWillEnter,
 } from '@ionic/angular';
 
-import { CommesseService, ETICHETTA_STATO, etichettaCommessa, type Lavoro } from '../../core/commesse.service';
+import { ETICHETTA_STATO, etichettaCommessa, type Lavoro } from '../../core/commesse.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { dataIt } from '../../core/formati';
+import { MaterialiService } from '../../core/materiali.service';
 
 /** Scheda "Lavori": le commesse da fare, prima quelle in lavorazione, senza alcun importo. */
 @Component({
@@ -60,7 +61,7 @@ import { dataIt } from '../../core/formati';
   `,
 })
 export class LavoriOfficinaPage implements ViewWillEnter {
-  private readonly api = inject(CommesseService);
+  private readonly api = inject(MaterialiService);
 
   readonly lavori = signal<Lavoro[]>([]);
   readonly errore = signal('');

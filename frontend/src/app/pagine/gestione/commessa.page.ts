@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal, type OnInit } from '@angular/core';
+import { Component, computed, inject, input, signal, viewChild, type OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { IonBadge, IonButton, IonContent, IonText, type ViewWillEnter } from '@ionic/angular';
@@ -23,6 +23,7 @@ import { Scheda } from '../../shared/scheda';
 import { CommessaAccontiComponent } from './commessa-acconti.component';
 import { CommessaFatturazioneComponent } from './commessa-fatturazione.component';
 import { CommessaFasiComponent } from './commessa-fasi.component';
+import { CommessaMaterialiComponent } from './commessa-materiali.component';
 import { CommessaOreComponent } from './commessa-ore.component';
 
 interface Azione {
@@ -67,6 +68,7 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
     IonBadge,
     IonText,
     CommessaFasiComponent,
+    CommessaMaterialiComponent,
     CommessaOreComponent,
     CommessaAccontiComponent,
     CommessaFatturazioneComponent,
@@ -224,6 +226,7 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
           <p>Nessuna voce di budget: un intervento senza preventivo si fattura a consuntivo.</p>
         }
 
+        <app-commessa-materiali [commessaId]="c.id" />
         <app-commessa-fasi [commessa]="c" (aggiornata)="aggiorna($event)" />
         <app-commessa-ore [commessaId]="c.id" />
         <app-commessa-acconti [commessa]="c" (aggiornata)="aggiorna($event)" />
@@ -323,6 +326,8 @@ export class CommessaPage extends Scheda implements OnInit, ViewWillEnter {
   private readonly azienda = inject(AziendaCorrenteService);
   private readonly router = inject(Router);
 
+  private readonly materiali = viewChild(CommessaMaterialiComponent);
+
   readonly id = input.required<string>();
   readonly c = signal<Commessa | null>(null);
   readonly veicoli = signal<Veicolo[]>([]);
@@ -366,6 +371,8 @@ export class CommessaPage extends Scheda implements OnInit, ViewWillEnter {
   ionViewWillEnter(): void {
     // Tornando dall'editor di una variante il budget può essere cambiato.
     if (this.c()) void this.ricarica();
+    // E l'officina può aver prelevato.
+    void this.materiali()?.ricarica();
   }
 
   async ricarica(): Promise<void> {

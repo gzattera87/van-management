@@ -121,7 +121,8 @@ test('Da un preventivo accettato si apre la commessa', async ({ page }) => {
     if (percorso === 'tipi-lavorazione' || percorso === 'aliquote-iva') {
       return r.fulfill({ json: { elementi: [], totale: 0 } });
     }
-    return r.fulfill({ status: 404 });
+    // Le altre sezioni della scheda non interessano: non 404, che farebbe ricaricare i permessi e cambiare pagina.
+    return r.fulfill({ status: 500 });
   });
 
   await page.goto('/gestione/preventivi/9');
@@ -143,7 +144,7 @@ test('In Officina l’operatore segna una fase come fatta, senza vedere importi'
     if (percorso === '/5/fasi/31/stato') {
       stato = (req.postDataJSON() as { stato: string }).stato;
     }
-    if (percorso.startsWith('/5/foto')) return r.fulfill({ json: [] });
+    if (percorso.startsWith('/5/foto') || percorso === '/5/materiali') return r.fulfill({ json: [] });
     if (percorso === '/5' || percorso === '/5/fasi/31/stato') {
       return r.fulfill({ json: { ...lavoro, fasi: [fase(stato)] } });
     }

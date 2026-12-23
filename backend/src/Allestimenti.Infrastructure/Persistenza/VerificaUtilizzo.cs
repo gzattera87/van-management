@@ -27,7 +27,8 @@ public sealed class VerificaUtilizzo(AllestimentiDbContext db) : IVerificaUtiliz
         TipoAnagrafica.Articolo => await db.DistinteBase
                 .AnyAsync(d => d.ArticoloId == id || d.Righe.Any(r => r.ArticoloId == id), ct)
             || await RighePreventivo.AnyAsync(r => r.ArticoloId == id, ct)
-            || await db.VociBudget.AnyAsync(v => v.ArticoloId == id, ct),
+            || await db.VociBudget.AnyAsync(v => v.ArticoloId == id, ct)
+            || await db.MovimentiMagazzino.AnyAsync(m => m.ArticoloId == id, ct),
         TipoAnagrafica.TipoLavorazione => await db.DistinteBase
                 .AnyAsync(d => d.Fasi.Any(f => f.TipoLavorazioneId == id), ct)
             || await RighePreventivo.AnyAsync(r => r.TipoLavorazioneId == id, ct)

@@ -40,6 +40,18 @@ public static class ModelloExcel
                 convalida.ErrorStyle = XLErrorStyle.Warning;
             }
         }
+        var riga = 2;
+        foreach (var valori in m.RigheIniziali)
+        {
+            for (var i = 0; i < valori.Length; i++)
+            {
+                if (valori[i] is not { } valore) continue;
+                var cella = dati.Cell(riga, i + 1);
+                if (m.Colonne[i].Formato is { } formato) cella.Style.NumberFormat.Format = formato;
+                cella.Value = valore is decimal d ? d : valore.ToString();
+            }
+            riga++;
+        }
         var intestazione = dati.Range(1, 1, 1, m.Colonne.Count);
         intestazione.Style.Font.Bold = true;
         intestazione.Style.Fill.BackgroundColor = XLColor.LightGray;

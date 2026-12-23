@@ -40,6 +40,8 @@ public class AllestimentiDbContext(
     public DbSet<Fattura> Fatture => Set<Fattura>();
     public DbSet<RigaFattura> RigheFattura => Set<RigaFattura>();
     public DbSet<Scadenza> Scadenze => Set<Scadenza>();
+    public DbSet<MovimentoMagazzino> MovimentiMagazzino => Set<MovimentoMagazzino>();
+    public DbSet<SaldoMagazzino> SaldiMagazzino => Set<SaldoMagazzino>();
     public DbSet<RegistrazioneOre> RegistrazioniOre => Set<RegistrazioneOre>();
     public DbSet<Assenza> Assenze => Set<Assenza>();
     public DbSet<PeriodoMensile> PeriodiMensili => Set<PeriodoMensile>();
@@ -726,6 +728,7 @@ public class AllestimentiDbContext(
         {
             typeof(CategoriaArticolo), typeof(AliquotaIva), typeof(TipoLavorazione), typeof(Articolo), typeof(Soggetto),
             typeof(ArticoloFornitore), typeof(Veicolo), typeof(DistintaBase), typeof(Preventivo), typeof(Commessa), typeof(FotoCommessa), typeof(Fattura),
+            typeof(MovimentoMagazzino),
         })
         {
             b.Entity(clr).HasOne(typeof(Azienda)).WithMany().HasForeignKey(nameof(IDiAzienda.AziendaId))
@@ -735,6 +738,55 @@ public class AllestimentiDbContext(
             b.Entity(clr).HasOne(typeof(Dipendente)).WithMany().HasForeignKey(nameof(IConAutore.ModificatoDaId))
                 .OnDelete(DeleteBehavior.Restrict);
         }
+
+        // Magazzino: i movimenti si inseriscono soltanto, il saldo è il loro riepilogo.
+        b.Entity<MovimentoMagazzino>(e =>
+        {
+            e.ToTable("MovimentiMagazzino", t =>
+            {
+                t.HasCheckConstraint("CK_MovimentiMagazzino_Tipo", "\"Tipo\" IN (1, 2, 3, 4, 5)");
+                t.HasCheckConstraint("CK_MovimentiMagazzino_Commessa", "\"Tipo\" NOT IN (2, 3) OR \"CommessaId\" IS NOT NULL");
+                t.HasCheckConstraint("CK_MovimentiMagazzino_Storno", "(\"Tipo\" = 5) = (\"StornoDiId\" IS NOT NULL)");
+                t.HasCheckConstraint("CK_MovimentiMagazzino_Causale", "\"Tipo\" <> 4 OR \"Causale\" IS NOT NULL");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Tipo).HasConversion<short>();
+            e.Property(x => x.Quantita).HasPrecision(10, 3);
+            e.Property(x => x.CostoUnitario).HasPrecision(12, 4);
+            e.Property(x => x.Valore).HasPrecision(12, 2);
+            e.Property(x => x.CostoMedioDopo).HasPrecision(12, 4);
+            e.Property(x => x.GiacenzaDopo).HasPrecision(12, 3);
+            e.Property(x => x.Causale).HasMaxLength(200);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasOne<Articolo>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.ArticoloId }).HasPrincipalKey(a => new { a.AziendaId, a.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Commessa>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.CommessaId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<MovimentoMagazzino>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.StornoDiId }).HasPrincipalKey(m => new { m.AziendaId, m.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.StornoDiId).IsUnique();
+            e.HasIndex(x => new { x.AziendaId, x.ChiaveClient }).IsUnique().HasFilter("\"ChiaveClient\" IS NOT NULL");
+            e.HasIndex(x => new { x.ArticoloId, x.Data });
+            e.HasIndex(x => x.CommessaId);
+            e.HasIndex(x => new { x.AziendaId, x.Data });
+        });
+
+        b.Entity<SaldoMagazzino>(e =>
+        {
+            e.ToTable("SaldiMagazzino");
+            e.HasKey(x => x.ArticoloId);
+            e.Property(x => x.ArticoloId).ValueGeneratedNever();
+            e.Property(x => x.Giacenza).HasPrecision(12, 3);
+            e.Property(x => x.CostoMedio).HasPrecision(12, 4);
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Articolo>().WithOne()
+                .HasForeignKey<SaldoMagazzino>(x => new { x.AziendaId, x.ArticoloId })
+                .HasPrincipalKey<Articolo>(a => new { a.AziendaId, a.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+        });
 
         // Ore, assenze e mesi.
         b.Entity<RegistrazioneOre>(e =>
@@ -876,6 +928,9 @@ public class AllestimentiDbContext(
 
     private void Preparazione()
     {
+        if (ChangeTracker.Entries<MovimentoMagazzino>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("MovimentiMagazzino: un movimento non si modifica né si elimina, si storna.");
+
         var ora = _clock.GetUtcNow();
         foreach (var entry in ChangeTracker.Entries())
         {

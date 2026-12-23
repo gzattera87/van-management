@@ -15,7 +15,8 @@ export type Anagrafica =
   | 'fornitori'
   | 'categorie'
   | 'tipi-lavorazione'
-  | 'aliquote-iva';
+  | 'aliquote-iva'
+  | 'giacenze';
 
 interface InfoAnagrafica {
   titolo: string;
@@ -53,6 +54,7 @@ export const ANAGRAFICHE: Record<Anagrafica, InfoAnagrafica> = {
     singolare: 'aliquota IVA importata',
     soloAmministratore: true,
   },
+  giacenze: { titolo: 'inventario', plurale: 'quantità registrate', singolare: 'quantità registrata' },
 };
 
 export function anagraficaValida(x: string | null): x is Anagrafica {

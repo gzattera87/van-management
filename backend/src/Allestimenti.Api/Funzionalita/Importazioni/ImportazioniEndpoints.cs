@@ -20,6 +20,8 @@ public static class ImportazioniEndpoints
         Mappa(admin, () => new TracciatoAliquoteIva());
         Mappa(g, () => new TracciatoUnitaMisura());
         Mappa(g, () => new TracciatoArticoli());
+        var orologio = ((IEndpointRouteBuilder)g).ServiceProvider.GetRequiredService<TimeProvider>();
+        Mappa(g, () => new TracciatoGiacenze(orologio));
         Mappa(g, () => new TracciatoCategorie());
         Mappa(g, () => new TracciatoSoggetti(fornitori: false));
         Mappa(g, () => new TracciatoSoggetti(fornitori: true));
