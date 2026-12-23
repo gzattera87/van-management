@@ -121,7 +121,8 @@ test('Da un preventivo accettato si apre la commessa', async ({ page }) => {
     if (percorso === 'tipi-lavorazione' || percorso === 'aliquote-iva') {
       return r.fulfill({ json: { elementi: [], totale: 0 } });
     }
-    return r.fulfill({ status: 404 });
+    // Le altre sezioni della scheda non interessano: non 404, che farebbe ricaricare i permessi e cambiare pagina.
+    return r.fulfill({ status: 500 });
   });
 
   await page.goto('/gestione/preventivi/9');

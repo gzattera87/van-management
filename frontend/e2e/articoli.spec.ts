@@ -60,6 +60,8 @@ test("L'Ufficio crea un articolo e lo trova dalla ricerca", async ({ page }) => 
       return pagina(articoli.filter((a) => `${a['codice']} ${a['descrizione']}`.toLowerCase().includes(q)));
     }
     if (percorso === 'articoli/1') return r.fulfill({ json: articoli[0] });
+    // La pagina iniziale legge le fatture da caricare: un 404 farebbe ricaricare i permessi e cambiare pagina.
+    if (percorso === 'fatture' || percorso.startsWith('fatture/')) return r.fulfill({ json: [] });
     return r.fulfill({ status: 404 });
   });
 
