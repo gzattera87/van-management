@@ -46,6 +46,8 @@ public class AllestimentiDbContext(
     public DbSet<Assenza> Assenze => Set<Assenza>();
     public DbSet<PeriodoMensile> PeriodiMensili => Set<PeriodoMensile>();
     public DbSet<RegistroPeriodo> RegistriPeriodo => Set<RegistroPeriodo>();
+    public DbSet<CostoCommessa> CostiCommessa => Set<CostoCommessa>();
+    public DbSet<ConsuntivoCommessa> ConsuntiviCommessa => Set<ConsuntivoCommessa>();
 
     /// <summary>Nome della proprietà ombra xmin di <see cref="DistintaBase"/> ("Versione" è la versione della distinta).</summary>
     public const string Revisione = "Revisione";
@@ -728,7 +730,7 @@ public class AllestimentiDbContext(
         {
             typeof(CategoriaArticolo), typeof(AliquotaIva), typeof(TipoLavorazione), typeof(Articolo), typeof(Soggetto),
             typeof(ArticoloFornitore), typeof(Veicolo), typeof(DistintaBase), typeof(Preventivo), typeof(Commessa), typeof(FotoCommessa), typeof(Fattura),
-            typeof(MovimentoMagazzino),
+            typeof(MovimentoMagazzino), typeof(CostoCommessa),
         })
         {
             b.Entity(clr).HasOne(typeof(Azienda)).WithMany().HasForeignKey(nameof(IDiAzienda.AziendaId))
@@ -866,6 +868,52 @@ public class AllestimentiDbContext(
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.DipendenteId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.PeriodoMensileId);
+        });
+
+        // Consuntivo: costi esterni e fotografia alla chiusura, una per commessa.
+        b.Entity<CostoCommessa>(e =>
+        {
+            e.ToTable("CostiCommessa", t =>
+            {
+                t.HasCheckConstraint("CK_CostiCommessa_Tipo", "\"Tipo\" IN (1, 2, 3)");
+                t.HasCheckConstraint("CK_CostiCommessa_Importo", "\"Importo\" > 0");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Tipo).HasConversion<short>();
+            e.Property(x => x.Descrizione).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Data).HasColumnType("date");
+            e.Property(x => x.Importo).HasPrecision(12, 2);
+            e.Property(x => x.Riferimento).HasMaxLength(60);
+            e.HasOne<Commessa>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.CommessaId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Soggetto>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.FornitoreId }).HasPrincipalKey(s => new { s.AziendaId, s.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.CommessaId);
+        });
+
+        b.Entity<ConsuntivoCommessa>(e =>
+        {
+            e.ToTable("ConsuntiviCommessa");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.ChiusoIl).HasColumnType("timestamptz");
+            e.Property(x => x.RiapertoIl).HasColumnType("timestamptz");
+            e.Property(x => x.Ricavo).HasPrecision(12, 2);
+            e.Property(x => x.CostoManodopera).HasPrecision(12, 2);
+            e.Property(x => x.CostoManodoperaStandard).HasPrecision(12, 2);
+            e.Property(x => x.CostoMateriali).HasPrecision(12, 2);
+            e.Property(x => x.CostoAltro).HasPrecision(12, 2);
+            e.Property(x => x.Mancanze).HasColumnType("text[]");
+            e.Property(x => x.MancanzeStandard).HasColumnType("text[]");
+            e.Property(x => x.MotivoRiapertura).HasMaxLength(500);
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Commessa>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.CommessaId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ChiusoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.RiapertoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.CommessaId).IsUnique();
         });
 
         // Audit: timestamptz su ogni tabella; filtro per azienda su ogni IDiAzienda.

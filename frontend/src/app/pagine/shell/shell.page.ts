@@ -217,6 +217,7 @@ export class ShellPage {
         voce('/gestione/preventivi', 'Preventivi', 'menu-preventivi');
         voce('/gestione/commesse', 'Commesse', 'menu-commesse');
         voce('/gestione/fatture', 'Fatture', 'menu-fatture');
+        if (admin) voce('/gestione/risultati', 'Risultati', 'menu-risultati');
       }
       if (admin) voce('/gestione/dipendenti', 'Dipendenti', 'menu-dipendenti');
       if (admin) voce('/gestione/ore', 'Ore e mesi', 'menu-ore');

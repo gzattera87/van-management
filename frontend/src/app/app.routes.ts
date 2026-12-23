@@ -154,6 +154,11 @@ export const routes: Routes = [
       { path: 'gestione/fatture/nuova', canActivate: [soloGestione], loadComponent: fattura },
       { path: 'gestione/fatture/:id', canActivate: [soloGestione], loadComponent: fattura },
       {
+        path: 'gestione/risultati',
+        canActivate: [soloAmministratore],
+        loadComponent: () => import('./pagine/gestione/risultati.page').then((m) => m.RisultatiPage),
+      },
+      {
         path: 'gestione/aliquote-iva',
         canActivate: [soloGestione],
         loadComponent: () => import('./pagine/gestione/aliquote-iva.page').then((m) => m.AliquoteIvaPage),

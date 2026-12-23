@@ -119,15 +119,17 @@ public static partial class FattureEndpoints
             soggetto.NomeCompleto, ClienteDto(cliente), f.CommessaId, commessa, f.FatturaOrigineId, f.Causale, f.Note,
             f.ModalitaPagamento, f.BolloVirtuale, BolloFattura.Suggerito(daTotalizzare), f.Imponibile, f.Iva, f.Totale,
             riepilogo, f.NomeFile, f.EmessaIl, f.CaricataIl, f.MotivoScarto, f.Stato == StatoFattura.Bozza,
-            RigheModificabili(f),
+            await RigheModificabiliAsync(db, f, ct),
             [.. righe.Select(r => new RigaFatturaDto(r.Id, r.Tipo, r.Descrizione, r.UnitaMisura, r.Quantita, r.PrezzoUnitario,
                 r.ScontoPercento, r.AliquotaIvaId, r.PercentualeIva, r.NaturaIva, r.RiferimentoNormativo, r.Importo,
                 r.FatturaAccontoId))],
             scadenze, note, origine, acconti, letto.Xmin);
     }
 
-    internal static bool RigheModificabili(Fattura f)
-        => f.Stato == StatoFattura.Bozza && f.CommessaId is null && f.FatturaOrigineId is null && f.Numero is null;
+    /// <summary>Bozza libera, o a consuntivo: di una commessa senza preventivo, le cui righe non derivano da nulla.</summary>
+    internal static async Task<bool> RigheModificabiliAsync(AllestimentiDbContext db, Fattura f, CancellationToken ct)
+        => f.Stato == StatoFattura.Bozza && f.FatturaOrigineId is null && f.Numero is null
+            && (f.CommessaId is null || await db.Commesse.AnyAsync(c => c.Id == f.CommessaId && c.PreventivoId == null, ct));
 
     private static CessionarioDto ClienteDto(CessionarioFatturaPa c) => new(c.Forma, c.Denominazione, c.Nome, c.Cognome,
         c.IdPaese, c.PartitaIva, c.CodiceFiscale, c.CodiceSdi, c.Pec, c.Via, c.Cap, c.Comune, c.Provincia);
@@ -190,9 +192,10 @@ public static partial class FattureEndpoints
         x.Note = Pulito(req.Note);
         if (req.ModalitaPagamento is { } modalita) x.ModalitaPagamento = modalita;
         x.BolloVirtuale = req.BolloVirtuale;
-        if (RigheModificabili(x))
+        if (await RigheModificabiliAsync(db, x, ct))
         {
-            if (req.SoggettoId is { } sid && sid != x.SoggettoId)
+            // Il cliente di una fattura a consuntivo è quello della commessa.
+            if (x.CommessaId is null && req.SoggettoId is { } sid && sid != x.SoggettoId)
             {
                 if (!await db.Soggetti.AnyAsync(s => s.Id == sid && s.StatoCliente != null && s.Attivo, ct))
                     return Esiti.Campo("soggettoId", "Cliente non valido");

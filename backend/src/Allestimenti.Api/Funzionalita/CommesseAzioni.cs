@@ -46,6 +46,7 @@ public static partial class CommesseEndpoints
             return Esiti.Conflitto($"Una commessa {x.Stato} non può passare a {req.Stato}");
         if (x.Stato == StatoCommessa.Consegnata && ctx.Ruolo != RuoloDipendente.Amministratore)
             return Results.Problem(statusCode: 403, title: "Solo l'Amministratore riapre una commessa consegnata");
+        if (await db.ConsuntivoChiusoAsync(id, ct)) return Esiti.Conflitto(ConsuntivoEndpoints.Chiuso);
         if (req.Stato == StatoCommessa.InLavorazione && x.VeicoloId is null)
             return Esiti.Campo("veicoloId", "Indica il veicolo prima di iniziare");
 

@@ -47,7 +47,25 @@ import { Scheda } from '../../shared/scheda';
           }
         </ul>
       }
-      @if (d.puoiFatturare) {
+      @if (!conPreventivo()) {
+        @if (stato() !== 'Annullata' && d.fatturato <= 0) {
+          <div class="riga">
+            <label>
+              Ricarico sui costi esterni (%)
+              <input
+                inputmode="decimal"
+                [(ngModel)]="ricarico"
+                name="ricarico"
+                aria-label="Ricarico sui costi esterni"
+                data-testid="ricarico"
+              />
+            </label>
+            <ion-button (click)="aConsuntivo()" [disabled]="inCorso()" data-testid="fattura-consuntivo">
+              Fattura a consuntivo
+            </ion-button>
+          </div>
+        }
+      } @else if (d.puoiFatturare) {
         @for (r of d.rate; track r.id) {
           <div class="riga">
             <span
@@ -104,6 +122,8 @@ export class CommessaFatturazioneComponent extends Scheda {
   readonly commessaId = input.required<number>();
   /** Cambia quando la commessa si aggiorna: il residuo si rilegge. */
   readonly stato = input<string>();
+  /** Senza preventivo si fattura ciò che si è fatto, non acconti e saldo. */
+  readonly conPreventivo = input(true);
 
   readonly d = signal<FatturazioneCommessa | null>(null);
   readonly tipi = ETICHETTA_TIPO_FATTURA;
@@ -111,6 +131,7 @@ export class CommessaFatturazioneComponent extends Scheda {
   readonly euro = euro;
   readonly dataIt = dataIt;
   importo = '';
+  ricarico = '0';
 
   constructor() {
     super();
@@ -135,6 +156,11 @@ export class CommessaFatturazioneComponent extends Scheda {
 
   async saldo(): Promise<void> {
     await this.crea(() => this.api.saldo(this.commessaId()));
+  }
+
+  async aConsuntivo(): Promise<void> {
+    const ricarico = numero(this.ricarico) ?? 0;
+    await this.crea(() => this.api.aConsuntivo(this.commessaId(), ricarico));
   }
 
   /** La bozza si apre nell'editor: si emette da lì, dopo il controllo. */

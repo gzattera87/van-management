@@ -107,6 +107,9 @@ gestione.MapGroup("/preventivi").MapPreventivi();
 gestione.MapGroup("/commesse").MapCommesse();
 gestione.MapGroup("/commesse").MapFatturazioneCommessa();
 gestione.MapGroup("/commesse").MapOreCommessa();
+gestione.MapGroup("/commesse").MapConsuntivo();
+gestione.MapGroup("/commesse").MapCostiCommessa();
+gestione.MapCruscotto();
 gestione.MapGroup("/assenze").MapAssenzeGestione();
 gestione.MapGroup("/fatture").MapFatture();
 gestione.MapGroup("/magazzino").MapMagazzino();
@@ -117,6 +120,8 @@ gestione.MapGroup("/importazioni").MapImportazioni();
 
 // Solo Amministratore.
 admin.MapContesto();
+admin.MapGroup("/commesse").MapConsuntivoAdmin();
+admin.MapCruscottoAdmin();
 admin.MapGroup("/dipendenti").MapDipendenti();
 admin.MapGroup("/dipendenti").MapInvitoDipendente();
 admin.MapGroup("/impostazioni").MapImpostazioni();

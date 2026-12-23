@@ -21,8 +21,10 @@ import { FotoCommessaComponent } from '../../shared/foto-commessa.component';
 import { Scheda } from '../../shared/scheda';
 
 import { CommessaAccontiComponent } from './commessa-acconti.component';
-import { CommessaFatturazioneComponent } from './commessa-fatturazione.component';
+import { CommessaConsuntivoComponent } from './commessa-consuntivo.component';
+import { CommessaCostiComponent } from './commessa-costi.component';
 import { CommessaFasiComponent } from './commessa-fasi.component';
+import { CommessaFatturazioneComponent } from './commessa-fatturazione.component';
 import { CommessaMaterialiComponent } from './commessa-materiali.component';
 import { CommessaOreComponent } from './commessa-ore.component';
 
@@ -57,7 +59,7 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
   Annullata: [],
 };
 
-/** Scheda della commessa: dati, budget, fasi, acconti, varianti e foto. */
+/** Scheda della commessa: dati, budget, fasi, costi, consuntivo, acconti, varianti e foto. */
 @Component({
   selector: 'app-commessa',
   imports: [
@@ -71,6 +73,8 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
     CommessaMaterialiComponent,
     CommessaOreComponent,
     CommessaAccontiComponent,
+    CommessaConsuntivoComponent,
+    CommessaCostiComponent,
     CommessaFatturazioneComponent,
     FotoCommessaComponent,
   ],
@@ -229,8 +233,15 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
         <app-commessa-materiali [commessaId]="c.id" />
         <app-commessa-fasi [commessa]="c" (aggiornata)="aggiorna($event)" />
         <app-commessa-ore [commessaId]="c.id" />
+        <app-commessa-costi [commessaId]="c.id" [bloccato]="chiuso()" (cambiati)="versione.set(versione() + 1)" />
+        <app-commessa-consuntivo
+          [commessaId]="c.id"
+          [stato]="c.stato"
+          [versione]="versione()"
+          (chiusura)="chiuso.set($event)"
+        />
         <app-commessa-acconti [commessa]="c" (aggiornata)="aggiorna($event)" />
-        <app-commessa-fatturazione [commessaId]="c.id" [stato]="c.stato" />
+        <app-commessa-fatturazione [commessaId]="c.id" [stato]="c.stato" [conPreventivo]="c.preventivoId !== null" />
 
         @if (c.preventivoId) {
           <h2>Conferma d'ordine</h2>
@@ -327,11 +338,14 @@ export class CommessaPage extends Scheda implements OnInit, ViewWillEnter {
   private readonly router = inject(Router);
 
   private readonly materiali = viewChild(CommessaMaterialiComponent);
+  private readonly consuntivo = viewChild(CommessaConsuntivoComponent);
 
   readonly id = input.required<string>();
   readonly c = signal<Commessa | null>(null);
   readonly veicoli = signal<Veicolo[]>([]);
   readonly annullando = signal(false);
+  readonly chiuso = signal(false);
+  readonly versione = signal(0);
   dati: DatiCommessa = {
     titolo: '',
     veicoloId: null,
@@ -373,6 +387,7 @@ export class CommessaPage extends Scheda implements OnInit, ViewWillEnter {
     if (this.c()) void this.ricarica();
     // E l'officina può aver prelevato.
     void this.materiali()?.ricarica();
+    void this.consuntivo()?.ricarica();
   }
 
   async ricarica(): Promise<void> {
