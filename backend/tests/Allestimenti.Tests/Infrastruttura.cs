@@ -170,6 +170,8 @@ public sealed class AppFactory : WebApplicationFactory<Program>
                 NuovoDipendente(b.Id, d.EmailOperatoreB));
             // Come ogni azienda vera, hanno unità di misura, aliquote e lavorazioni iniziali.
             db.UnitaMisura.AddRange(DatiInizialiAzienda.Nuove(a.Id).Concat(DatiInizialiAzienda.Nuove(b.Id)));
+            db.ModelliFascicolo.AddRange(DatiInizialiAzienda.NuoviModelliFascicolo(a.Id)
+                .Concat(DatiInizialiAzienda.NuoviModelliFascicolo(b.Id)));
             var aliquoteA = DatiInizialiAzienda.NuoveAliquote(a.Id);
             var aliquoteB = DatiInizialiAzienda.NuoveAliquote(b.Id);
             db.AliquoteIva.AddRange(aliquoteA.Concat(aliquoteB));

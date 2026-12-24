@@ -42,6 +42,7 @@ import {
 import { SalvataggioAutomatico } from '../../core/salvataggio-automatico';
 import { VeicoliService, type Veicolo } from '../../core/veicoli.service';
 import { CampoRicercaComponent, type Voce } from '../../shared/campo-ricerca/campo-ricerca.component';
+import { PesoAllestimentoComponent } from '../../shared/peso-allestimento.component';
 import { Scheda } from '../../shared/scheda';
 
 import { PreventivoAzioniComponent } from './preventivo-azioni.component';
@@ -67,6 +68,7 @@ const SEQUENZA = ['quantita', 'prezzo', 'sconto'];
     CdkDragHandle,
     CampoRicercaComponent,
     PreventivoAzioniComponent,
+    PesoAllestimentoComponent,
   ],
   templateUrl: './preventivo.page.html',
   styleUrl: './preventivo.page.scss',

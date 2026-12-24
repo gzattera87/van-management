@@ -20,7 +20,7 @@ public static class VeicoliEndpoints
         x.Targa, x.Telaio, x.Marca, x.Modello, x.Versione, x.Anno, x.MassaMassimaKg, x.MassaInOrdineDiMarciaKg,
         x.MassaMassimaKg - x.MassaInOrdineDiMarciaKg, x.PostiOmologati, x.Chilometri, x.ChilometriAl, x.Proprieta,
         x.ProprietarioId, db.Soggetti.Where(s => s.Id == x.ProprietarioId).Select(s => s.NomeCompleto).FirstOrDefault(),
-        x.Note, x.Attivo, null);
+        x.Note, x.Attivo, null, x.LunghezzaMm, x.PrimaImmatricolazione);
 
     public static void MapVeicoli(this RouteGroupBuilder g)
     {
@@ -138,6 +138,8 @@ public static class VeicoliEndpoints
         x.MassaMassimaKg = req.MassaMassimaKg;
         x.MassaInOrdineDiMarciaKg = req.MassaInOrdineDiMarciaKg;
         x.PostiOmologati = req.PostiOmologati;
+        x.LunghezzaMm = req.LunghezzaMm;
+        x.PrimaImmatricolazione = req.PrimaImmatricolazione;
         x.Note = Pulito(req.Note);
         x.Attivo = attivo;
         x.Firma(ctx, nuovo);

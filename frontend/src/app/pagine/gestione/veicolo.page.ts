@@ -185,6 +185,28 @@ import { PreventiviCollegatiComponent } from './preventivi-collegati.component';
             </ion-item>
             <ion-item>
               <ion-input
+                label="Lunghezza (mm)"
+                labelPlacement="floating"
+                name="lunghezzaMm"
+                type="number"
+                min="2000"
+                max="15000"
+                [(ngModel)]="f.lunghezzaMm"
+                data-testid="campo-lunghezza"
+              />
+            </ion-item>
+            <ion-item>
+              <ion-input
+                label="Prima immatricolazione"
+                labelPlacement="stacked"
+                name="primaImmatricolazione"
+                type="date"
+                [(ngModel)]="f.primaImmatricolazione"
+                data-testid="campo-immatricolazione"
+              />
+            </ion-item>
+            <ion-item>
+              <ion-input
                 label="Chilometri"
                 labelPlacement="floating"
                 name="chilometri"
