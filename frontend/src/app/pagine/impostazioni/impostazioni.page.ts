@@ -221,6 +221,32 @@ const SEZIONI: { titolo: string; campi: Campo[] }[] = [
               data-testid="campo-ore-giornata"
             />
           </ion-item>
+          <ion-list-header>Pianificazione</ion-list-header>
+          <ion-item>
+            <ion-input
+              label="Posti veicolo in officina (vuoto: nessun controllo)"
+              labelPlacement="floating"
+              name="postiOfficina"
+              type="number"
+              inputmode="numeric"
+              min="1"
+              max="200"
+              [(ngModel)]="f.postiOfficina"
+              data-testid="campo-posti"
+            />
+          </ion-item>
+          <ion-item>
+            <ion-input
+              label="Orario del promemoria ore"
+              labelPlacement="stacked"
+              name="orarioPromemoria"
+              type="time"
+              min="08:00"
+              max="19:00"
+              [(ngModel)]="f.orarioPromemoria"
+              data-testid="campo-orario-promemoria"
+            />
+          </ion-item>
           <ion-list-header>Fattura elettronica</ion-list-header>
           <ion-item>
             <ion-select
@@ -467,6 +493,8 @@ export class ImpostazioniPage implements ViewWillEnter {
       dati.capitaleSociale = numero(dati.capitaleSociale);
       dati.giorniPagamento = numero(dati.giorniPagamento);
       dati.ragioneSociale = dati.ragioneSociale.trim();
+      dati.postiOfficina = numero(dati.postiOfficina);
+      dati.orarioPromemoria = dati.orarioPromemoria || null;
       this.form.set(await this.api.salvaImpostazioni(dati));
       // Il nome dell'azienda compare nella barra: si rilegge /me se è cambiato.
       if (this.azienda.corrente()?.ragioneSociale !== dati.ragioneSociale) await this.sessione.carica();

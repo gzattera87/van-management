@@ -60,6 +60,8 @@ export interface OreInput {
   minuti: number;
   note: string | null;
   chiaveClient: string;
+  /** Il lavoro pianificato da cui parte la registrazione. */
+  lavoroPianificatoId?: number | null;
 }
 
 export interface FasePerOre {

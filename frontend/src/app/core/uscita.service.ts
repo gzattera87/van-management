@@ -6,6 +6,7 @@ import { AuthService } from './auth.service';
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import { CodaService } from './coda.service';
 import { DbLocaleService } from './db-locale.service';
+import { NotificheService } from './notifiche.service';
 import { SbloccoService } from './sblocco.service';
 import { SessioneService } from './sessione.service';
 import { SincronizzazioneService } from './sincronizzazione.service';
@@ -22,11 +23,14 @@ export class UscitaService {
   private readonly dbLocale = inject(DbLocaleService);
   private readonly sincronizzazione = inject(SincronizzazioneService);
   private readonly alert = inject(AlertController);
+  private readonly notifiche = inject(NotificheService);
 
   /** Esce dall'account; con registrazioni non ancora inviate chiede conferma (andrebbero perse). Falso se annullata. */
   async esegui(): Promise<boolean> {
     const inCoda = await this.coda.contaTutti();
     if (inCoda > 0 && !(await this.confermaPerdita(inCoda))) return false;
+    // Prima di uscire: serve ancora il token di accesso.
+    await this.notifiche.rimuoviDispositivo();
     await this.auth.esci();
     this.sincronizzazione.ferma();
     this.coda.svuota();

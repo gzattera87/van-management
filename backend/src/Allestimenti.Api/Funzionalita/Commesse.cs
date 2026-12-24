@@ -318,7 +318,8 @@ public static partial class CommesseEndpoints
             [.. voci.Select(v => new VoceBudgetDto(v.Id, v.PreventivoId, v.Tipo, v.ArticoloId, v.TipoLavorazioneId,
                 v.Descrizione, v.UnitaMisura, v.Quantita, v.Minuti, v.CostoUnitario, v.Costo))],
             [.. fasi.Select(f => new FaseDto(f.Id, f.TipoLavorazioneId, f.Descrizione, f.MinutiPrevisti, f.Stato, f.FattaIl,
-                f.FattaDaId is { } d ? nomi.GetValueOrDefault(d) : null))],
+                f.FattaDaId is { } d ? nomi.GetValueOrDefault(d) : null, f.NonPrimaDel, f.EntroIl, f.DipendentePreferitoId,
+                f.DopoFaseId))],
             [.. rate.Select(r => new AccontoDto(r.Id, r.Descrizione, r.Percentuale, r.Importo, r.Evento, r.DataPrevista))],
             varianti);
     }
