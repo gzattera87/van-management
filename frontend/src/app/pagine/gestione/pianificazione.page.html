@@ -1,0 +1,259 @@
+<ion-content class="ion-padding">
+  <h1>Pianificazione</h1>
+  <div class="barra">
+    <ion-button
+      size="small"
+      [fill]="vista() === 'settimana' ? 'solid' : 'outline'"
+      (click)="cambiaVista('settimana')"
+      data-testid="vista-settimana"
+      >Settimana</ion-button
+    >
+    <ion-button
+      size="small"
+      [fill]="vista() === 'mese' ? 'solid' : 'outline'"
+      (click)="cambiaVista('mese')"
+      data-testid="vista-mese"
+      >Mese</ion-button
+    >
+    <span class="spazio"></span>
+    <ion-button size="small" fill="clear" (click)="sfoglia(-1)" aria-label="Precedente" data-testid="precedente"
+      >‹</ion-button
+    >
+    <strong data-testid="periodo"
+      >{{ vista() === 'settimana' ? 'Settimana del ' + data(lunedi()) : nomeMese(mese()) }}</strong
+    >
+    <ion-button size="small" fill="clear" (click)="sfoglia(1)" aria-label="Successivo" data-testid="successivo"
+      >›</ion-button
+    >
+    <ion-button size="small" fill="outline" (click)="sfoglia(0)">Oggi</ion-button>
+    @if (vista() === 'settimana' && !simulazione()) {
+    <ion-button size="small" color="tertiary" [disabled]="inCorso()" (click)="simula()" data-testid="simula"
+      >Simula settimana</ion-button
+    >
+    }
+  </div>
+
+  @if (errore()) {
+  <ion-text color="danger"><p role="alert" data-testid="errore">{{ errore() }}</p></ion-text>
+  } @if (bozza(); as b) {
+  <app-pianificazione-lavoro [bozza]="b" [persone]="persone()" (chiuso)="chiudiBozza($event)" />
+  } @if (simulazione(); as s) {
+  <section class="anteprima" data-testid="anteprima">
+    <div class="barra">
+      <strong>Anteprima: {{ confermabili().length }} di {{ s.proposte.length }} proposte</strong>
+      <span class="spazio"></span>
+      <ion-button
+        size="small"
+        [disabled]="inCorso() || !confermabili().length"
+        (click)="confermaSimulazione()"
+        data-testid="conferma-simulazione"
+        >Conferma</ion-button
+      >
+      <ion-button size="small" fill="clear" (click)="annullaSimulazione()" data-testid="annulla-simulazione"
+        >Annulla</ion-button
+      >
+    </div>
+    @if (s.nonCollocate.length) {
+    <p>Non collocate:</p>
+    <ul>
+      @for (n of s.nonCollocate; track n.faseId) {
+      <li data-testid="non-collocata">
+        {{ titolo(n) }} · {{ n.fase }} · {{ formato(n.minuti) }} — {{ motivi[n.motivo] }}
+      </li>
+      }
+    </ul>
+    }
+  </section>
+  } @if (vista() === 'settimana') {
+  <div class="settimana" cdkDropListGroup>
+    <aside data-testid="da-pianificare">
+      <h2>Da pianificare</h2>
+      <div cdkDropList cdkDropListSortingDisabled [cdkDropListEnterPredicate]="nessuno">
+        @for (f of daPianificare(); track f.faseId) {
+        <button
+          type="button"
+          class="voce"
+          cdkDrag
+          [cdkDragData]="{ fase: f }"
+          [cdkDragStartDelay]="ritardo"
+          [cdkDragDisabled]="!largo()"
+          (cdkDragEnded)="fineTrascinamento()"
+          (click)="tocco(nuovo.bind(this, f, undefined))"
+          data-testid="fase-da-pianificare"
+        >
+          <strong>{{ titolo(f) }}</strong>
+          <span>{{ f.fase }}{{ f.veicolo ? ' · ' + f.veicolo : '' }}</span>
+          <span>Restano {{ formato(f.residui) }}{{ f.scadenza ? ' · entro ' + data(f.scadenza) : '' }}</span>
+          @if (f.scaduta) {
+          <ion-badge color="danger">Scaduta</ion-badge>
+          }
+        </button>
+        } @empty {
+        <p>Nessuna ora da pianificare.</p>
+        }
+      </div>
+    </aside>
+
+    @if (largo()) {
+    <div class="griglia">
+      <table data-testid="griglia">
+        <thead>
+          <tr>
+            <th scope="col">Persona</th>
+            @for (g of giorni(); track g) {
+            <th scope="col" [class.oggi]="g === oggi" [class.festivo]="!lavorativo(g)">
+              {{ giornoBreve(g) }} @if (postiDel(g); as p) {
+              <span class="posti" [class.superata]="p.superato" data-testid="posti"
+                >{{ p.occupati }}/{{ posti()!.posti }} posti</span
+              >
+              }
+            </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (persona of persone(); track persona.id) {
+          <tr>
+            <th scope="row">{{ persona.nome }}</th>
+            @for (g of giorni(); track g) {
+            <td
+              cdkDropList
+              cdkDropListSortingDisabled
+              [cdkDropListData]="{ data: g, dipendenteId: persona.id }"
+              (cdkDropListDropped)="trascinato($event)"
+              [class.festivo]="!lavorativo(g)"
+              [attr.data-testid]="'cella-' + persona.id + '-' + g"
+            >
+              @if (carico(g, persona.id); as c) {
+              <div class="carico" [class.superata]="c.superata" data-testid="carico">
+                {{ c.testo }} @if (c.assente) {
+                <ion-badge color="medium">Assente</ion-badge>
+                } @if (c.testo) {
+                <progress
+                  max="100"
+                  [value]="c.percento"
+                  [attr.aria-label]="'Occupazione ' + c.percento + '%'"
+                ></progress>
+                }
+              </div>
+              } @for (l of nel(g, persona.id); track l.id) {
+              <button
+                type="button"
+                class="voce"
+                cdkDrag
+                [cdkDragData]="{ lavoro: l }"
+                [cdkDragStartDelay]="ritardo"
+                (cdkDragEnded)="fineTrascinamento()"
+                (click)="tocco(modifica.bind(this, l))"
+                data-testid="lavoro"
+              >
+                <strong>{{ titolo(l) }}</strong>
+                <span
+                  >{{ l.oraInizio ? l.oraInizio.slice(0, 5) + ' · ' : '' }}{{ formato(l.minuti) }} · {{ l.fase }}</span
+                >
+              </button>
+              } @for (x of proposteIn(g, persona.id); track x.i) {
+              <button
+                type="button"
+                class="voce proposta"
+                [class.esclusa]="escluse().has(x.i)"
+                [attr.aria-pressed]="!escluse().has(x.i)"
+                (click)="commutaProposta(x.i)"
+                data-testid="proposta"
+              >
+                <strong>{{ titolo(x.p) }}</strong>
+                <span>{{ formato(x.p.minuti) }} · {{ x.p.fase }}</span>
+                @for (s of x.p.segnalazioni; track s) {
+                <ion-badge color="warning">{{ segnalazioni[s] }}</ion-badge>
+                }
+              </button>
+              }
+            </td>
+            }
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    } @else {
+    <div class="elenco" data-testid="elenco-giorni">
+      @for (g of giorni(); track g) {
+      <section [class.festivo]="!lavorativo(g)">
+        <h3 [class.oggi]="g === oggi">
+          {{ giornoBreve(g) }} @if (postiDel(g); as p) {
+          <span class="posti" [class.superata]="p.superato" data-testid="posti"
+            >{{ p.occupati }}/{{ posti()!.posti }} posti</span
+          >
+          }
+        </h3>
+        @for (l of nel(g); track l.id) {
+        <button type="button" class="voce" (click)="modifica(l)" data-testid="lavoro">
+          <strong>{{ l.dipendenteNome }} · {{ formato(l.minuti) }}</strong>
+          <span>{{ titolo(l) }} · {{ l.fase }}</span>
+          @if (carico(g, l.dipendenteId); as c) {
+          <span [class.superata]="c.superata">{{ c.testo }}{{ c.assente ? ' · Assente' : '' }}</span>
+          }
+        </button>
+        } @for (x of proposteIn(g); track x.i) {
+        <button
+          type="button"
+          class="voce proposta"
+          [class.esclusa]="escluse().has(x.i)"
+          [attr.aria-pressed]="!escluse().has(x.i)"
+          (click)="commutaProposta(x.i)"
+          data-testid="proposta"
+        >
+          <strong>{{ nomePersona(x.p.dipendenteId) }} · {{ formato(x.p.minuti) }}</strong>
+          <span>{{ titolo(x.p) }} · {{ x.p.fase }}</span>
+          @for (s of x.p.segnalazioni; track s) {
+          <ion-badge color="warning">{{ segnalazioni[s] }}</ion-badge>
+          }
+        </button>
+        }
+      </section>
+      }
+    </div>
+    }
+  </div>
+  } @else {
+  <div class="mese" data-testid="mese">
+    @for (n of ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom']; track n) {
+    <div class="intestazione">{{ n }}</div>
+    } @for (g of giorni(); track g) {
+    <button
+      type="button"
+      [class.fuori]="g.slice(0, 7) !== mese().slice(0, 7)"
+      [class.oggi]="g === oggi"
+      [class.festivo]="!lavorativo(g)"
+      (click)="apriSettimana(g)"
+      [attr.data-testid]="'giorno-' + g"
+    >
+      <b>{{ +g.slice(8) }}</b>
+      @if (totale(g); as t) { @if (t.percento) {
+      <span [class.superata]="t.superata">{{ t.percento }}%</span>
+      <progress max="100" [value]="t.percento" [attr.aria-label]="'Occupazione ' + t.percento + '%'"></progress>
+      } @if (t.assenti) {
+      <span>{{ t.assenti === 1 ? '1 assente' : t.assenti + ' assenti' }}</span>
+      } } @if (postiDel(g); as p) {
+      <span class="posti" [class.superata]="p.superato" data-testid="posti"
+        >{{ p.occupati }}/{{ posti()!.posti }} posti</span
+      >
+      }
+    </button>
+    }
+  </div>
+  } @if (posti()?.posti != null && posti()!.daCompletare.length) {
+  <section data-testid="da-completare">
+    <h2>Commesse senza date (non contate nei posti)</h2>
+    <ul>
+      @for (c of posti()!.daCompletare; track c.commessaId) {
+      <li>
+        <a [routerLink]="['/gestione/commesse', c.commessaId]">{{ c.numero }}/{{ c.anno }} · {{ c.titolo }}</a>
+        — manca {{ c.mancaArrivo ? 'l’arrivo' : '' }}{{ c.mancaArrivo && c.mancaConsegna ? ' e ' : '' }}{{
+        c.mancaConsegna ? 'la consegna' : '' }}
+      </li>
+      }
+    </ul>
+  </section>
+  }
+</ion-content>

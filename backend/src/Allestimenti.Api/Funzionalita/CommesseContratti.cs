@@ -31,7 +31,12 @@ public record VoceBudgetDto(int Id, int PreventivoId, TipoVoceBudget Tipo, int? 
     string Descrizione, string? UnitaMisura, decimal Quantita, int Minuti, decimal? CostoUnitario, decimal? Costo);
 
 public record FaseDto(int Id, int? TipoLavorazioneId, string Descrizione, int MinutiPrevisti, StatoFase Stato,
-    DateTimeOffset? FattaIl, string? FattaDa);
+    DateTimeOffset? FattaIl, string? FattaDa, DateOnly? NonPrimaDel, DateOnly? EntroIl, int? DipendentePreferitoId,
+    int? DopoFaseId);
+
+/// <summary>Vincoli di pianificazione di una fase: sostituiscono quelli presenti.</summary>
+public record VincoliFaseRequest(DateOnly? NonPrimaDel = null, DateOnly? EntroIl = null, int? DipendentePreferitoId = null,
+    int? DopoFaseId = null);
 
 public record AccontoDto(int Id, string Descrizione, decimal? Percentuale, decimal Importo, EventoRata Evento,
     DateOnly? DataPrevista);
@@ -128,6 +133,14 @@ public sealed class FasiValidator : AbstractValidator<FasiRequest>
             f.RuleFor(x => x.MinutiPrevisti).InclusiveBetween(0, 600_000).WithMessage("Minuti non validi");
         }).When(x => x.Fasi is not null);
     }
+}
+
+public sealed class VincoliFaseValidator : AbstractValidator<VincoliFaseRequest>
+{
+    public VincoliFaseValidator()
+        => RuleFor(x => x.EntroIl).GreaterThanOrEqualTo(x => x.NonPrimaDel)
+            .When(x => x.NonPrimaDel is not null && x.EntroIl is not null)
+            .WithMessage("La scadenza non può precedere l'inizio minimo");
 }
 
 public sealed class AccontiValidator : AbstractValidator<AccontiRequest>

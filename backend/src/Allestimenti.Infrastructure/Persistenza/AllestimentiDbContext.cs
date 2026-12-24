@@ -49,6 +49,9 @@ public class AllestimentiDbContext(
     public DbSet<CostoCommessa> CostiCommessa => Set<CostoCommessa>();
     public DbSet<ConsuntivoCommessa> ConsuntiviCommessa => Set<ConsuntivoCommessa>();
 
+    public DbSet<LavoroPianificato> LavoriPianificati => Set<LavoroPianificato>();
+    public DbSet<DispositivoNotifiche> DispositiviNotifiche => Set<DispositivoNotifiche>();
+
     /// <summary>Nome della proprietà ombra xmin di <see cref="DistintaBase"/> ("Versione" è la versione della distinta).</summary>
     public const string Revisione = "Revisione";
 
@@ -106,11 +109,14 @@ public class AllestimentiDbContext(
             e.Property(x => x.CapitaleSociale).HasPrecision(12, 2);
             e.Property(x => x.PrefissoFattura).HasMaxLength(6);
             e.Property(x => x.GiorniPagamento).HasDefaultValue((short)30);
+            e.Property(x => x.OrarioPromemoria).HasDefaultValue(Azienda.OrarioPromemoriaPredefinito)
+                .HasSentinel(Azienda.OrarioPromemoriaPredefinito);
             e.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Aziende_ArrotondamentoMinuti", "\"ArrotondamentoMinuti\" IN (5, 10, 15, 30)");
                 t.HasCheckConstraint("CK_Aziende_OreGiornata", "\"OreGiornata\" > 0 AND \"OreGiornata\" <= 24");
                 t.HasCheckConstraint("CK_Aziende_GiorniPagamento", "\"GiorniPagamento\" BETWEEN 0 AND 365");
+                t.HasCheckConstraint("CK_Aziende_PostiOfficina", "\"PostiOfficina\" IS NULL OR \"PostiOfficina\" > 0");
             });
         });
 
@@ -123,6 +129,9 @@ public class AllestimentiDbContext(
                 .HasConversion(v => v.ToLowerInvariant(), v => v);
             e.Property(x => x.Ruolo).HasConversion<short>();
             e.Property(x => x.RegistraOre).HasDefaultValue(true);
+            e.Property(x => x.PromemoriaAttivi).HasDefaultValue(true).HasSentinel(true);
+            e.Property(x => x.TokenCalendario).HasMaxLength(64);
+            e.HasIndex(x => x.TokenCalendario).IsUnique().HasFilter("\"TokenCalendario\" IS NOT NULL");
             e.Property(x => x.Attivo).HasDefaultValue(true);
             e.HasOne(x => x.Azienda).WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Utente).WithMany().HasForeignKey(x => x.UtenteId).OnDelete(DeleteBehavior.Restrict);
@@ -596,6 +605,9 @@ public class AllestimentiDbContext(
             e.HasOne<TipoLavorazione>().WithMany().HasForeignKey(x => x.TipoLavorazioneId)
                 .OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.FattaDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.DipendentePreferitoId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<FaseCommessa>().WithMany().HasForeignKey(x => x.DopoFaseId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(x => x.CommessaId);
         });
 
@@ -818,6 +830,40 @@ public class AllestimentiDbContext(
             e.HasIndex(x => x.CommessaId);
             e.HasIndex(x => new { x.DipendenteId, x.Data });
             e.HasIndex(x => new { x.AziendaId, x.ChiaveClient }).IsUnique().HasFilter("\"ChiaveClient\" IS NOT NULL");
+            e.HasOne<LavoroPianificato>().WithMany().HasForeignKey(x => x.LavoroPianificatoId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // Pianificazione: una fase tolta porta via i suoi lavori.
+        b.Entity<LavoroPianificato>(e =>
+        {
+            e.ToTable("LavoriPianificati", t => t.HasCheckConstraint("CK_LavoriPianificati_Minuti", "\"Minuti\" > 0"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Data).HasColumnType("date");
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property<uint>(Xmin).IsRowVersion();
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<FaseCommessa>().WithMany().HasForeignKey(x => x.FaseId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Dipendente>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.DipendenteId }).HasPrincipalKey(d => new { d.AziendaId, d.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AziendaId, x.Data });
+            e.HasIndex(x => new { x.DipendenteId, x.Data });
+            e.HasIndex(x => x.FaseId);
+        });
+
+        b.Entity<DispositivoNotifiche>(e =>
+        {
+            e.ToTable("DispositiviNotifiche");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.TokenFcm).HasMaxLength(512).IsRequired();
+            e.Property(x => x.UserAgent).HasMaxLength(200);
+            e.Property(x => x.UltimoUsoIl).HasColumnType("timestamptz");
+            e.HasOne<Utente>().WithMany().HasForeignKey(x => x.UtenteId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.TokenFcm).IsUnique();
+            e.HasIndex(x => x.UtenteId);
         });
 
         b.Entity<Assenza>(e =>

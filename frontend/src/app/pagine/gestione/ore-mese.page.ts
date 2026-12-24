@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal, type OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { IonBadge, IonButton, IonContent, IonText } from '@ionic/angular';
 
 import { messaggioErroreApi } from '../../core/errori';
@@ -187,7 +188,16 @@ export class OreMesePage extends Scheda implements OnInit {
   readonly periodo = signal<Periodo | null>(null);
   readonly prospetto = signal<Prospetto | null>(null);
 
+  private readonly rotta = inject(ActivatedRoute);
+
   async ngOnInit(): Promise<void> {
+    const q = this.rotta.snapshot.queryParamMap;
+    const anno = Number(q.get('anno'));
+    const mese = Number(q.get('mese'));
+    if (anno && mese >= 1 && mese <= 12) {
+      this.anno.set(anno);
+      this.mese.set(mese);
+    }
     await this.carica();
   }
 

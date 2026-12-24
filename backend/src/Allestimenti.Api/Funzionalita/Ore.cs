@@ -14,7 +14,7 @@ namespace Allestimenti.Api.Funzionalita;
 /// sempre di chi le registra, qualunque valore invii il client.
 /// </summary>
 public record OreRequest(int? DipendenteId, DateOnly Data, int? CommessaId, int? FaseId, int? TipoLavorazioneId, int Minuti,
-    string? Note, Guid? ChiaveClient);
+    string? Note, Guid? ChiaveClient, int? LavoroPianificatoId = null);
 
 public record OreDto(int Id, int DipendenteId, string DipendenteNome, DateOnly Data, int? CommessaId, short? CommessaAnno,
     int? CommessaNumero, string? CommessaTitolo, int? FaseId, string? FaseDescrizione, int? TipoLavorazioneId,
@@ -252,6 +252,13 @@ public static class OreEndpoints
         x.TipoLavorazioneId = tipoId;
         x.Minuti = req.Minuti;
         x.Note = string.IsNullOrWhiteSpace(req.Note) ? null : req.Note.Trim();
+        // Il collegamento vale solo se il lavoro è di quella persona e di quella fase. Uno non più valido (spostato o
+        // tolto mentre il telefono era senza rete) non blocca le ore: si registrano senza collegamento. In modifica
+        // senza indicazioni resta quello che c'era, se è ancora coerente.
+        var lavoroId = req.LavoroPianificatoId ?? x.LavoroPianificatoId;
+        x.LavoroPianificatoId = lavoroId is { } l && fase is not null && await db.LavoriPianificati.AnyAsync(
+            p => p.Id == l && p.DipendenteId == dipendenteId && p.FaseId == fase.Id, ct)
+            ? l : null;
 
         if (commessa is not null)
         {

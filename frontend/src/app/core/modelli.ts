@@ -120,6 +120,10 @@ export interface Impostazioni {
   notePiePagina: string | null;
   arrotondamentoMinuti: number;
   oreGiornata: number;
+  /** Veicoli che l'officina ospita; null: nessun controllo. */
+  postiOfficina?: number | null;
+  /** "HH:mm:ss": quando parte il promemoria delle ore. */
+  orarioPromemoria?: string | null;
   /** Fuso orario IANA dell'azienda, es. "Europe/Rome". */
   fusoOrario?: string | null;
   regimeFiscale?: string | null;

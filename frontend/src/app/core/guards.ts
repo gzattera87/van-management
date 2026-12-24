@@ -7,7 +7,7 @@ import { prendiInvitoInSospeso } from './invito-in-sospeso';
 import { SessioneService } from './sessione.service';
 
 /** Richiede la sessione; carica `/me` una volta e sceglie l'azienda corrente. */
-export const authGuard: CanActivateFn = async () => {
+export const authGuard: CanActivateFn = async (route) => {
   const auth = inject(AuthService);
   const sessione = inject(SessioneService);
   const azienda = inject(AziendaCorrenteService);
@@ -29,6 +29,9 @@ export const authGuard: CanActivateFn = async () => {
     }
   }
   const me = sessione.me()!;
+  // Link di una notifica: si apre nell'azienda che l'ha mandata.
+  const richiesta = Number(route.queryParamMap.get('azienda'));
+  if (me.aziende.some((a) => a.id === richiesta) && richiesta !== azienda.aziendaId()) await azienda.imposta(richiesta);
   if (me.aziende.length === 0 && !me.gestorePiattaforma) return router.parseUrl('/non-abilitato');
   return true;
 };

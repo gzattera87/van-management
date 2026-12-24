@@ -31,6 +31,13 @@ public class Azienda : IConAudit
     public const string FusoOrarioPredefinito = "Europe/Rome";
     public static readonly short[] ArrotondamentiAmmessi = [5, 10, 15, 30];
 
+    /// <summary>Veicoli che l'officina può ospitare; null = nessun controllo.</summary>
+    public short? PostiOfficina { get; set; }
+    /// <summary>Ora locale da cui si ricorda di registrare le ore.</summary>
+    public TimeOnly OrarioPromemoria { get; set; } = OrarioPromemoriaPredefinito;
+
+    public static readonly TimeOnly OrarioPromemoriaPredefinito = new(17, 30);
+
     // Fattura elettronica.
     public string RegimeFiscale { get; set; } = "RF01";
     /// <summary>Sigla della provincia dell'ufficio del registro delle imprese.</summary>

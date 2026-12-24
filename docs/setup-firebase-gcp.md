@@ -107,7 +107,10 @@ gcloud services enable `
   iamcredentials.googleapis.com `
   sts.googleapis.com `
   firebasehosting.googleapis.com `
-  billingbudgets.googleapis.com
+  billingbudgets.googleapis.com `
+  fcm.googleapis.com `
+  fcmregistrations.googleapis.com `
+  cloudscheduler.googleapis.com
 ```
 
 ## 7. Artifact Registry (immagini Docker del backend)
@@ -248,6 +251,51 @@ Gli altri tre segreti si creano come quello del passo 10, con lo stesso permesso
 4. Dopo aver inserito variabili e segreti, avvia a mano il workflow **Backup** (scheda *Actions*) e controlla che
    la pagina *Impostazioni* dell'app mostri la data della copia. Poi fai la prova di ripristino di
    [ripristino.md](ripristino.md).
+
+## 12-ter. Notifiche e promemoria (Cloud Messaging e Cloud Scheduler)
+
+Le API si abilitano al passo 6.
+
+**Chiave Web Push (VAPID).** Si genera solo dalla console: Firebase → **Impostazioni progetto** → **Cloud Messaging** →
+*Certificati push web* → **Genera coppia di chiavi**. La chiave è pubblica: va in `vapidKey` di
+`frontend/src/environments/environment.prod.ts` e `environment.ts`. Finché è vuota l'app non propone le notifiche.
+
+**Permesso di invio** per il backend:
+
+```powershell
+gcloud projects add-iam-policy-binding $PROJECT `
+  --member="serviceAccount:van-management-api@$PROJECT.iam.gserviceaccount.com" `
+  --role="roles/firebasecloudmessaging.admin" --condition=None
+```
+
+**Account dello Scheduler.** Non ha ruoli: serve solo a firmare il token che l'API riconosce.
+
+```powershell
+gcloud iam service-accounts create van-management-scheduler --display-name="van-management Scheduler"
+```
+
+**Job**, da creare dopo il primo deploy che contiene gli endpoint. L'audience deve coincidere con `API_URL` di
+`.github/workflows/backend.yml`.
+
+```powershell
+$API = "https://van-management-api-$PROJECT_NUMBER.$REGION.run.app"
+$SA_SCHEDULER = "van-management-scheduler@$PROJECT.iam.gserviceaccount.com"
+
+# Promemoria delle ore: ogni 30 minuti, solo tra le 8 e le 19 dei giorni feriali (fuori orario Neon resta sospeso).
+gcloud scheduler jobs create http van-management-promemoria --location=$REGION `
+  --schedule="*/30 8-19 * * 1-5" --time-zone="Europe/Rome" `
+  --uri="$API/internal/promemoria/esegui" --http-method=POST `
+  --oidc-service-account-email=$SA_SCHEDULER --oidc-token-audience=$API
+
+# Mese precedente non chiuso: il giorno 3, anche se cade nel fine settimana.
+gcloud scheduler jobs create http van-management-chiusura-mese --location=$REGION `
+  --schedule="0 9 3 * *" --time-zone="Europe/Rome" `
+  --uri="$API/internal/promemoria/chiusura-mese" --http-method=POST `
+  --oidc-service-account-email=$SA_SCHEDULER --oidc-token-audience=$API
+```
+
+Prova: `gcloud scheduler jobs run van-management-promemoria --location=$REGION`, poi nei log di Cloud Run la
+richiesta deve risultare 200 (401: audience o account non coincidono).
 
 ## 13. Verifica finale
 

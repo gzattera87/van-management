@@ -31,6 +31,8 @@ public class RegistrazioneOre : IDiAzienda, IConAudit, IConAutore
     public string? Note { get; set; }
     /// <summary>Chiave generata dal dispositivo: un invio ripetuto non crea una seconda registrazione.</summary>
     public Guid? ChiaveClient { get; set; }
+    /// <summary>Lavoro pianificato da cui sono state registrate le ore.</summary>
+    public int? LavoroPianificatoId { get; set; }
     /// <summary>Costo orario in vigore quel giorno; scritto alla chiusura del mese, svuotato alla riapertura.</summary>
     public decimal? CostoOrarioApplicato { get; set; }
     public int? CreatoDaId { get; set; }

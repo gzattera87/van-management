@@ -17,6 +17,12 @@ public class Dipendente : IDiAzienda, IConAudit
     public bool Attivo { get; set; } = true;
     /// <summary>Ore di lavoro al giorno (0 &lt; x &lt;= 24).</summary>
     public decimal OreGiornata { get; set; } = 8m;
+    /// <summary>Ricorda di registrare le ore; ciascuno può spegnerlo.</summary>
+    public bool PromemoriaAttivi { get; set; } = true;
+    /// <summary>Giorno dell'ultimo promemoria inviato: al più uno al giorno.</summary>
+    public DateOnly? UltimoPromemoriaIl { get; set; }
+    /// <summary>Segreto del link al calendario personale; rigenerarlo revoca il precedente.</summary>
+    public string? TokenCalendario { get; set; }
     public int? ModificatoDaId { get; set; }
     public DateTimeOffset CreatoIl { get; set; }
     public DateTimeOffset ModificatoIl { get; set; }

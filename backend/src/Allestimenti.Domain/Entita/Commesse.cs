@@ -90,6 +90,13 @@ public class FaseCommessa : IConAudit
     public StatoFase Stato { get; set; } = StatoFase.DaFare;
     public DateTimeOffset? FattaIl { get; set; }
     public int? FattaDaId { get; set; }
+    // Vincoli di pianificazione, tutti facoltativi.
+    public DateOnly? NonPrimaDel { get; set; }
+    /// <summary>Se manca vale la consegna prevista della commessa.</summary>
+    public DateOnly? EntroIl { get; set; }
+    public int? DipendentePreferitoId { get; set; }
+    /// <summary>Fase della stessa commessa che va fatta prima; senza cicli.</summary>
+    public int? DopoFaseId { get; set; }
     public DateTimeOffset CreatoIl { get; set; }
     public DateTimeOffset ModificatoIl { get; set; }
 }

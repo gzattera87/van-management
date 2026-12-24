@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal, type OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IonButton, IonContent, IonText, ToastController } from '@ionic/angular';
 
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
@@ -149,6 +149,8 @@ export class RegistraOrePage implements OnInit {
   data = this.oggi;
   faseId: number | null = null;
   note = '';
+  private lavoro: { id: number; faseId: number } | null = null;
+  private readonly rotta = inject(ActivatedRoute);
 
   readonly commesse = signal<CommessaPerOre[]>([]);
   readonly passo = signal(15);
@@ -176,6 +178,21 @@ export class RegistraOrePage implements OnInit {
     }
     this.passo.set(elenco?.passoMinuti ?? 15);
     this.commesse.set(elenco?.commesse ?? []);
+    this.precompila();
+  }
+
+  /** "Registra" dall'agenda: commessa, fase e durata sono già quelle del lavoro. */
+  private precompila(): void {
+    const q = this.rotta.snapshot.queryParamMap;
+    const commessa = this.commesse().find((c) => c.id === Number(q.get('commessa')));
+    if (!commessa) return;
+    this.scegliCommessa(commessa.id);
+    const faseId = Number(q.get('fase'));
+    if (commessa.fasi.some((f) => f.id === faseId)) {
+      this.faseId = faseId;
+      this.lavoro = { id: Number(q.get('lavoro')), faseId };
+    }
+    this.minuti.set(Math.min(MINUTI_MASSIMI_GIORNO, Math.max(0, Number(q.get('minuti')) || 0)));
   }
 
   scegliCommessa(id: number | null): void {
@@ -204,6 +221,8 @@ export class RegistraOrePage implements OnInit {
       minuti,
       note: note || null,
       chiaveClient: crypto.randomUUID(),
+      // Cambiando fase la registrazione non è più quella del lavoro pianificato.
+      lavoroPianificatoId: this.lavoro && this.lavoro.faseId === this.faseId ? this.lavoro.id : null,
     };
     this.inCorso.set(true);
     try {
