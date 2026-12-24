@@ -5,7 +5,6 @@ import { AlertController, IonBadge, IonButton, IonContent, IonText, type ViewWil
 
 import { ArticoliService } from '../../core/articoli.service';
 import { messaggioErroreApi } from '../../core/errori';
-import { scaricaFile } from '../../core/file';
 import {
   ETICHETTA_STATO_FATTURA,
   ETICHETTA_TIPO_FATTURA,
@@ -17,6 +16,7 @@ import {
   type Fattura,
   type RigaRichiesta,
 } from '../../core/fatture.service';
+import { scaricaFile } from '../../core/file';
 import { dataIt, euro, numero, oggiIso } from '../../core/formati';
 import type { AliquotaIva } from '../../core/modelli';
 import { PreventiviService } from '../../core/preventivi.service';
@@ -284,7 +284,16 @@ const RIGA_VUOTA = (aliquotaIvaId: number | null): RigaForm => ({
           @if (f.scadenze.length) {
             <h2>Scadenze di incasso</h2>
             @for (s of f.scadenze; track s.id) {
-              <p data-testid="scadenza">{{ dataIt(s.data) }}: {{ euro(s.importo) }}</p>
+              <p data-testid="scadenza">
+                {{ dataIt(s.data) }}: {{ euro(s.importo) }} ·
+                {{
+                  s.pagato === s.importo
+                    ? 'saldata'
+                    : s.pagato
+                      ? 'incassati ' + euro(s.pagato) + ', restano ' + euro(s.importo - s.pagato)
+                      : 'da saldare'
+                }}
+              </p>
             }
           }
           @if (f.acconti.length) {

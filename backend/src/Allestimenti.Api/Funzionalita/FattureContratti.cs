@@ -7,7 +7,7 @@ public record RigaFatturaDto(int Id, TipoRigaFattura Tipo, string Descrizione, s
     decimal PrezzoUnitario, decimal ScontoPercento, int? AliquotaIvaId, decimal PercentualeIva, string? NaturaIva,
     string? RiferimentoNormativo, decimal Importo, int? FatturaAccontoId);
 
-public record ScadenzaDto(int Id, DateOnly Data, decimal Importo);
+public record ScadenzaDto(int Id, DateOnly Data, decimal Importo, decimal Pagato);
 
 public record RiepilogoIvaDto(decimal Percentuale, string? Natura, decimal Imponibile, decimal Iva);
 

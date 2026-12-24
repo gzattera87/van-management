@@ -30,6 +30,7 @@ import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { SbloccoService } from '../../core/sblocco.service';
 import { SessioneService } from '../../core/sessione.service';
 import { UscitaService } from '../../core/uscita.service';
+
 import { LogoAziendaComponent } from './logo-azienda.component';
 
 /** Chiave del dispositivo: la scelta non va al server e vale per tutte le aziende. */
@@ -218,6 +219,7 @@ export class ShellPage {
         voce('/gestione/preventivi', 'Preventivi', 'menu-preventivi');
         voce('/gestione/commesse', 'Commesse', 'menu-commesse');
         voce('/gestione/fatture', 'Fatture', 'menu-fatture');
+        voce('/gestione/scadenzario', 'Scadenzario', 'menu-scadenzario');
         if (admin) voce('/gestione/risultati', 'Risultati', 'menu-risultati');
       }
       if (admin) voce('/gestione/dipendenti', 'Dipendenti', 'menu-dipendenti');

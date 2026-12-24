@@ -66,6 +66,7 @@ test('Si crea un potenziale, si registra una nota e lo si ritrova tra i da ricon
     return r.fulfill({ status: 404 });
   });
   await page.route(/\/gestione\/preventivi(\?|$)/, (r) => r.fulfill({ json: [] }));
+  await page.route(/\/gestione\/scadenze(\?|$)/, (r) => r.fulfill({ json: { elementi: [], totale: 0 } }));
 
   await page.goto('/');
   await expect(page).toHaveURL(/\/gestione$/);

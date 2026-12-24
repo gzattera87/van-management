@@ -40,6 +40,8 @@ public class AllestimentiDbContext(
     public DbSet<Fattura> Fatture => Set<Fattura>();
     public DbSet<RigaFattura> RigheFattura => Set<RigaFattura>();
     public DbSet<Scadenza> Scadenze => Set<Scadenza>();
+    public DbSet<Pagamento> Pagamenti => Set<Pagamento>();
+    public DbSet<FatturaFornitore> FattureFornitore => Set<FatturaFornitore>();
     public DbSet<MovimentoMagazzino> MovimentiMagazzino => Set<MovimentoMagazzino>();
     public DbSet<SaldoMagazzino> SaldiMagazzino => Set<SaldoMagazzino>();
     public DbSet<RegistrazioneOre> RegistrazioniOre => Set<RegistrazioneOre>();
@@ -724,20 +726,70 @@ public class AllestimentiDbContext(
 
         b.Entity<Scadenza>(e =>
         {
-            e.ToTable("Scadenze", t => t.HasCheckConstraint("CK_Scadenze_Verso", "\"Verso\" IN (1, 2)"));
+            e.ToTable("Scadenze", t =>
+            {
+                t.HasCheckConstraint("CK_Scadenze_Verso", "\"Verso\" IN (1, 2)");
+                t.HasCheckConstraint("CK_Scadenze_Origine", "\"FatturaId\" IS NULL OR \"FatturaFornitoreId\" IS NULL");
+            });
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.HasOne<FatturaFornitore>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.FatturaFornitoreId }).HasPrincipalKey(f => new { f.AziendaId, f.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.FatturaFornitoreId);
+            e.HasIndex(x => x.SerieId).HasFilter("\"SerieId\" IS NOT NULL");
             e.Property(x => x.Id).UseIdentityByDefaultColumn();
             e.Property(x => x.Verso).HasConversion<short>();
             e.Property(x => x.Descrizione).HasMaxLength(200).IsRequired();
             e.Property(x => x.Importo).HasPrecision(12, 2);
-            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Fattura>().WithMany()
                 .HasForeignKey(x => new { x.AziendaId, x.FatturaId }).HasPrincipalKey(f => new { f.AziendaId, f.Id })
                 .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Soggetto>().WithMany()
                 .HasForeignKey(x => new { x.AziendaId, x.SoggettoId }).HasPrincipalKey(s => new { s.AziendaId, s.Id })
-                .OnDelete(DeleteBehavior.Restrict);
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.AziendaId, x.Verso, x.Data });
             e.HasIndex(x => x.FatturaId);
+        });
+
+        // Righe figlie delle scadenze: l'azienda è quella della scadenza. Niente cascata: una scadenza pagata non si elimina.
+        b.Entity<Pagamento>(e =>
+        {
+            e.ToTable("Pagamenti", t =>
+            {
+                t.HasCheckConstraint("CK_Pagamenti_Importo", "\"Importo\" <> 0");
+                t.HasCheckConstraint("CK_Pagamenti_Metodo", "\"Metodo\" IN (1, 2, 3, 4)");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Importo).HasPrecision(12, 2);
+            e.Property(x => x.Metodo).HasConversion<short>();
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.HasOne<Scadenza>().WithMany().HasForeignKey(x => x.ScadenzaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.ScadenzaId);
+            e.HasIndex(x => x.CompensazioneId).HasFilter("\"CompensazioneId\" IS NOT NULL");
+            e.HasIndex(x => x.Data);
+        });
+
+        b.Entity<FatturaFornitore>(e =>
+        {
+            e.ToTable("FattureFornitore");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.TipoDocumento).HasMaxLength(4).IsRequired();
+            e.Property(x => x.Numero).HasMaxLength(FatturaFornitore.LunghezzaNumero).IsRequired();
+            e.Property(x => x.Imponibile).HasPrecision(12, 2);
+            e.Property(x => x.Iva).HasPrecision(12, 2);
+            e.Property(x => x.Totale).HasPrecision(12, 2);
+            e.Property(x => x.ChiaveXml).HasMaxLength(200);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasOne<Soggetto>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.FornitoreId }).HasPrincipalKey(s => new { s.AziendaId, s.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<OrdineFornitore>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.OrdineId }).HasPrincipalKey(o => new { o.AziendaId, o.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AziendaId, x.FornitoreId, x.Numero, x.Data }).IsUnique();
+            e.HasIndex(x => new { x.AziendaId, x.Data });
         });
 
         foreach (var clr in new[]
@@ -745,6 +797,7 @@ public class AllestimentiDbContext(
             typeof(CategoriaArticolo), typeof(AliquotaIva), typeof(TipoLavorazione), typeof(Articolo), typeof(Soggetto),
             typeof(ArticoloFornitore), typeof(Veicolo), typeof(DistintaBase), typeof(Preventivo), typeof(Commessa), typeof(FotoCommessa), typeof(Fattura),
             typeof(MovimentoMagazzino), typeof(CostoCommessa), typeof(OrdineFornitore), typeof(ArrivoMerce),
+            typeof(Scadenza), typeof(FatturaFornitore),
         })
         {
             b.Entity(clr).HasOne(typeof(Azienda)).WithMany().HasForeignKey(nameof(IDiAzienda.AziendaId))

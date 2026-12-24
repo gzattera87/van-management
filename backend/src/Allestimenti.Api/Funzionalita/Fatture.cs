@@ -99,7 +99,8 @@ public static partial class FattureEndpoints
             ? await db.Commesse.AsNoTracking().Where(c => c.Id == cid).Select(c => c.Numero + "/" + c.Anno + " " + c.Titolo).FirstOrDefaultAsync(ct)
             : null;
         var scadenze = await db.Scadenze.AsNoTracking().Where(s => s.FatturaId == id).OrderBy(s => s.Data).ThenBy(s => s.Id)
-            .Select(s => new ScadenzaDto(s.Id, s.Data, s.Importo)).ToListAsync(ct);
+            .Select(s => new ScadenzaDto(s.Id, s.Data, s.Importo,
+                db.Pagamenti.Where(p => p.ScadenzaId == s.Id).Sum(p => p.Importo))).ToListAsync(ct);
         var note = await db.Fatture.AsNoTracking().Where(n => n.FatturaOrigineId == id).OrderBy(n => n.Data)
             .Select(n => new FatturaCollegataDto(n.Id, n.NumeroStampato, n.Data, n.Tipo, n.Totale)).ToListAsync(ct);
         FatturaCollegataDto? origine = f.FatturaOrigineId is { } oid
