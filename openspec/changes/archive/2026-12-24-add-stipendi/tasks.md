@@ -8,9 +8,9 @@
 
 ## 2. Frontend
 
-- [ ] 2.1 Pagina Stipendi: griglia del mese, usabile da tastiera
-- [ ] 2.2 "Segna pagati" per più persone
-- [ ] 2.3 Confronto del costo orario nella scheda del dipendente
+- [x] 2.1 Pagina Stipendi: griglia del mese, usabile da tastiera
+- [x] 2.2 "Segna pagati" per più persone
+- [x] 2.3 Confronto del costo orario nella scheda del dipendente
 
 ## 3. Test
 
