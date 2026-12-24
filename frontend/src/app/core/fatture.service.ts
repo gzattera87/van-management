@@ -72,6 +72,7 @@ export interface RigaFattura {
   riferimentoNormativo: string | null;
   importo: number;
   fatturaAccontoId: number | null;
+  articoloId: number | null;
 }
 
 export interface Scadenza {
@@ -142,6 +143,10 @@ export interface Fattura {
   motivoScarto: string | null;
   modificabile: boolean;
   righeModificabili: boolean;
+  listinoId: number | null;
+  listino: string | null;
+  /** Solo nelle bozze libere o a consuntivo. */
+  listinoModificabile: boolean;
   righe: RigaFattura[];
   scadenze: Scadenza[];
   noteCredito: FatturaCollegata[];
@@ -154,6 +159,7 @@ export interface Fattura {
 /** Riga di una fattura libera: gli importi li calcola il server. */
 export interface RigaRichiesta {
   tipo: 'Normale' | 'Descrittiva';
+  articoloId?: number | null;
   descrizione: string;
   unitaMisura: string | null;
   quantita: number | null;
@@ -170,6 +176,9 @@ export interface DatiFattura {
   modalitaPagamento: string;
   bolloVirtuale: boolean;
   righe: RigaRichiesta[] | null;
+  listinoId: number | null;
+  /** Le righe da articolo prendono il prezzo del listino, ignorando quello inviato. */
+  ricalcolaPrezzi?: boolean;
   xmin: number;
 }
 

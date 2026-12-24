@@ -65,6 +65,7 @@ test('Si crea un potenziale, si registra una nota e lo si ritrova tra i da ricon
     if (percorso === '/1/note') return r.fulfill({ json: note });
     return r.fulfill({ status: 404 });
   });
+  await page.route(/\/gestione\/listini(\?|$)/, (r) => r.fulfill({ json: { elementi: [], totale: 0 } }));
   await page.route(/\/gestione\/preventivi(\?|$)/, (r) => r.fulfill({ json: [] }));
   await page.route(/\/gestione\/scadenze(\?|$)/, (r) => r.fulfill({ json: { elementi: [], totale: 0 } }));
 
@@ -154,6 +155,7 @@ test("Fornitore creato dalla scheda articolo, e il costo si aggiorna solo se l'u
     if (percorso === 'categorie-articolo') return r.fulfill({ json: [] });
     return r.fulfill({ json: { elementi: [], totale: 0 } });
   });
+  await page.route(/\/gestione\/listini(\?|$)/, (r) => r.fulfill({ json: { elementi: [], totale: 0 } }));
 
   await page.goto('/gestione/articoli/1');
   await page.getByTestId('fornitore-nuovo').click();

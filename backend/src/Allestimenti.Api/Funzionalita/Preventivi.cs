@@ -76,10 +76,14 @@ public static partial class PreventiviEndpoints
     // --- Copia dei valori dalle anagrafiche ---
 
     private static async Task<IResult> RigaAsync([FromQuery] int? articoloId, [FromQuery] int? tipoLavorazioneId,
-        AllestimentiDbContext db, CancellationToken ct)
+        [FromQuery] int? listinoId, AllestimentiDbContext db, CancellationToken ct)
     {
         if (articoloId is { } a)
-            return await PropostaArticoloAsync(db, a, null, ct) is { } x ? Results.Ok(x) : Results.NotFound();
+        {
+            if (await PropostaArticoloAsync(db, a, null, ct) is not { } x) return Results.NotFound();
+            var prezzi = await PrezziVendita.CaricaAsync(db, listinoId, [a], ct);
+            return Results.Ok(x with { PrezzoUnitario = prezzi[a] });
+        }
         if (tipoLavorazioneId is { } t)
             return await PropostaLavorazioneAsync(db, t, ct) is { } y ? Results.Ok(y) : Results.NotFound();
         return Esiti.Campo("articoloId", "Indica un articolo o una lavorazione");
@@ -181,6 +185,10 @@ public static partial class PreventiviEndpoints
         CancellationToken ct)
     {
         if (x.ValidoFino < x.Data) return Esiti.Campo("validoFino", "La validità non può finire prima della data");
+        if (await db.VerificaListinoAsync(req.ListinoId, x.ListinoId, ct) is { } nonValido) return nonValido;
+        var prezzi = await PrezziVendita.CaricaAsync(db, req.ListinoId,
+            [.. (req.Sezioni ?? []).SelectMany(s => s.Righe).Where(r => r.Tipo == TipoRiga.Articolo)
+                .Select(r => r.ArticoloId).OfType<int>().Distinct()], ct);
         var (commessa, vincolo) = await VincoliVarianteAsync(x, req, db, ct);
         if (vincolo is not null) return vincolo;
         // Una variante ha sempre cliente e veicolo della sua commessa.
@@ -233,6 +241,7 @@ public static partial class PreventiviEndpoints
                         return Esiti.Campo(Campo("articoloId"), "Articolo non valido");
                     proposta = await PropostaArticoloAsync(db, r.ArticoloId!.Value, r.DistintaBaseId, ct);
                     if (proposta is null) return Esiti.Campo(Campo("articoloId"), "Articolo o distinta non validi");
+                    proposta = proposta with { PrezzoUnitario = prezzi[r.ArticoloId!.Value] };
                 }
                 else if (r.Tipo == TipoRiga.Manodopera && nuova)
                 {
@@ -264,7 +273,9 @@ public static partial class PreventiviEndpoints
                 {
                     riga.UnitaMisura = Pulito(r.UnitaMisura) ?? (nuova ? proposta?.UnitaMisura : riga.UnitaMisura);
                     riga.Quantita = r.Quantita ?? (nuova ? 1 : riga.Quantita);
-                    riga.PrezzoUnitario = r.PrezzoUnitario ?? (nuova ? proposta?.PrezzoUnitario ?? 0 : riga.PrezzoUnitario);
+                    riga.PrezzoUnitario = req.RicalcolaPrezzi && r.Tipo == TipoRiga.Articolo
+                        ? prezzi[r.ArticoloId!.Value]
+                        : r.PrezzoUnitario ?? (nuova ? proposta?.PrezzoUnitario ?? 0 : riga.PrezzoUnitario);
                     // Su una riga esistente un costo vuoto significa "sconosciuto".
                     riga.CostoUnitario = r.CostoUnitario ?? (nuova ? proposta?.CostoUnitario : null);
                     riga.ScontoPercento = r.ScontoPercento;
@@ -290,6 +301,7 @@ public static partial class PreventiviEndpoints
         }
 
         x.SoggettoId = req.SoggettoId;
+        x.ListinoId = req.ListinoId;
         x.VeicoloId = req.VeicoloId;
         x.Oggetto = req.Oggetto.Trim();
         x.Rapido = req.Rapido;
@@ -383,7 +395,8 @@ public static partial class PreventiviEndpoints
                             r.PercentualeIva, r.NaturaIva, r.MostraComponenti, r.Importo)),
                     ])),
             ],
-            revisioni, x.CommessaId, commessa is null ? null : $"{commessa.Numero}/{commessa.Anno}");
+            revisioni, x.CommessaId, commessa is null ? null : $"{commessa.Numero}/{commessa.Anno}",
+            x.ListinoId, await db.NomeListinoAsync(x.ListinoId, ct));
     }
 
     private static void Ordina(List<SezionePreventivo> sezioni)

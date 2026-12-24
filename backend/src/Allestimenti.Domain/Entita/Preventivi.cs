@@ -17,6 +17,8 @@ public enum StatoPreventivo : short { Bozza = 1, Inviato = 2, Accettato = 3, Rif
 /// <summary>Preventivo: si modifica solo in bozza; per cambiarlo dopo l'invio si crea una revisione.</summary>
 public class Preventivo : IDiAzienda, IConAudit, IConAutore
 {
+    /// <summary>Listino di vendita; null = prezzo base.</summary>
+    public int? ListinoId { get; set; }
     public int Id { get; set; }
     public int AziendaId { get; set; }
     public short Anno { get; set; }

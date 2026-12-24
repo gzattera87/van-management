@@ -3,16 +3,19 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { IonButton, IonContent, IonText } from '@ionic/angular';
 
+import { messaggioErroreApi } from '../../core/errori';
+import { ListiniService } from '../../core/listini.service';
 import { PreventiviService } from '../../core/preventivi.service';
 import { SoggettiService } from '../../core/soggetti.service';
 import { VeicoliService, type Veicolo } from '../../core/veicoli.service';
 import { CampoRicercaComponent, type Voce } from '../../shared/campo-ricerca/campo-ricerca.component';
+import { SceltaListinoComponent } from '../../shared/scelta-listino.component';
 import { Scheda } from '../../shared/scheda';
 
 /** Primo passo: cliente e oggetto. Le righe si scrivono nell'editor. */
 @Component({
   selector: 'app-preventivo-nuovo',
-  imports: [FormsModule, IonContent, IonButton, IonText, CampoRicercaComponent],
+  imports: [FormsModule, IonContent, IonButton, IonText, CampoRicercaComponent, SceltaListinoComponent],
   template: `
     <ion-content class="ion-padding">
       <h1>{{ rapido() ? 'Nuovo preventivo rapido' : 'Nuovo preventivo' }}</h1>
@@ -45,6 +48,7 @@ import { Scheda } from '../../shared/scheda';
             }
           </select>
         </label>
+        <app-scelta-listino [valore]="listinoId()" (cambiato)="listinoId.set($event)" />
         <label class="riga">
           <input type="checkbox" name="rapido" [ngModel]="rapido()" (ngModelChange)="rapido.set($event)" />
           Rapido, senza sezioni
@@ -80,6 +84,7 @@ import { Scheda } from '../../shared/scheda';
 export class PreventivoNuovoPage extends Scheda implements OnInit {
   private readonly api = inject(PreventiviService);
   private readonly soggetti = inject(SoggettiService);
+  private readonly listini = inject(ListiniService);
   private readonly apiVeicoli = inject(VeicoliService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -87,6 +92,9 @@ export class PreventivoNuovoPage extends Scheda implements OnInit {
   readonly cliente = signal<Voce | null>(null);
   readonly veicoli = signal<Veicolo[]>([]);
   readonly rapido = signal(false);
+  readonly listinoId = signal<number | null>(null);
+  /** La proposta del listino del cliente: si aspetta prima di creare. */
+  private proposta = Promise.resolve();
   oggetto = '';
   veicoloId: number | null = null;
 
@@ -119,7 +127,20 @@ export class PreventivoNuovoPage extends Scheda implements OnInit {
     this.cliente.set(v);
     this.veicoloId = null;
     this.veicoli.set([]);
-    if (v) await this.esegui(async () => this.veicoli.set(await this.apiVeicoli.delSoggetto(v.id)));
+    this.listinoId.set(null);
+    if (!v) return;
+    this.proposta = this.proponiListino(v.id);
+    await this.esegui(async () => this.veicoli.set(await this.apiVeicoli.delSoggetto(v.id)));
+    await this.proposta;
+  }
+
+  private async proponiListino(soggettoId: number): Promise<void> {
+    try {
+      const proposto = await this.listini.proposto((await this.soggetti.soggetto(soggettoId)).listinoId);
+      if (this.cliente()?.id === soggettoId) this.listinoId.set(proposto);
+    } catch (e) {
+      this.errore.set(messaggioErroreApi(e));
+    }
   }
 
   async crea(): Promise<void> {
@@ -130,6 +151,7 @@ export class PreventivoNuovoPage extends Scheda implements OnInit {
     }
     if (this.inCorso()) return;
     await this.esegui(async () => {
+      await this.proposta;
       const p = await this.api.crea({
         soggettoId: cliente.id,
         oggetto: this.oggetto.trim(),
@@ -142,6 +164,7 @@ export class PreventivoNuovoPage extends Scheda implements OnInit {
         note: null,
         noteInterne: null,
         sezioni: [],
+        listinoId: this.listinoId(),
       });
       await this.router.navigate(['/gestione/preventivi', p.id], { replaceUrl: true });
     });

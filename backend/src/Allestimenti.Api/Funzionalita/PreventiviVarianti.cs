@@ -18,6 +18,7 @@ public static partial class PreventiviEndpoints
         var x = new Preventivo
         {
             SoggettoId = commessa.SoggettoId, VeicoloId = commessa.VeicoloId, CommessaId = commessa.Id,
+            ListinoId = commessa.ListinoId,
             Oggetto = titolo.Length > 200 ? titolo[..200] : titolo, Data = oggi, ValidoFino = oggi.AddDays(GiorniValidita),
         };
         Ricalcola(x);

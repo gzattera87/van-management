@@ -53,6 +53,7 @@ export interface Testata {
   condizioniPagamento: string;
   note: string;
   noteInterne: string;
+  listinoId: number | null;
 }
 
 let contatore = 0;
@@ -139,12 +140,18 @@ export function testataDa(p: Preventivo): Testata {
     condizioniPagamento: p.condizioniPagamento ?? '',
     note: p.note ?? '',
     noteInterne: p.noteInterne ?? '',
+    listinoId: p.listinoId,
   };
 }
 
 const testo = (s: string) => s.trim() || null;
 
-export function richiesta(t: Testata, sezioni: SezioneEditor[], xmin?: number): PreventivoRichiesta {
+export function richiesta(
+  t: Testata,
+  sezioni: SezioneEditor[],
+  xmin?: number,
+  ricalcolaPrezzi = false,
+): PreventivoRichiesta {
   // Una sezione lasciata vuota e senza titolo è solo il posto dove scrivere: non si salva.
   const piene = sezioni.filter((s) => s.id !== null || s.righe.length || s.titolo.trim());
   return {
@@ -158,6 +165,8 @@ export function richiesta(t: Testata, sezioni: SezioneEditor[], xmin?: number): 
     condizioniPagamento: testo(t.condizioniPagamento),
     note: testo(t.note),
     noteInterne: testo(t.noteInterne),
+    listinoId: t.listinoId,
+    ...(ricalcolaPrezzi ? { ricalcolaPrezzi } : {}),
     sezioni: piene.map((s) => ({
       id: s.id,
       titolo: testo(s.titolo),
@@ -189,8 +198,8 @@ export interface Inviato {
   richiesta: PreventivoRichiesta;
 }
 
-export function fotografa(t: Testata, sezioni: SezioneEditor[], xmin: number): Inviato {
-  const r = richiesta(t, sezioni, xmin);
+export function fotografa(t: Testata, sezioni: SezioneEditor[], xmin: number, ricalcolaPrezzi = false): Inviato {
+  const r = richiesta(t, sezioni, xmin, ricalcolaPrezzi);
   const piene = sezioni.filter((s) => s.id !== null || s.righe.length || s.titolo.trim());
   return { richiesta: r, sezioni: piene.map((s) => ({ chiave: s.chiave, righe: s.righe.map((x) => x.chiave) })) };
 }
@@ -224,6 +233,14 @@ export function riportaSalvato(sezioni: SezioneEditor[], inviato: Inviato, salva
       if (vuoto(m.unitaMisura) && vuoto(locale.unitaMisura.trim())) locale.unitaMisura = s.unitaMisura ?? '';
       if (s.tipo === 'Nota') return;
       if (vuoto(m.quantita) && vuoto(locale.quantita)) locale.quantita = s.quantita;
+      // Prezzi ricalcolati dal server, salvo quelli riscritti mentre si salvava.
+      if (
+        inviato.richiesta.ricalcolaPrezzi &&
+        m.tipo === 'Articolo' &&
+        numero(locale.prezzoUnitario) === m.prezzoUnitario
+      ) {
+        locale.prezzoUnitario = s.prezzoUnitario;
+      }
       if (vuoto(m.prezzoUnitario) && vuoto(locale.prezzoUnitario)) locale.prezzoUnitario = s.prezzoUnitario;
       if (m.id === null && vuoto(m.costoUnitario) && vuoto(locale.costoUnitario)) {
         locale.costoUnitario = s.costoUnitario;

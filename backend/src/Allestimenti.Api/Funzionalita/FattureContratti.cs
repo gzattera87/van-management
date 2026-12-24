@@ -5,7 +5,7 @@ namespace Allestimenti.Api.Funzionalita;
 
 public record RigaFatturaDto(int Id, TipoRigaFattura Tipo, string Descrizione, string? UnitaMisura, decimal Quantita,
     decimal PrezzoUnitario, decimal ScontoPercento, int? AliquotaIvaId, decimal PercentualeIva, string? NaturaIva,
-    string? RiferimentoNormativo, decimal Importo, int? FatturaAccontoId);
+    string? RiferimentoNormativo, decimal Importo, int? FatturaAccontoId, int? ArticoloId);
 
 public record ScadenzaDto(int Id, DateOnly Data, decimal Importo, decimal Pagato);
 
@@ -31,7 +31,7 @@ public record FatturaDto(int Id, TipoFattura Tipo, StatoFattura Stato, short Ann
     DateTimeOffset? EmessaIl, DateOnly? CaricataIl, string? MotivoScarto, bool Modificabile, bool RigheModificabili,
     IReadOnlyList<RigaFatturaDto> Righe, IReadOnlyList<ScadenzaDto> Scadenze,
     IReadOnlyList<FatturaCollegataDto> NoteCredito, FatturaCollegataDto? Origine, IReadOnlyList<FatturaCollegataDto> Acconti,
-    uint Xmin);
+    uint Xmin, int? ListinoId, string? Listino, bool ListinoModificabile);
 
 public record CessionarioDto(FormaSoggetto Forma, string? Denominazione, string? Nome, string? Cognome, string IdPaese,
     string? PartitaIva, string? CodiceFiscale, string? CodiceSdi, string? Pec, string? Via, string? Cap, string? Comune,
@@ -45,7 +45,8 @@ public record RigaFatturaRequest(TipoRigaFattura Tipo = TipoRigaFattura.Normale,
 /// <param name="SoggettoId">Solo per le fatture libere.</param>
 /// <param name="Righe">Solo per le fatture libere: nelle altre le righe derivano dalla commessa.</param>
 public record FatturaRequest(int? SoggettoId = null, DateOnly? Data = null, string? Causale = null, string? Note = null,
-    string? ModalitaPagamento = null, bool BolloVirtuale = false, List<RigaFatturaRequest>? Righe = null, uint Xmin = 0);
+    string? ModalitaPagamento = null, bool BolloVirtuale = false, List<RigaFatturaRequest>? Righe = null, uint Xmin = 0,
+    int? ListinoId = null, bool RicalcolaPrezzi = false);
 
 public record AccontoFatturaRequest(int? RataId = null, decimal? Importo = null);
 

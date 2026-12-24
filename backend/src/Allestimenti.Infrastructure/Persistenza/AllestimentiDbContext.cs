@@ -54,6 +54,9 @@ public class AllestimentiDbContext(
     public DbSet<OrdineFornitore> OrdiniFornitore => Set<OrdineFornitore>();
     public DbSet<ArrivoMerce> ArriviMerce => Set<ArrivoMerce>();
 
+    public DbSet<ListinoVendita> ListiniVendita => Set<ListinoVendita>();
+    public DbSet<PrezzoListinoVendita> PrezziListinoVendita => Set<PrezzoListinoVendita>();
+
     public DbSet<LavoroPianificato> LavoriPianificati => Set<LavoroPianificato>();
     public DbSet<DispositivoNotifiche> DispositiviNotifiche => Set<DispositivoNotifiche>();
 
@@ -1113,6 +1116,46 @@ public class AllestimentiDbContext(
             e.HasIndex(x => x.MovimentoId);
             e.HasIndex(x => x.CostoCommessaId);
         });
+
+        // Listini di vendita: i prezzi sono righe figlie, l'azienda è quella del listino.
+        b.Entity<ListinoVendita>(e =>
+        {
+            e.ToTable("ListiniVendita");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Nome).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Descrizione).HasMaxLength(500);
+            e.Property(x => x.Attivo).HasDefaultValue(true).HasSentinel(true);
+            e.Property<uint>(Xmin).IsRowVersion();
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasIndex(x => new { x.AziendaId, x.Nome }).IsUnique();
+            e.HasOne<Azienda>().WithMany().HasForeignKey(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<PrezzoListinoVendita>(e =>
+        {
+            e.ToTable("PrezziListinoVendita", t => t.HasCheckConstraint("CK_PrezziListinoVendita_Prezzo", "\"Prezzo\" >= 0"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Prezzo).HasPrecision(12, 2);
+            e.HasOne<ListinoVendita>().WithMany(l => l.Prezzi).HasForeignKey(x => x.ListinoId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Articolo>().WithMany().HasForeignKey(x => x.ArticoloId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.ListinoId, x.ArticoloId }).IsUnique();
+            e.HasIndex(x => x.ArticoloId);
+        });
+
+        b.Entity<Soggetto>().HasOne<ListinoVendita>().WithMany()
+            .HasForeignKey(x => new { x.AziendaId, x.ListinoId }).HasPrincipalKey(l => new { l.AziendaId, l.Id })
+            .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Preventivo>().HasOne<ListinoVendita>().WithMany()
+            .HasForeignKey(x => new { x.AziendaId, x.ListinoId }).HasPrincipalKey(l => new { l.AziendaId, l.Id })
+            .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Commessa>().HasOne<ListinoVendita>().WithMany()
+            .HasForeignKey(x => new { x.AziendaId, x.ListinoId }).HasPrincipalKey(l => new { l.AziendaId, l.Id })
+            .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Fattura>().HasOne<ListinoVendita>().WithMany()
+            .HasForeignKey(x => new { x.AziendaId, x.ListinoId }).HasPrincipalKey(l => new { l.AziendaId, l.Id })
+            .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<RigaFattura>().HasOne<Articolo>().WithMany().HasForeignKey(x => x.ArticoloId)
+            .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
 
         // Audit: timestamptz su ogni tabella; filtro per azienda su ogni IDiAzienda.
         foreach (var et in b.Model.GetEntityTypes())

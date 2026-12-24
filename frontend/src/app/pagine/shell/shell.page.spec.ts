@@ -9,7 +9,7 @@ import { SessioneService } from '../../core/sessione.service';
 import { UscitaService } from '../../core/uscita.service';
 import { CHIAVE_MENU_COMPRESSO, ShellPage } from './shell.page';
 
-function monta() {
+function monta(gestione = true) {
   TestBed.configureTestingModule({
     imports: [ShellPage],
     providers: [
@@ -23,7 +23,7 @@ function monta() {
           aziende: signal([]),
           piuAziende: signal(false),
           amministratore: signal(true),
-          gestione: signal(true),
+          gestione: signal(gestione),
           officina: signal(false),
         },
       },
@@ -48,7 +48,8 @@ describe('ShellPage: menu comprimibile', () => {
   it('il pulsante comprime e riapre il menu e ricorda la scelta', () => {
     const fixture = monta();
     const shell = fixture.componentInstance;
-    const pulsante = () => (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-testid="comprimi-menu"]')!;
+    const pulsante = () =>
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-testid="comprimi-menu"]')!;
 
     pulsante().click();
     fixture.detectChanges();
@@ -64,5 +65,18 @@ describe('ShellPage: menu comprimibile', () => {
   it('rilegge la scelta salvata sul dispositivo', () => {
     localStorage.setItem(CHIAVE_MENU_COMPRESSO, '1');
     expect(monta().componentInstance.menuCompresso()).toBe(true);
+  });
+});
+
+describe('ShellPage: voce Listini', () => {
+  const voce = (gestione: boolean) =>
+    (monta(gestione).nativeElement as HTMLElement).querySelector('[data-testid="menu-listini"]');
+
+  it('c’è nell’area Gestione', () => {
+    expect(voce(true)).not.toBeNull();
+  });
+
+  it('non c’è per l’Operatore', () => {
+    expect(voce(false)).toBeNull();
   });
 });

@@ -45,7 +45,8 @@ public static class FattureCommessaEndpoints
         var movimenti = await db.MovimentiMagazzino.AsNoTracking().Where(m => m.CommessaId == id).ToListAsync(ct);
         var esterni = await db.CostiCommessa.AsNoTracking().Where(c => c.CommessaId == id).OrderBy(c => c.Data)
             .ThenBy(c => c.Id).ToListAsync(ct);
-        var proposta = caricatore.Proposta(CaricatoreConsuntivo.Cose(ore, movimenti, esterni), req.RicaricoEsterni);
+        var proposta = caricatore.Proposta(CaricatoreConsuntivo.Cose(ore, movimenti, esterni), req.RicaricoEsterni,
+            x.ListinoId);
         if (proposta.Righe.Count == 0)
             return Esiti.Conflitto("Non ci sono ore, materiali prelevati né costi esterni da fatturare");
         if (proposta.RigheSenzaAliquota > 0) return Esiti.Conflitto("Manca l'aliquota IVA predefinita");
@@ -88,7 +89,8 @@ public static class FattureCommessaEndpoints
                 foreach (var r in s.Righe.Where(r => r.Tipo != TipoRiga.Nota).OrderBy(r => r.Ordine))
                     righe.Add(new RigaFattura
                     {
-                        Tipo = TipoRigaFattura.Normale, Descrizione = r.Descrizione, UnitaMisura = r.UnitaMisura, Quantita = r.Quantita,
+                        Tipo = TipoRigaFattura.Normale, ArticoloId = r.ArticoloId, Descrizione = r.Descrizione,
+                        UnitaMisura = r.UnitaMisura, Quantita = r.Quantita,
                         PrezzoUnitario = r.PrezzoUnitario, ScontoPercento = r.ScontoPercento, AliquotaIvaId = r.AliquotaIvaId,
                         PercentualeIva = r.PercentualeIva, NaturaIva = r.NaturaIva,
                         RiferimentoNormativo = r.AliquotaIvaId is { } a ? riferimenti.GetValueOrDefault(a) : null, Importo = r.Importo,
@@ -147,7 +149,7 @@ public static class FattureCommessaEndpoints
         => new()
         {
             Tipo = tipo, SoggettoId = x.SoggettoId, CommessaId = x.Id, Data = oggi, Anno = (short)oggi.Year,
-            Causale = causale.Length > 200 ? causale[..200] : causale, ModalitaPagamento = modalita,
+            Causale = causale.Length > 200 ? causale[..200] : causale, ModalitaPagamento = modalita, ListinoId = x.ListinoId,
         };
 
     private static async Task<IResult> AccontoAsync(int id, AccontoFatturaRequest req, AllestimentiDbContext db, ContestoRichiesta ctx,

@@ -152,6 +152,7 @@ async function simula(page: Page, salvataggi: Corpo[], conflitto = false) {
     if (percorso === 'preventivi/9') return r.fulfill({ json: scheda() });
     return r.fulfill({ status: 404 });
   });
+  await page.route(/\/gestione\/listini(\?|$)/, (r) => r.fulfill({ json: { elementi: [], totale: 0 } }));
 }
 
 test('Un preventivo rapido si scrive con la sola tastiera', async ({ page }) => {

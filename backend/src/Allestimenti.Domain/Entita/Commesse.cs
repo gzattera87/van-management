@@ -18,6 +18,8 @@ public enum MomentoFoto : short { Arrivo = 1, Lavorazione = 2, Consegna = 3, Dan
 /// <summary>Ogni lavoro su un veicolo: Allestimento (da preventivo accettato) o Intervento (piccola manutenzione).</summary>
 public class Commessa : IDiAzienda, IConAudit, IConAutore
 {
+    /// <summary>Listino di vendita; null = prezzo base.</summary>
+    public int? ListinoId { get; set; }
     public int Id { get; set; }
     public int AziendaId { get; set; }
     public short Anno { get; set; }

@@ -4,16 +4,19 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { IonButton, IonContent, IonText } from '@ionic/angular';
 
 import { CommesseService } from '../../core/commesse.service';
+import { messaggioErroreApi } from '../../core/errori';
+import { ListiniService } from '../../core/listini.service';
 import { PreventiviService } from '../../core/preventivi.service';
 import { SoggettiService } from '../../core/soggetti.service';
 import { VeicoliService, type Veicolo } from '../../core/veicoli.service';
 import { CampoRicercaComponent, type Voce } from '../../shared/campo-ricerca/campo-ricerca.component';
+import { SceltaListinoComponent } from '../../shared/scelta-listino.component';
 import { Scheda } from '../../shared/scheda';
 
 /** Intervento di manutenzione senza preventivo: bastano cliente, veicolo e titolo. */
 @Component({
   selector: 'app-commessa-nuova',
-  imports: [FormsModule, IonContent, IonButton, IonText, CampoRicercaComponent],
+  imports: [FormsModule, IonContent, IonButton, IonText, CampoRicercaComponent, SceltaListinoComponent],
   template: `
     <ion-content class="ion-padding">
       <h1>Nuovo intervento</h1>
@@ -40,6 +43,7 @@ import { Scheda } from '../../shared/scheda';
           Titolo
           <input name="titolo" maxlength="200" [(ngModel)]="titolo" data-testid="campo-titolo" />
         </label>
+        <app-scelta-listino [valore]="listinoId()" (cambiato)="listinoId.set($event)" />
         <label>
           Arrivo previsto
           <input type="date" name="arrivo" [(ngModel)]="arrivoPrevisto" />
@@ -76,12 +80,16 @@ export class CommessaNuovaPage extends Scheda implements OnInit {
   private readonly api = inject(CommesseService);
   private readonly apiPreventivi = inject(PreventiviService);
   private readonly soggetti = inject(SoggettiService);
+  private readonly listini = inject(ListiniService);
   private readonly apiVeicoli = inject(VeicoliService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
   readonly cliente = signal<Voce | null>(null);
   readonly veicoli = signal<Veicolo[]>([]);
+  readonly listinoId = signal<number | null>(null);
+  /** La proposta del listino del cliente: si aspetta prima di creare. */
+  private proposta = Promise.resolve();
   titolo = '';
   veicoloId: number | null = null;
   arrivoPrevisto = '';
@@ -114,7 +122,20 @@ export class CommessaNuovaPage extends Scheda implements OnInit {
     this.cliente.set(v);
     this.veicoloId = null;
     this.veicoli.set([]);
-    if (v) await this.esegui(async () => this.veicoli.set(await this.apiVeicoli.delSoggetto(v.id)));
+    this.listinoId.set(null);
+    if (!v) return;
+    this.proposta = this.proponiListino(v.id);
+    await this.esegui(async () => this.veicoli.set(await this.apiVeicoli.delSoggetto(v.id)));
+    await this.proposta;
+  }
+
+  private async proponiListino(soggettoId: number): Promise<void> {
+    try {
+      const proposto = await this.listini.proposto((await this.soggetti.soggetto(soggettoId)).listinoId);
+      if (this.cliente()?.id === soggettoId) this.listinoId.set(proposto);
+    } catch (e) {
+      this.errore.set(messaggioErroreApi(e));
+    }
   }
 
   async crea(): Promise<void> {
@@ -125,6 +146,7 @@ export class CommessaNuovaPage extends Scheda implements OnInit {
     }
     if (this.inCorso()) return;
     await this.esegui(async () => {
+      await this.proposta;
       const c = await this.api.apri({
         tipo: 'Intervento',
         soggettoId: cliente.id,
@@ -132,6 +154,7 @@ export class CommessaNuovaPage extends Scheda implements OnInit {
         titolo: this.titolo.trim(),
         arrivoPrevisto: this.arrivoPrevisto || null,
         consegnaPrevista: this.consegnaPrevista || null,
+        listinoId: this.listinoId(),
       });
       await this.router.navigate(['/gestione/commesse', c.id], { replaceUrl: true });
     });

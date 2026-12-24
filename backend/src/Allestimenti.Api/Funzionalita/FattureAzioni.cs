@@ -294,7 +294,7 @@ public static partial class FattureEndpoints
         {
             Tipo = TipoFattura.NotaCredito, SoggettoId = origine.SoggettoId, CommessaId = origine.CommessaId,
             FatturaOrigineId = origine.Id, Data = oggi < origine.Data ? origine.Data : oggi, ModalitaPagamento = origine.ModalitaPagamento,
-            BolloVirtuale = origine.BolloVirtuale,
+            BolloVirtuale = origine.BolloVirtuale, ListinoId = origine.ListinoId,
             Causale = Pulito(req?.Causale) ?? $"Storno della fattura {origine.NumeroStampato} del {origine.Data:dd/MM/yyyy}",
         };
         nota.Anno = (short)nota.Data.Year;
@@ -308,6 +308,7 @@ public static partial class FattureEndpoints
                 nota.Righe.Add(new RigaFattura
                 {
                     Tipo = r.Tipo == TipoRigaFattura.StornoAcconto ? TipoRigaFattura.Sconto : r.Tipo, Descrizione = r.Descrizione,
+                    ArticoloId = r.ArticoloId,
                     UnitaMisura = r.UnitaMisura, Quantita = r.Quantita, PrezzoUnitario = r.PrezzoUnitario,
                     ScontoPercento = r.ScontoPercento, AliquotaIvaId = r.AliquotaIvaId, PercentualeIva = r.PercentualeIva,
                     NaturaIva = r.NaturaIva, RiferimentoNormativo = r.RiferimentoNormativo, Importo = r.Importo, Ordine = ordine++,
@@ -315,7 +316,8 @@ public static partial class FattureEndpoints
         }
         else
         {
-            if (await ApplicaRigheAsync(nota, req.Righe, db, ct) is { } errore) return errore;
+            if (await ApplicaRigheAsync(nota, req.Righe, db, ct, ammessi: origine.Righe.Select(r => r.ArticoloId)) is { } errore)
+                return errore;
             var stornato = CalcolatoreFattura.Somma(esistenti.Concat([nota]).SelectMany(Quote));
             var residuo = CalcolatoreFattura.Residuo(Quote(origine), stornato);
             if (residuo.Any(q => q.Imponibile < 0))

@@ -18,12 +18,16 @@ import {
 } from '../../core/fatture.service';
 import { scaricaFile } from '../../core/file';
 import { dataIt, euro, numero, oggiIso } from '../../core/formati';
+import { ListiniService } from '../../core/listini.service';
 import type { AliquotaIva } from '../../core/modelli';
 import { PreventiviService } from '../../core/preventivi.service';
+import { SoggettiService } from '../../core/soggetti.service';
 import { CampoRicercaComponent, type Voce } from '../../shared/campo-ricerca/campo-ricerca.component';
+import { chiediRicalcolo, SceltaListinoComponent } from '../../shared/scelta-listino.component';
 import { Scheda } from '../../shared/scheda';
 
 interface RigaForm {
+  articoloId: number | null;
   descrizione: string;
   unitaMisura: string;
   quantita: string;
@@ -33,6 +37,7 @@ interface RigaForm {
 }
 
 const RIGA_VUOTA = (aliquotaIvaId: number | null): RigaForm => ({
+  articoloId: null,
   descrizione: '',
   unitaMisura: '',
   quantita: '1',
@@ -44,7 +49,16 @@ const RIGA_VUOTA = (aliquotaIvaId: number | null): RigaForm => ({
 /** Scheda di una fattura: bozza modificabile (libera o da commessa) oppure documento emesso. */
 @Component({
   selector: 'app-fattura',
-  imports: [FormsModule, RouterLink, IonContent, IonButton, IonBadge, IonText, CampoRicercaComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    IonContent,
+    IonButton,
+    IonBadge,
+    IonText,
+    CampoRicercaComponent,
+    SceltaListinoComponent,
+  ],
   template: `
     <ion-content class="ion-padding">
       <a routerLink="/gestione/fatture">← Fatture</a>
@@ -105,7 +119,7 @@ const RIGA_VUOTA = (aliquotaIvaId: number | null): RigaForm => ({
           etichetta="Cliente"
           [cerca]="cercaCliente"
           [ngModel]="cliente()"
-          (scelta)="cliente.set($event)"
+          (scelta)="scegliCliente($event)"
           data-testid="cliente"
         />
       }
@@ -122,6 +136,12 @@ const RIGA_VUOTA = (aliquotaIvaId: number | null): RigaForm => ({
                 data-testid="data"
               />
             </label>
+            <app-scelta-listino
+              class="campo"
+              [valore]="listinoId()"
+              [disabilitato]="!listinoModificabile()"
+              (cambiato)="cambiaListino($event)"
+            />
             <label class="campo">
               Pagamento
               <select [(ngModel)]="dati.modalitaPagamento" [disabled]="!modificabile()" data-testid="pagamento">
@@ -225,6 +245,13 @@ const RIGA_VUOTA = (aliquotaIvaId: number | null): RigaForm => ({
               }
             </tbody>
           </table>
+          <app-campo-ricerca
+            etichetta="Aggiungi un articolo"
+            [cerca]="cercaArticolo"
+            [ngModel]="null"
+            (scelta)="scegliArticolo($event)"
+            data-testid="campo-articolo"
+          />
           <ion-button fill="outline" (click)="aggiungiRiga()" data-testid="aggiungi-riga">Aggiungi riga</ion-button>
         } @else if (f(); as f) {
           <table data-testid="righe">
@@ -409,6 +436,8 @@ export class FatturaPage extends Scheda implements OnInit, ViewWillEnter {
   private readonly apiArticoli = inject(ArticoliService);
   private readonly apiPreventivi = inject(PreventiviService);
   private readonly router = inject(Router);
+  private readonly soggetti = inject(SoggettiService);
+  private readonly listini = inject(ListiniService);
 
   /** Assente nella rotta "nuova". */
   readonly id = input<string>();
@@ -422,6 +451,10 @@ export class FatturaPage extends Scheda implements OnInit, ViewWillEnter {
   readonly righeModificabili = computed(() => this.nuova() || this.f()?.righeModificabili === true);
   /** Una scartata corretta mantiene numero e data. */
   readonly bloccaData = computed(() => this.f()?.numero != null);
+  readonly listinoId = signal<number | null>(null);
+  readonly listinoModificabile = computed(() => this.nuova() || this.f()?.listinoModificabile === true);
+  /** Da mandare al prossimo salvataggio: l'utente ha chiesto i prezzi del nuovo listino. */
+  private ricalcola = false;
 
   dati: DatiFattura = {
     soggettoId: null,
@@ -431,6 +464,7 @@ export class FatturaPage extends Scheda implements OnInit, ViewWillEnter {
     modalitaPagamento: 'MP05',
     bolloVirtuale: false,
     righe: null,
+    listinoId: null,
     xmin: 0,
   };
   causale = '';
@@ -443,6 +477,61 @@ export class FatturaPage extends Scheda implements OnInit, ViewWillEnter {
   readonly euro = euro;
   readonly cercaCliente = async (q: string): Promise<Voce[]> =>
     (await this.apiPreventivi.cercaClienti(q)).map((s) => ({ id: s.id, etichetta: s.nomeCompleto }));
+
+  readonly cercaArticolo = async (q: string): Promise<Voce[]> =>
+    (await this.apiPreventivi.cercaArticoli(q, this.listinoId())).map((a) => ({
+      id: a.id,
+      etichetta: `${a.codice} · ${a.descrizione} · ${euro(a.prezzo ?? a.prezzoListino)}`,
+    }));
+
+  async scegliArticolo(v: Voce | null): Promise<void> {
+    if (!v) return;
+    await this.esegui(async () => {
+      const p = await this.apiPreventivi.proposta({ articoloId: v.id }, this.listinoId());
+      const riga: RigaForm = {
+        ...RIGA_VUOTA(p.aliquotaIvaId ?? this.predefinita()),
+        articoloId: v.id,
+        descrizione: p.descrizione,
+        unitaMisura: p.unitaMisura,
+        prezzo: String(p.prezzoUnitario),
+      };
+      // La riga vuota di partenza lascia il posto all'articolo.
+      this.righe.update((r) => [...r.filter((x) => x.descrizione.trim() || x.prezzo.trim()), riga]);
+    });
+  }
+
+  async scegliCliente(v: Voce | null): Promise<void> {
+    this.cliente.set(v);
+    if (!v) return;
+    await this.esegui(async () => {
+      await this.cambiaListino(await this.listini.proposto((await this.soggetti.soggetto(v.id)).listinoId));
+    });
+  }
+
+  /** Se ci sono righe da articolo chiede se ricalcolarne i prezzi; altrimenti vale per le righe che si aggiungono. */
+  async cambiaListino(listinoId: number | null): Promise<void> {
+    if (listinoId === this.listinoId()) return;
+    const conArticoli = this.righe().some((r) => r.articoloId !== null);
+    const ricalcola = conArticoli && (await chiediRicalcolo(this.alert));
+    this.listinoId.set(listinoId);
+    if (!ricalcola) return;
+    if (this.nuova()) {
+      await this.esegui(async () => {
+        const righe = await Promise.all(
+          this.righe().map(async (r) => {
+            if (r.articoloId === null) return r;
+            const p = await this.apiPreventivi.proposta({ articoloId: r.articoloId }, listinoId);
+            return { ...r, prezzo: String(p.prezzoUnitario) };
+          }),
+        );
+        this.righe.set(righe);
+      });
+    } else {
+      // Sulla bozza salvata i prezzi li riscrive il server, e la pagina li rilegge.
+      this.ricalcola = true;
+      await this.salva();
+    }
+  }
 
   async ngOnInit(): Promise<void> {
     await this.esegui(async () => {
@@ -474,13 +563,17 @@ export class FatturaPage extends Scheda implements OnInit, ViewWillEnter {
       modalitaPagamento: f.modalitaPagamento,
       bolloVirtuale: f.bolloVirtuale,
       righe: null,
+      listinoId: f.listinoId,
       xmin: f.xmin,
     };
+    this.listinoId.set(f.listinoId);
+    this.ricalcola = false;
     this.causale = f.causale ?? '';
     this.note = f.note ?? '';
     this.righe.set(
       f.righeModificabili
         ? f.righe.map((r) => ({
+            articoloId: r.articoloId,
             descrizione: r.descrizione,
             unitaMisura: r.unitaMisura ?? '',
             quantita: String(r.quantita),
@@ -505,6 +598,7 @@ export class FatturaPage extends Scheda implements OnInit, ViewWillEnter {
           .filter((r) => r.descrizione.trim() || r.prezzo.trim())
           .map((r) => ({
             tipo: 'Normale',
+            articoloId: r.articoloId,
             descrizione: r.descrizione.trim(),
             unitaMisura: r.unitaMisura.trim() || null,
             quantita: numero(r.quantita),
@@ -520,6 +614,8 @@ export class FatturaPage extends Scheda implements OnInit, ViewWillEnter {
       causale: this.causale.trim() || null,
       note: this.note.trim() || null,
       righe,
+      listinoId: this.listinoId(),
+      ...(this.ricalcola ? { ricalcolaPrezzi: true } : {}),
     };
   }
 
@@ -565,6 +661,7 @@ export class FatturaPage extends Scheda implements OnInit, ViewWillEnter {
   private modificata(): boolean {
     const f = this.f()!;
     return (
+      this.listinoId() !== f.listinoId ||
       (this.causale.trim() || null) !== f.causale ||
       (this.note.trim() || null) !== f.note ||
       this.dati.data !== f.data ||

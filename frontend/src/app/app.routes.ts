@@ -1,3 +1,4 @@
+import type { Type } from '@angular/core';
 import type { Routes } from '@angular/router';
 
 import {
@@ -13,6 +14,8 @@ import {
 
 const dipendente = () => import('./pagine/gestione/dipendente.page').then((m) => m.DipendentePage);
 const articolo = () => import('./pagine/gestione/articolo.page').then((m) => m.ArticoloPage);
+const listinoVendita = (): Promise<Type<unknown>> =>
+  import('./pagine/gestione/listino-vendita.page').then((m) => m.ListinoVenditaPage);
 const lavorazione = () => import('./pagine/gestione/tipo-lavorazione.page').then((m) => m.TipoLavorazionePage);
 const aliquota = () => import('./pagine/gestione/aliquota-iva.page').then((m) => m.AliquotaIvaPage);
 const unita = () => import('./pagine/gestione/unita.page').then((m) => m.UnitaPage);
@@ -137,6 +140,13 @@ export const routes: Routes = [
       },
       { path: 'gestione/articoli/nuovo', canActivate: [soloGestione], loadComponent: articolo },
       { path: 'gestione/articoli/:id', canActivate: [soloGestione], loadComponent: articolo },
+      {
+        path: 'gestione/listini',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/listini.page').then((m) => m.ListiniPage),
+      },
+      { path: 'gestione/listini/nuovo', canActivate: [soloGestione], loadComponent: listinoVendita },
+      { path: 'gestione/listini/:id', canActivate: [soloGestione], loadComponent: listinoVendita },
       {
         path: 'gestione/magazzino',
         canActivate: [soloGestione],

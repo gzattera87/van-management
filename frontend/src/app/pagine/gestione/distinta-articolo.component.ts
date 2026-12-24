@@ -313,10 +313,10 @@ import { Scheda } from '../../shared/scheda';
           }
           @if (c.differenza !== 0) {
             <p data-testid="differenza-listino">
-              Il listino ({{ euro(c.prezzoListino) }}) è {{ euro(abs(c.differenza)) }}
+              Il prezzo base ({{ euro(c.prezzoListino) }}) è {{ euro(abs(c.differenza)) }}
               {{ c.differenza > 0 ? 'sotto' : 'sopra' }} il prezzo suggerito.
               <ion-button fill="outline" size="small" (click)="proponiListino(c)" data-testid="aggiorna-listino"
-                >Aggiorna listino</ion-button
+                >Aggiorna il prezzo base</ion-button
               >
             </p>
           }
@@ -524,7 +524,7 @@ export class DistintaArticoloComponent extends Scheda implements OnInit, OnChang
   }
 
   async proponiListino(c: CalcoloDistinta): Promise<void> {
-    if (await this.conferma(`Portare il listino a ${euro(c.prezzoSuggerito)}?`, 'Aggiorna listino'))
+    if (await this.conferma(`Portare il prezzo base a ${euro(c.prezzoSuggerito)}?`, 'Aggiorna'))
       this.nuovoListino.emit(c.prezzoSuggerito);
   }
 
