@@ -21,6 +21,9 @@ export interface Giacenza {
   sottoScorta: boolean;
   costoMedio: number | null;
   valore: number | null;
+  /** Ordinato ai fornitori e non ancora ricevuto. */
+  inArrivo: number;
+  consegnaPrevista: string | null;
 }
 
 export interface Impegno {

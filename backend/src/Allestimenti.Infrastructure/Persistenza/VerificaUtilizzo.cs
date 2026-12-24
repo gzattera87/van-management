@@ -22,14 +22,16 @@ public sealed class VerificaUtilizzo(AllestimentiDbContext db) : IVerificaUtiliz
             || await db.ProprietaVeicoli.AnyAsync(x => x.SoggettoId == id, ct)
             || await db.Preventivi.AnyAsync(x => x.SoggettoId == id, ct)
             || await db.Commesse.AnyAsync(x => x.SoggettoId == id, ct)
-            || await db.CostiCommessa.AnyAsync(x => x.FornitoreId == id, ct),
+            || await db.CostiCommessa.AnyAsync(x => x.FornitoreId == id, ct)
+            || await db.OrdiniFornitore.AnyAsync(x => x.FornitoreId == id, ct),
         TipoAnagrafica.Veicolo => await db.Preventivi.AnyAsync(x => x.VeicoloId == id, ct)
             || await db.Commesse.AnyAsync(x => x.VeicoloId == id, ct),
         TipoAnagrafica.Articolo => await db.DistinteBase
                 .AnyAsync(d => d.ArticoloId == id || d.Righe.Any(r => r.ArticoloId == id), ct)
             || await RighePreventivo.AnyAsync(r => r.ArticoloId == id, ct)
             || await db.VociBudget.AnyAsync(v => v.ArticoloId == id, ct)
-            || await db.MovimentiMagazzino.AnyAsync(m => m.ArticoloId == id, ct),
+            || await db.MovimentiMagazzino.AnyAsync(m => m.ArticoloId == id, ct)
+            || await db.OrdiniFornitore.AnyAsync(o => o.Righe.Any(r => r.ArticoloId == id), ct),
         TipoAnagrafica.TipoLavorazione => await db.DistinteBase
                 .AnyAsync(d => d.Fasi.Any(f => f.TipoLavorazioneId == id), ct)
             || await RighePreventivo.AnyAsync(r => r.TipoLavorazioneId == id, ct)

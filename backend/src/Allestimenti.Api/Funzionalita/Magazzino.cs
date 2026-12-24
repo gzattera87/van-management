@@ -12,7 +12,7 @@ using Allestimenti.Infrastructure.Persistenza;
 namespace Allestimenti.Api.Funzionalita;
 
 public record GiacenzaDto(int ArticoloId, string Codice, string Descrizione, string Unita, decimal Giacenza,
-    decimal Impegnato, decimal Disponibile, decimal? ScortaMinima, bool SottoScorta, decimal? CostoMedio, decimal? Valore);
+    decimal Impegnato, decimal Disponibile, decimal? ScortaMinima, bool SottoScorta, decimal? CostoMedio, decimal? Valore, decimal InArrivo = 0, DateOnly? ConsegnaPrevista = null);
 
 public record ImpegnoDto(int CommessaId, short Anno, int Numero, string Titolo, decimal Previsto, decimal Prelevato,
     decimal Impegnato);
@@ -107,7 +107,7 @@ public static class MagazzinoEndpoints
     private sealed record Quantita(int CommessaId, int ArticoloId, decimal Valore);
 
     /// <summary>Previsto meno prelevato, per commessa aperta e articolo (design D4).</summary>
-    private static async Task<List<(int CommessaId, int ArticoloId, decimal Previsto, decimal Prelevato)>> ImpegniAsync(
+    internal static async Task<List<(int CommessaId, int ArticoloId, decimal Previsto, decimal Prelevato)>> ImpegniAsync(
         AllestimentiDbContext db, List<int> ids, CancellationToken ct)
     {
         // Le voci di budget non hanno l'azienda: il filtro arriva dalla commessa.
@@ -142,6 +142,7 @@ public static class MagazzinoEndpoints
             .ToDictionaryAsync(s => s.ArticoloId, ct);
         var impegnato = (await ImpegniAsync(db, ids, ct)).GroupBy(x => x.ArticoloId)
             .ToDictionary(x => x.Key, x => x.Sum(i => Math.Max(0, i.Previsto - i.Prelevato)));
+        var inArrivo = await db.InArrivoAsync(ids, ct);
 
         return [.. ids.Select(id =>
         {
@@ -150,8 +151,10 @@ public static class MagazzinoEndpoints
             var giacenza = s?.Giacenza ?? 0;
             var medio = s?.CostoMedio ?? a.Costo;
             var impegno = impegnato.GetValueOrDefault(id);
+            var arrivo = inArrivo.GetValueOrDefault(id);
             return new GiacenzaDto(id, a.Codice, a.Descrizione, a.Unita, giacenza, impegno, giacenza - impegno,
-                a.ScortaMinima, a.ScortaMinima is { } minima && giacenza < minima, medio, CostoMedio.Valore(giacenza, medio));
+                a.ScortaMinima, a.ScortaMinima is { } minima && giacenza < minima, medio, CostoMedio.Valore(giacenza, medio),
+                arrivo.Quantita, arrivo.Consegna);
         })];
     }
 
@@ -275,6 +278,8 @@ public static class MagazzinoEndpoints
             // Dopo il blocco: un secondo storno contemporaneo vede il primo.
             if (await db.MovimentiMagazzino.AnyAsync(m => m.StornoDiId == id, ct))
                 throw new MagazzinoException(Esiti.Conflitto("Il movimento è già stato stornato"));
+            if (await db.ArriviMerce.AnyAsync(a => !a.Annullato && a.Righe.Any(r => r.MovimentoId == id), ct))
+                throw new MagazzinoException(Esiti.Conflitto(AcquistiEndpoints.DaArrivo));
             if (origine.Tipo == TipoMovimento.Prelievo
                 && await registro.PrelevatoAsync(origine.CommessaId!.Value, origine.ArticoloId, ct) + origine.Quantita < 0)
                 throw new MagazzinoException(Esiti.Conflitto("Una parte è già stata restituita: storna prima i resi"));

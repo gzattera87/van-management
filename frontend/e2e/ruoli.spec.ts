@@ -66,6 +66,7 @@ test('Amministratore: apre la pagina iniziale della Gestione, con il menu affian
     'ore',
     'articoli',
     'magazzino',
+    'acquisti',
     'configurazione',
     'impostazioni',
     'officina',
@@ -103,6 +104,7 @@ test('Amministratore che non registra ore: niente Officina', async ({ page }) =>
     'ore',
     'articoli',
     'magazzino',
+    'acquisti',
     'configurazione',
     'impostazioni',
     'esci',
@@ -122,6 +124,7 @@ test('Ufficio: Gestione senza Dipendenti né Impostazioni', async ({ page }) => 
     'fatture',
     'articoli',
     'magazzino',
+    'acquisti',
     'configurazione',
     'esci',
   ]);

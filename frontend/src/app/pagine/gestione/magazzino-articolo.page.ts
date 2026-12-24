@@ -45,6 +45,15 @@ const quantita = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 3 });
             <dd data-testid="disponibile">{{ q(s.articolo.disponibile) }}</dd>
           </div>
           <div>
+            <dt>In arrivo</dt>
+            <dd data-testid="in-arrivo">
+              {{ q(s.articolo.inArrivo) }}
+              @if (s.articolo.consegnaPrevista) {
+                <small>dal {{ data(s.articolo.consegnaPrevista) }}</small>
+              }
+            </dd>
+          </div>
+          <div>
             <dt>Costo medio</dt>
             <dd data-testid="costo-medio">
               {{ s.articolo.costoMedio === null ? '—' : euro(s.articolo.costoMedio) }}

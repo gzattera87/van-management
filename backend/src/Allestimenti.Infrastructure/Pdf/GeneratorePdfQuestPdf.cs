@@ -342,6 +342,96 @@ public sealed class GeneratorePdfQuestPdf : IGeneratorePdf
         });
     })).GeneratePdf();
 
+    public byte[] OrdineFornitore(DocumentoOrdineFornitore d) => Document.Create(documento => documento.Page(pagina =>
+    {
+        pagina.Size(PageSizes.A4);
+        pagina.Margin(36);
+        pagina.DefaultTextStyle(t => t.FontSize(9));
+
+        pagina.Header().Column(col =>
+        {
+            col.Item().Row(r =>
+            {
+                r.RelativeItem().Column(azienda =>
+                {
+                    if (d.Azienda.Logo is { } logo) azienda.Item().Height(48).Width(160).Image(logo).FitArea();
+                    azienda.Item().Text(d.Azienda.Nome).FontSize(12).Bold();
+                    foreach (var riga in d.Azienda.Righe) azienda.Item().Text(riga).FontColor(Grigio);
+                });
+                r.ConstantItem(200).AlignRight().Column(doc =>
+                {
+                    doc.Item().AlignRight().Text($"Ordine {d.Numero}").FontSize(14).Bold();
+                    doc.Item().AlignRight().Text($"Data {Data(d.Data)}");
+                    if (d.ConsegnaPrevista is { } consegna)
+                        doc.Item().AlignRight().Text($"Consegna richiesta {Data(consegna)}");
+                    if (d.Bozza) doc.Item().AlignRight().Text("BOZZA").FontSize(14).Bold().FontColor(Grigio);
+                });
+            });
+            col.Item().PaddingTop(10).Row(r =>
+            {
+                r.RelativeItem();
+                r.ConstantItem(240).Column(fornitore =>
+                {
+                    fornitore.Item().Text("Spettabile").FontColor(Grigio);
+                    fornitore.Item().Text(d.Destinatario).Bold();
+                    foreach (var riga in d.RigheDestinatario) fornitore.Item().Text(riga);
+                });
+            });
+            col.Item().PaddingTop(8).LineHorizontal(0.5f).LineColor(Linea);
+        });
+        pagina.Content().PaddingTop(12).Column(col =>
+        {
+            col.Spacing(10);
+            col.Item().Table(t =>
+            {
+                t.ColumnsDefinition(k =>
+                {
+                    k.ConstantColumn(70);
+                    k.RelativeColumn();
+                    k.ConstantColumn(28);
+                    k.ConstantColumn(40);
+                    k.ConstantColumn(68);
+                    k.ConstantColumn(34);
+                    k.ConstantColumn(72);
+                });
+                t.Header(h =>
+                {
+                    Titolo(h.Cell(), "Vostro codice", false);
+                    Titolo(h.Cell(), "Descrizione", false);
+                    Titolo(h.Cell(), "U.M.", false);
+                    Titolo(h.Cell(), "Q.tà", true);
+                    Titolo(h.Cell(), "Prezzo", true);
+                    Titolo(h.Cell(), "Sc. %", true);
+                    Titolo(h.Cell(), "Importo", true);
+                });
+                foreach (var riga in d.Righe)
+                {
+                    Cella(t.Cell()).Text(riga.CodiceFornitore ?? "");
+                    Cella(t.Cell()).Text(riga.Descrizione);
+                    Cella(t.Cell()).Text(riga.Unita ?? "");
+                    Cella(t.Cell()).AlignRight().Text(Numero(riga.Quantita));
+                    Cella(t.Cell()).AlignRight().Text(Euro(riga.PrezzoUnitario));
+                    Cella(t.Cell()).AlignRight().Text(riga.ScontoPercento == 0 ? "" : Numero(riga.ScontoPercento));
+                    Cella(t.Cell()).AlignRight().Text(Euro(riga.Importo));
+                }
+            });
+            col.Item().AlignRight().Text($"Totale (IVA esclusa): {Euro(d.Totale)}").FontSize(12).Bold();
+            Paragrafo(col, "Note", d.Note);
+        });
+        pagina.Footer().Column(col =>
+        {
+            if (d.PiePagina is { } pie) col.Item().Text(pie).FontSize(7).FontColor(Grigio);
+            col.Item().AlignRight().Text(t =>
+            {
+                t.DefaultTextStyle(x => x.FontSize(7).FontColor(Grigio));
+                t.Span("Pagina ");
+                t.CurrentPageNumber();
+                t.Span(" di ");
+                t.TotalPages();
+            });
+        });
+    })).GeneratePdf();
+
     private static void Intestazione(IContainer c, DocumentoPreventivo d) => c.Column(col =>
     {
         col.Item().Row(r =>

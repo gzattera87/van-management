@@ -1,6 +1,6 @@
 namespace Allestimenti.Domain.Entita;
 
-public enum TipoDocumento : short { Preventivo = 1, Commessa = 2, Fattura = 3, FileFattura = 5 }
+public enum TipoDocumento : short { Preventivo = 1, Commessa = 2, Fattura = 3, OrdineFornitore = 4, FileFattura = 5 }
 
 /// <summary>Ultimo numero assegnato per azienda, tipo di documento e anno.</summary>
 public class Numeratore : IDiAzienda

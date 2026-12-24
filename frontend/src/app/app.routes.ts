@@ -20,6 +20,7 @@ const veicolo = () => import('./pagine/gestione/veicolo.page').then((m) => m.Vei
 const commessa = () => import('./pagine/gestione/commessa.page').then((m) => m.CommessaPage);
 const fattura = () => import('./pagine/gestione/fattura.page').then((m) => m.FatturaPage);
 const preventivo = () => import('./pagine/gestione/preventivo.page').then((m) => m.PreventivoPage);
+const ordine = () => import('./pagine/gestione/ordine.page').then((m) => m.OrdinePage);
 
 export const routes: Routes = [
   {
@@ -129,6 +130,17 @@ export const routes: Routes = [
         canActivate: [soloGestione],
         loadComponent: () => import('./pagine/gestione/magazzino-articolo.page').then((m) => m.MagazzinoArticoloPage),
       },
+      {
+        path: 'gestione/acquisti',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/acquisti.page').then((m) => m.AcquistiPage),
+      },
+      {
+        path: 'gestione/acquisti/nuovo',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/ordine-nuovo.page').then((m) => m.OrdineNuovoPage),
+      },
+      { path: 'gestione/acquisti/:id', canActivate: [soloGestione], loadComponent: ordine },
       {
         path: 'gestione/configurazione',
         canActivate: [soloGestione],
