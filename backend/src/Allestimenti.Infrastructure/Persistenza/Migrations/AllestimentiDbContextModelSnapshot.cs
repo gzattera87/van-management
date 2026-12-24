@@ -5248,6 +5248,8 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
             modelBuilder.Entity("Allestimenti.Domain.Entita.ListinoVendita", b =>
                 {
                     b.Navigation("Prezzi");
+                });
+
             modelBuilder.Entity("Allestimenti.Domain.Entita.ModelloFascicolo", b =>
                 {
                     b.Navigation("Voci");

@@ -110,6 +110,8 @@ async function simula(page: Page, salvataggi: Corpo[], conflitto = false) {
     if (percorso === 'soggetti') {
       return pagina(url.searchParams.get('ruolo') === 'cliente' ? [{ id: 1, nomeCompleto: 'Riva Marco' }] : []);
     }
+    // Scegliendo il cliente si legge la sua scheda, per proporne il listino. Un 404 farebbe tornare alla pagina iniziale.
+    if (percorso === 'soggetti/1') return r.fulfill({ json: { id: 1, listinoId: null } });
     if (percorso === 'soggetti/1/veicoli') return r.fulfill({ json: [] });
     if (percorso === 'tipi-lavorazione') return pagina([lavorazione]);
     if (percorso === 'aliquote-iva') return pagina(aliquote);

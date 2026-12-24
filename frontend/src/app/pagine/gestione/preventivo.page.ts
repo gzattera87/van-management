@@ -85,6 +85,8 @@ export class PreventivoPage extends Scheda implements OnInit, ViewWillEnter, Vie
   private readonly listini = inject(ListiniService);
   /** Da mandare al prossimo salvataggio: l'utente ha chiesto i prezzi del nuovo listino. */
   private ricalcola = false;
+  /** Vero dopo che si è lasciata la pagina: al primo ingresso legge già ngOnInit. */
+  private lasciata = false;
   private readonly pagina = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 
@@ -141,10 +143,11 @@ export class PreventivoPage extends Scheda implements OnInit, ViewWillEnter, Vie
   ionViewWillEnter(): void {
     // La pagina resta in memoria: tornandoci si rilegge, se non ci sono modifiche in sospeso.
     const p = this.p();
-    if (p && !this.salvataggio.daSalvare) void this.ricarica();
+    if (this.lasciata && p && !this.salvataggio.daSalvare) void this.ricarica();
   }
 
   ionViewWillLeave(): void {
+    this.lasciata = true;
     void this.salvataggio.subito();
   }
 
