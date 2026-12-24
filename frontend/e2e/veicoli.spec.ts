@@ -39,6 +39,7 @@ test('Dalla scheda cliente si crea un veicolo e se ne registra il passaggio di p
     const req = r.request();
     const percorso = new URL(req.url()).pathname.replace('/api/v1/aziende/1/gestione/', '');
     const metodo = req.method();
+    if (percorso === 'scadenze') return r.fulfill({ json: { elementi: [], totale: 0 } });
     if (percorso === 'soggetti/1') return r.fulfill({ json: riva });
     if (percorso === 'soggetti/1/veicoli') return r.fulfill({ json: veicolo ? [veicolo] : [] });
     if (['soggetti/1/note', 'soggetti/1/contatti', 'soggetti/1/commesse', 'veicoli/7/commesse'].includes(percorso))

@@ -78,6 +78,8 @@ export interface Scadenza {
   id: number;
   data: string;
   importo: number;
+  /** Quanto già incassato; negativo per una nota di credito rimborsata o compensata. */
+  pagato: number;
 }
 
 export interface RiepilogoIvaFattura {

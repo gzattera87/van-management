@@ -1,4 +1,5 @@
 import type { Routes } from '@angular/router';
+
 import {
   authGuard,
   importazionePermessa,
@@ -176,6 +177,16 @@ export const routes: Routes = [
       },
       { path: 'gestione/fatture/nuova', canActivate: [soloGestione], loadComponent: fattura },
       { path: 'gestione/fatture/:id', canActivate: [soloGestione], loadComponent: fattura },
+      {
+        path: 'gestione/scadenzario',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/scadenzario.page').then((m) => m.ScadenzarioPage),
+      },
+      {
+        path: 'gestione/fatture-fornitori',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/fatture-fornitori.page').then((m) => m.FattureFornitoriPage),
+      },
       {
         path: 'gestione/risultati',
         canActivate: [soloAmministratore],

@@ -28,6 +28,7 @@ import { CommessaFatturazioneComponent } from './commessa-fatturazione.component
 import { CommessaMaterialiComponent } from './commessa-materiali.component';
 import { CommessaOreComponent } from './commessa-ore.component';
 import { CommessaVincoliComponent } from './commessa-vincoli.component';
+import { StatoPagamentiComponent } from './stato-pagamenti.component';
 
 interface Azione {
   stato: StatoCommessa;
@@ -78,6 +79,7 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
     CommessaConsuntivoComponent,
     CommessaCostiComponent,
     CommessaFatturazioneComponent,
+    StatoPagamentiComponent,
     FotoCommessaComponent,
   ],
   template: `
@@ -245,6 +247,7 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
         />
         <app-commessa-acconti [commessa]="c" (aggiornata)="aggiorna($event)" />
         <app-commessa-fatturazione [commessaId]="c.id" [stato]="c.stato" [conPreventivo]="c.preventivoId !== null" />
+        <app-stato-pagamenti [commessaId]="c.id" />
 
         @if (c.preventivoId) {
           <h2>Conferma d'ordine</h2>

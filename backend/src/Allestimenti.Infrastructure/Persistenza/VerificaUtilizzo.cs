@@ -23,7 +23,9 @@ public sealed class VerificaUtilizzo(AllestimentiDbContext db) : IVerificaUtiliz
             || await db.Preventivi.AnyAsync(x => x.SoggettoId == id, ct)
             || await db.Commesse.AnyAsync(x => x.SoggettoId == id, ct)
             || await db.CostiCommessa.AnyAsync(x => x.FornitoreId == id, ct)
-            || await db.OrdiniFornitore.AnyAsync(x => x.FornitoreId == id, ct),
+            || await db.OrdiniFornitore.AnyAsync(x => x.FornitoreId == id, ct)
+            || await db.FattureFornitore.AnyAsync(x => x.FornitoreId == id, ct)
+            || await db.Scadenze.AnyAsync(x => x.SoggettoId == id, ct),
         TipoAnagrafica.Veicolo => await db.Preventivi.AnyAsync(x => x.VeicoloId == id, ct)
             || await db.Commesse.AnyAsync(x => x.VeicoloId == id, ct),
         TipoAnagrafica.Articolo => await db.DistinteBase

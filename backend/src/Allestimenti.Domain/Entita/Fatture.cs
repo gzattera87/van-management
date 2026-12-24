@@ -74,19 +74,3 @@ public class RigaFattura : IConAudit
     public DateTimeOffset CreatoIl { get; set; }
     public DateTimeOffset ModificatoIl { get; set; }
 }
-
-/// <summary>Scadenza di incasso (e, con add-scadenzario, di pagamento).</summary>
-public class Scadenza : IDiAzienda, IConAudit
-{
-    public int Id { get; set; }
-    public int AziendaId { get; set; }
-    public VersoScadenza Verso { get; set; }
-    public int? FatturaId { get; set; }
-    public int SoggettoId { get; set; }
-    public string Descrizione { get; set; } = "";
-    public DateOnly Data { get; set; }
-    /// <summary>Negativa per una nota di credito.</summary>
-    public decimal Importo { get; set; }
-    public DateTimeOffset CreatoIl { get; set; }
-    public DateTimeOffset ModificatoIl { get; set; }
-}

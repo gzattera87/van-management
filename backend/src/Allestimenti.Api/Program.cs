@@ -124,6 +124,8 @@ gestione.MapGroup("/commesse").MapCostiCommessa();
 gestione.MapCruscotto();
 gestione.MapGroup("/assenze").MapAssenzeGestione();
 gestione.MapGroup("/fatture").MapFatture();
+gestione.MapGroup("/fatture-fornitori").MapFattureFornitore();
+gestione.MapScadenzario();
 gestione.MapGroup("/magazzino").MapMagazzino();
 gestione.MapGroup("/acquisti").MapAcquisti();
 gestione.MapGroup("/categorie-articolo").MapCategorieArticolo();
