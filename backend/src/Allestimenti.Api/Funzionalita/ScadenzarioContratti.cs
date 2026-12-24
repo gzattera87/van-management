@@ -30,6 +30,11 @@ public record SollecitoDto(string? Destinatario, string Oggetto, string Testo, D
 public record ImportiPrevisti(decimal Incassi, decimal Pagamenti);
 public record SettimanaPrevisioneDto(DateOnly Dal, DateOnly Al, decimal Incassi, decimal Pagamenti, decimal Saldo);
 
+/// <summary>Solo Amministratore: l'Ufficio riceve <see cref="PrevisioneDto"/>, dove gli stipendi non compaiono.</summary>
+/// <param name="Stipendi">Netto dei compensi non ancora pagati, fuori dalle settimane e dal saldo.</param>
+public record PrevisioneConStipendiDto(decimal SaldoIniziale, ImportiPrevisti Scadute,
+    List<SettimanaPrevisioneDto> Settimane, decimal Stipendi);
+
 /// <param name="Scadute">Aperte con data passata: fuori dalle settimane e dal saldo.</param>
 public record PrevisioneDto(decimal SaldoIniziale, ImportiPrevisti Scadute, List<SettimanaPrevisioneDto> Settimane);
 

@@ -320,11 +320,28 @@ public static class ScadenzarioEndpoints
 
     // --- Previsione ---
 
+    private const string SettimaneNonValide = "Da 1 a 52 settimane";
+
+    /// <summary>/aziende/{aziendaId}/admin/scadenze/previsione: quella della gestione, più il totale degli stipendi.</summary>
+    public static void MapPrevisioneConStipendi(this RouteGroupBuilder g)
+        => g.MapGet("/scadenze/previsione", async ([FromQuery] int? settimane, [FromQuery] decimal? saldo,
+            AllestimentiDbContext db, IAziendaCorrente azienda, TimeProvider clock, CancellationToken ct) =>
+        {
+            if ((settimane ?? 12) is < 1 or > 52) return Esiti.Campo("settimane", SettimaneNonValide);
+            var p = await CalcolaPrevisioneAsync(settimane ?? 12, saldo, db, azienda, clock, ct);
+            var stipendi = await db.CompensiMensili.Where(c => c.PagatoIl == null).SumAsync(c => c.Netto, ct);
+            return Results.Ok(new PrevisioneConStipendiDto(p.SaldoIniziale, p.Scadute, p.Settimane, stipendi));
+        });
+
     private static async Task<IResult> PrevisioneAsync([FromQuery] int? settimane, [FromQuery] decimal? saldo,
         AllestimentiDbContext db, IAziendaCorrente azienda, TimeProvider clock, CancellationToken ct)
+        => (settimane ?? 12) is < 1 or > 52
+            ? Esiti.Campo("settimane", SettimaneNonValide)
+            : Results.Ok(await CalcolaPrevisioneAsync(settimane ?? 12, saldo, db, azienda, clock, ct));
+
+    private static async Task<PrevisioneDto> CalcolaPrevisioneAsync(int quante, decimal? saldo, AllestimentiDbContext db,
+        IAziendaCorrente azienda, TimeProvider clock, CancellationToken ct)
     {
-        var quante = settimane ?? 12;
-        if (quante is < 1 or > 52) return Esiti.Campo("settimane", "Da 1 a 52 settimane");
         var oggi = await db.OggiAsync(azienda.Id, clock, ct);
         var lunedi = oggi.AddDays(-(((int)oggi.DayOfWeek + 6) % 7));
         var fine = lunedi.AddDays(7 * quante);
@@ -350,7 +367,7 @@ public static class ScadenzarioEndpoints
             progressivo += incassi - pagamenti;
             elenco.Add(new SettimanaPrevisioneDto(dal, al, incassi, pagamenti, progressivo));
         }
-        return Results.Ok(new PrevisioneDto(saldo ?? 0, scadute, elenco));
+        return new PrevisioneDto(saldo ?? 0, scadute, elenco);
     }
 
     // --- Registro Excel ---

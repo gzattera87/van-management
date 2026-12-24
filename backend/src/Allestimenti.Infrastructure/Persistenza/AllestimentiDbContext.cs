@@ -41,6 +41,7 @@ public class AllestimentiDbContext(
     public DbSet<RigaFattura> RigheFattura => Set<RigaFattura>();
     public DbSet<Scadenza> Scadenze => Set<Scadenza>();
     public DbSet<Pagamento> Pagamenti => Set<Pagamento>();
+    public DbSet<CompensoMensile> CompensiMensili => Set<CompensoMensile>();
     public DbSet<FatturaFornitore> FattureFornitore => Set<FatturaFornitore>();
     public DbSet<MovimentoMagazzino> MovimentiMagazzino => Set<MovimentoMagazzino>();
     public DbSet<SaldoMagazzino> SaldiMagazzino => Set<SaldoMagazzino>();
@@ -792,12 +793,36 @@ public class AllestimentiDbContext(
             e.HasIndex(x => new { x.AziendaId, x.Data });
         });
 
+        // Stipendi: un compenso per dipendente, mese e tipo. L'ordine costo ≥ lordo ≥ netto non vale per gli altri importi.
+        b.Entity<CompensoMensile>(e =>
+        {
+            e.ToTable("CompensiMensili", t =>
+            {
+                t.HasCheckConstraint("CK_CompensiMensili_Mese", "\"Mese\" BETWEEN 1 AND 12");
+                t.HasCheckConstraint("CK_CompensiMensili_Tipo", "\"Tipo\" IN (1, 2, 3, 4)");
+                t.HasCheckConstraint("CK_CompensiMensili_Importi", "\"Tipo\" = 4 OR "
+                    + "((\"Lordo\" IS NULL OR \"Lordo\" >= \"Netto\") AND "
+                    + "(\"CostoAzienda\" IS NULL OR \"CostoAzienda\" >= COALESCE(\"Lordo\", \"Netto\")))");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Tipo).HasConversion<short>();
+            e.Property(x => x.Netto).HasPrecision(12, 2);
+            e.Property(x => x.Lordo).HasPrecision(12, 2);
+            e.Property(x => x.CostoAzienda).HasPrecision(12, 2);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.HasOne<Dipendente>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.DipendenteId }).HasPrincipalKey(d => new { d.AziendaId, d.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.DipendenteId, x.Anno, x.Mese, x.Tipo }).IsUnique();
+            e.HasIndex(x => new { x.AziendaId, x.Anno, x.Mese });
+        });
+
         foreach (var clr in new[]
         {
             typeof(CategoriaArticolo), typeof(AliquotaIva), typeof(TipoLavorazione), typeof(Articolo), typeof(Soggetto),
             typeof(ArticoloFornitore), typeof(Veicolo), typeof(DistintaBase), typeof(Preventivo), typeof(Commessa), typeof(FotoCommessa), typeof(Fattura),
             typeof(MovimentoMagazzino), typeof(CostoCommessa), typeof(OrdineFornitore), typeof(ArrivoMerce),
-            typeof(Scadenza), typeof(FatturaFornitore),
+            typeof(Scadenza), typeof(FatturaFornitore), typeof(CompensoMensile),
         })
         {
             b.Entity(clr).HasOne(typeof(Azienda)).WithMany().HasForeignKey(nameof(IDiAzienda.AziendaId))

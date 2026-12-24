@@ -107,6 +107,11 @@ export const routes: Routes = [
       },
       { path: 'gestione/commesse/:id', canActivate: [soloGestione], loadComponent: commessa },
       {
+        path: 'gestione/stipendi',
+        canActivate: [soloAmministratore],
+        loadComponent: () => import('./pagine/gestione/stipendi.page').then((m) => m.StipendiPage),
+      },
+      {
         path: 'gestione/dipendenti',
         canActivate: [soloAmministratore],
         loadComponent: () => import('./pagine/gestione/dipendenti.page').then((m) => m.DipendentiPage),
