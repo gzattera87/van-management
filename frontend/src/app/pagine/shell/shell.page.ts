@@ -224,6 +224,7 @@ export class ShellPage {
       }
       if (admin) voce('/gestione/dipendenti', 'Dipendenti', 'menu-dipendenti');
       if (admin) voce('/gestione/ore', 'Ore e mesi', 'menu-ore');
+      if (admin) voce('/gestione/stipendi', 'Stipendi', 'menu-stipendi');
       if (this.azienda.gestione()) {
         voce('/gestione/articoli', 'Articoli', 'menu-articoli');
         voce('/gestione/magazzino', 'Magazzino', 'menu-magazzino');

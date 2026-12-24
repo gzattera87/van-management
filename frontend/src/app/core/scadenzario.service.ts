@@ -71,6 +71,8 @@ export interface Previsione {
   saldoIniziale: number;
   scadute: { incassi: number; pagamenti: number };
   settimane: { dal: string; al: string; incassi: number; pagamenti: number; saldo: number }[];
+  /** Netto degli stipendi non pagati: c'è solo nella previsione dell'Amministratore. */
+  stipendi?: number;
 }
 
 export interface FiltroScadenze {
@@ -181,9 +183,9 @@ export class ScadenzarioService {
     return firstValueFrom(this.http.post<Sollecito>(this.url(`scadenze/${id}/sollecitata`), {}));
   }
   previsione(saldo: number): Promise<Previsione> {
-    return firstValueFrom(
-      this.http.get<Previsione>(this.url('scadenze/previsione'), { params: { settimane: 12, saldo } }),
-    );
+    // L'Amministratore ha la sua, con il totale degli stipendi.
+    const url = this.azienda.url(`${this.azienda.amministratore() ? 'admin' : 'gestione'}/scadenze/previsione`);
+    return firstValueFrom(this.http.get<Previsione>(url, { params: { settimane: 12, saldo } }));
   }
   async registro(dal: string, al: string): Promise<FileScaricato> {
     const r = await firstValueFrom(
