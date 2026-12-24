@@ -27,6 +27,7 @@ import { AnagraficheService } from '../../core/anagrafiche.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { dataIt, euro, numero, oggiIso } from '../../core/formati';
 import type { Costo, Dipendente, DipendenteInput, Ruolo } from '../../core/modelli';
+import { CostoEffettivoComponent } from './costo-effettivo.component';
 import { InvitoDipendente } from './invito-dipendente';
 
 const NUOVO: DipendenteInput = {
@@ -61,6 +62,7 @@ const NUOVO: DipendenteInput = {
     IonText,
     IonBadge,
     InvitoDipendente,
+    CostoEffettivoComponent,
   ],
   template: `
     <ion-header>
@@ -227,6 +229,8 @@ const NUOVO: DipendenteInput = {
             >Aggiungi costo</ion-button
           >
         </form>
+
+        <app-costo-effettivo [dipendenteId]="d.id" (usato)="ricaricaCosti(d.id)" />
       }
     </ion-content>
   `,
@@ -326,6 +330,10 @@ export class DipendentePage implements OnInit {
       await this.api.eliminaCosto(id, c.id);
       await this.caricaCosti(id);
     });
+  }
+
+  async ricaricaCosti(id: number): Promise<void> {
+    await this.esegui(this.erroreCosto, () => this.caricaCosti(id));
   }
 
   private async caricaCosti(id: number): Promise<void> {

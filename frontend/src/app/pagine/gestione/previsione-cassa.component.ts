@@ -30,6 +30,11 @@ import { ScadenzarioService, type Previsione } from '../../core/scadenzario.serv
         pagare
         <strong>{{ euro(p.scadute.pagamenti) }}</strong>
       </p>
+      @if (p.stipendi !== undefined) {
+        <p data-testid="previsione-stipendi">
+          Stipendi ancora da pagare, fuori dal grafico e dal saldo: <strong>{{ euro(p.stipendi) }}</strong>
+        </p>
+      }
 
       <h2>Incassi e pagamenti previsti</h2>
       <ul class="legenda">

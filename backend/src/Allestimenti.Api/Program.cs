@@ -156,6 +156,8 @@ admin.MapGroup("/periodi").MapPeriodi();
 admin.MapGroup("/prospetto-ore").MapProspettoOre();
 admin.MapGroup("/aliquote-iva").MapAliquoteIva();
 admin.MapGroup("/modelli-fascicolo").MapModelliFascicolo();
+admin.MapStipendi();
+admin.MapPrevisioneConStipendi();
 
 app.Run();
 
