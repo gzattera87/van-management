@@ -44,6 +44,7 @@ public interface IGeneratorePdf
     byte[] Preventivo(DocumentoPreventivo documento);
     byte[] ConfermaOrdine(DocumentoConfermaOrdine documento);
     byte[] Fattura(DocumentoFattura documento);
+    byte[] OrdineFornitore(DocumentoOrdineFornitore documento);
 }
 
 /// <param name="Importo">Con segno: negativo per sconti e storni di acconto. Descrittiva: solo testo.</param>
@@ -62,3 +63,12 @@ public record DocumentoFattura(IntestazionePdf Azienda, string Titolo, string Nu
     string? PiePagina);
 
 public record DocumentoFatturaRiferimento(string Descrizione, string Numero, DateOnly Data);
+
+public record RigaOrdinePdf(string? CodiceFornitore, string Descrizione, string? Unita, decimal Quantita,
+    decimal PrezzoUnitario, decimal ScontoPercento, decimal Importo);
+
+/// <summary>Ordine a un fornitore. Le commesse delle righe sono un dato interno e non compaiono.</summary>
+/// <param name="Totale">IVA esclusa.</param>
+public record DocumentoOrdineFornitore(IntestazionePdf Azienda, string Numero, DateOnly Data, bool Bozza,
+    string Destinatario, IReadOnlyList<string> RigheDestinatario, DateOnly? ConsegnaPrevista,
+    IReadOnlyList<RigaOrdinePdf> Righe, decimal Totale, string? Note, string? PiePagina);

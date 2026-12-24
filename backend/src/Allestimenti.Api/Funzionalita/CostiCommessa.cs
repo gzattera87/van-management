@@ -53,6 +53,7 @@ public static class CostiCommessaEndpoints
         {
             if (await db.CostiCommessa.FirstOrDefaultAsync(c => c.Id == costoId && c.CommessaId == id, ct) is not { } x)
                 return Results.NotFound();
+            if (await DaArrivoAsync(db, costoId, ct)) return Esiti.Conflitto(AcquistiEndpoints.DaArrivo);
             if (await ApplicaAsync(x, req, db, ct) is { } errore) return errore;
             x.Firma(ctx, false);
             await db.SaveChangesAsync(ct);
@@ -65,11 +66,16 @@ public static class CostiCommessaEndpoints
             if (await db.CostiCommessa.FirstOrDefaultAsync(c => c.Id == costoId && c.CommessaId == id, ct) is not { } x)
                 return Results.NotFound();
             if (await db.ConsuntivoChiusoAsync(id, ct)) return Esiti.Conflitto(ConsuntivoEndpoints.Chiuso);
+            if (await DaArrivoAsync(db, costoId, ct)) return Esiti.Conflitto(AcquistiEndpoints.DaArrivo);
             db.CostiCommessa.Remove(x);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         });
     }
+
+    /// <summary>Un costo generato da un arrivo si corregge annullando l'arrivo.</summary>
+    private static Task<bool> DaArrivoAsync(AllestimentiDbContext db, int costoId, CancellationToken ct)
+        => db.ArriviMerce.AnyAsync(a => a.Righe.Any(r => r.CostoCommessaId == costoId), ct);
 
     private static async Task<IResult?> ApplicaAsync(CostoCommessa x, CostoCommessaRequest req, AllestimentiDbContext db,
         CancellationToken ct)

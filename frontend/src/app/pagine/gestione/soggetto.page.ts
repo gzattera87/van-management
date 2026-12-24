@@ -34,6 +34,7 @@ import { SoggettiSimiliComponent } from '../../shared/soggetti-simili.component'
 import { ContattiSoggettoComponent } from './contatti-soggetto.component';
 import { DiarioSoggettoComponent } from './diario-soggetto.component';
 import { CommesseCollegateComponent } from './commesse-collegate.component';
+import { OrdiniFornitoreComponent } from './ordini-fornitore.component';
 import { PreventiviCollegatiComponent } from './preventivi-collegati.component';
 import { VeicoliSoggettoComponent } from './veicoli-soggetto.component';
 
@@ -61,6 +62,7 @@ import { VeicoliSoggettoComponent } from './veicoli-soggetto.component';
     ContattiSoggettoComponent,
     DiarioSoggettoComponent,
     VeicoliSoggettoComponent,
+    OrdiniFornitoreComponent,
     PreventiviCollegatiComponent,
     CommesseCollegateComponent,
   ],
@@ -317,6 +319,9 @@ import { VeicoliSoggettoComponent } from './veicoli-soggetto.component';
           <app-diario-soggetto [soggetto]="s" (aggiornato)="prossimoAggiornato($event)" />
           <app-contatti-soggetto [soggettoId]="id" />
           <app-veicoli-soggetto [soggettoId]="id" [nome]="s.nomeCompleto" />
+          @if (s.fornitore) {
+            <app-ordini-fornitore [soggettoId]="id" />
+          }
           @if (s.statoCliente) {
             <app-preventivi-collegati [soggettoId]="id" />
             <app-commesse-collegate [soggettoId]="id" />

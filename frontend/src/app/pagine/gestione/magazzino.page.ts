@@ -105,6 +105,14 @@ export class MagazzinoPage implements ViewWillEnter {
     { chiave: 'giacenza', titolo: 'Giacenza', valore: (g) => `${quantita.format(g.giacenza)} ${g.unita}` },
     { chiave: 'impegnato', titolo: 'Impegnato', valore: (g) => quantita.format(g.impegnato) },
     { chiave: 'disponibile', titolo: 'Disponibile', valore: (g) => quantita.format(g.disponibile) },
+    {
+      chiave: 'inArrivo',
+      titolo: 'In arrivo',
+      valore: (g) =>
+        !g.inArrivo
+          ? '—'
+          : quantita.format(g.inArrivo) + (g.consegnaPrevista ? ` dal ${dataIt(g.consegnaPrevista)}` : ''),
+    },
     { chiave: 'valore', titolo: 'Valore', valore: (g) => (g.valore === null ? '—' : euro(g.valore)) },
     {
       chiave: 'avviso',

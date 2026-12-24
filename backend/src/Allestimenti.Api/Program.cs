@@ -125,6 +125,7 @@ gestione.MapCruscotto();
 gestione.MapGroup("/assenze").MapAssenzeGestione();
 gestione.MapGroup("/fatture").MapFatture();
 gestione.MapGroup("/magazzino").MapMagazzino();
+gestione.MapGroup("/acquisti").MapAcquisti();
 gestione.MapGroup("/categorie-articolo").MapCategorieArticolo();
 gestione.MapGroup("/tipi-lavorazione").MapTipiLavorazioneLettura();
 gestione.MapGroup("/aliquote-iva").MapAliquoteIvaLettura();

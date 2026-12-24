@@ -48,6 +48,8 @@ public class AllestimentiDbContext(
     public DbSet<RegistroPeriodo> RegistriPeriodo => Set<RegistroPeriodo>();
     public DbSet<CostoCommessa> CostiCommessa => Set<CostoCommessa>();
     public DbSet<ConsuntivoCommessa> ConsuntiviCommessa => Set<ConsuntivoCommessa>();
+    public DbSet<OrdineFornitore> OrdiniFornitore => Set<OrdineFornitore>();
+    public DbSet<ArrivoMerce> ArriviMerce => Set<ArrivoMerce>();
 
     public DbSet<LavoroPianificato> LavoriPianificati => Set<LavoroPianificato>();
     public DbSet<DispositivoNotifiche> DispositiviNotifiche => Set<DispositivoNotifiche>();
@@ -742,7 +744,7 @@ public class AllestimentiDbContext(
         {
             typeof(CategoriaArticolo), typeof(AliquotaIva), typeof(TipoLavorazione), typeof(Articolo), typeof(Soggetto),
             typeof(ArticoloFornitore), typeof(Veicolo), typeof(DistintaBase), typeof(Preventivo), typeof(Commessa), typeof(FotoCommessa), typeof(Fattura),
-            typeof(MovimentoMagazzino), typeof(CostoCommessa),
+            typeof(MovimentoMagazzino), typeof(CostoCommessa), typeof(OrdineFornitore), typeof(ArrivoMerce),
         })
         {
             b.Entity(clr).HasOne(typeof(Azienda)).WithMany().HasForeignKey(nameof(IDiAzienda.AziendaId))
@@ -960,6 +962,78 @@ public class AllestimentiDbContext(
             e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ChiusoDaId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.RiapertoDaId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.CommessaId).IsUnique();
+        });
+
+        // Acquisti: le righe non hanno l'azienda, la ereditano dall'ordine e dall'arrivo.
+        b.Entity<OrdineFornitore>(e =>
+        {
+            e.ToTable("OrdiniFornitore", t => t.HasCheckConstraint("CK_OrdiniFornitore_Stato", "\"Stato\" IN (1, 2, 3, 4)"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Stato).HasConversion<short>();
+            e.Property(x => x.Data).HasColumnType("date");
+            e.Property(x => x.Note).HasMaxLength(2000);
+            e.Property(x => x.Totale).HasPrecision(12, 2);
+            e.Property(x => x.ChiavePdf).HasMaxLength(200);
+            e.Property(x => x.InviatoIl).HasColumnType("timestamptz");
+            e.Property<uint>(Xmin).IsRowVersion();
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasOne<Soggetto>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.FornitoreId }).HasPrincipalKey(s => new { s.AziendaId, s.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AziendaId, x.Anno, x.Numero }).IsUnique();
+            e.HasIndex(x => new { x.AziendaId, x.Stato, x.ConsegnaPrevista });
+            e.HasIndex(x => x.FornitoreId);
+        });
+
+        b.Entity<RigaOrdineFornitore>(e =>
+        {
+            e.ToTable("RigheOrdineFornitore", t => t.HasCheckConstraint("CK_RigheOrdineFornitore_Valori",
+                "\"Quantita\" > 0 AND \"PrezzoUnitario\" >= 0 AND \"ScontoPercento\" BETWEEN 0 AND 100"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.CodiceFornitore).HasMaxLength(40);
+            e.Property(x => x.Descrizione).HasMaxLength(200).IsRequired();
+            e.Property(x => x.UnitaMisura).HasMaxLength(15);
+            e.Property(x => x.Quantita).HasPrecision(10, 3);
+            e.Property(x => x.PrezzoUnitario).HasPrecision(12, 4);
+            e.Property(x => x.ScontoPercento).HasPrecision(5, 2);
+            e.Property(x => x.Importo).HasPrecision(12, 2);
+            e.HasOne<OrdineFornitore>().WithMany(o => o.Righe).HasForeignKey(x => x.OrdineId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Articolo>().WithMany().HasForeignKey(x => x.ArticoloId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Commessa>().WithMany().HasForeignKey(x => x.CommessaId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.OrdineId);
+            e.HasIndex(x => x.ArticoloId);
+            e.HasIndex(x => x.CommessaId);
+        });
+
+        b.Entity<ArrivoMerce>(e =>
+        {
+            e.ToTable("ArriviMerce");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Data).HasColumnType("date");
+            e.Property(x => x.RiferimentoDdt).HasMaxLength(60);
+            e.HasOne<OrdineFornitore>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.OrdineId }).HasPrincipalKey(o => new { o.AziendaId, o.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.OrdineId);
+        });
+
+        b.Entity<RigaArrivo>(e =>
+        {
+            e.ToTable("RigheArrivo", t => t.HasCheckConstraint("CK_RigheArrivo_Valori",
+                "\"Quantita\" > 0 AND \"CostoUnitario\" >= 0"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Quantita).HasPrecision(10, 3);
+            e.Property(x => x.CostoUnitario).HasPrecision(12, 4);
+            e.HasOne<ArrivoMerce>().WithMany(a => a.Righe).HasForeignKey(x => x.ArrivoId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<RigaOrdineFornitore>().WithMany().HasForeignKey(x => x.RigaOrdineId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<MovimentoMagazzino>().WithMany().HasForeignKey(x => x.MovimentoId).IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<CostoCommessa>().WithMany().HasForeignKey(x => x.CostoCommessaId).IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.ArrivoId);
+            e.HasIndex(x => x.RigaOrdineId);
+            e.HasIndex(x => x.MovimentoId);
+            e.HasIndex(x => x.CostoCommessaId);
         });
 
         // Audit: timestamptz su ogni tabella; filtro per azienda su ogni IDiAzienda.
