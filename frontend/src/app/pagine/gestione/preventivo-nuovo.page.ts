@@ -48,7 +48,7 @@ import { Scheda } from '../../shared/scheda';
             }
           </select>
         </label>
-        <app-scelta-listino [valore]="listinoId()" (cambiato)="listinoId.set($event)" />
+        <app-scelta-listino [valore]="listinoId()" (cambiato)="scegliListino($event)" />
         <label class="riga">
           <input type="checkbox" name="rapido" [ngModel]="rapido()" (ngModelChange)="rapido.set($event)" />
           Rapido, senza sezioni
@@ -95,6 +95,7 @@ export class PreventivoNuovoPage extends Scheda implements OnInit {
   readonly listinoId = signal<number | null>(null);
   /** La proposta del listino del cliente: si aspetta prima di creare. */
   private proposta = Promise.resolve();
+  private sceltoAMano = false;
   oggetto = '';
   veicoloId: number | null = null;
 
@@ -128,16 +129,22 @@ export class PreventivoNuovoPage extends Scheda implements OnInit {
     this.veicoloId = null;
     this.veicoli.set([]);
     this.listinoId.set(null);
+    this.sceltoAMano = false;
     if (!v) return;
     this.proposta = this.proponiListino(v.id);
     await this.esegui(async () => this.veicoli.set(await this.apiVeicoli.delSoggetto(v.id)));
     await this.proposta;
   }
 
+  scegliListino(listinoId: number | null): void {
+    this.sceltoAMano = true;
+    this.listinoId.set(listinoId);
+  }
+
   private async proponiListino(soggettoId: number): Promise<void> {
     try {
       const proposto = await this.listini.proposto((await this.soggetti.soggetto(soggettoId)).listinoId);
-      if (this.cliente()?.id === soggettoId) this.listinoId.set(proposto);
+      if (this.cliente()?.id === soggettoId && !this.sceltoAMano) this.listinoId.set(proposto);
     } catch (e) {
       this.errore.set(messaggioErroreApi(e));
     }

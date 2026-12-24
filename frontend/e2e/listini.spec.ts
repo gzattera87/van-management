@@ -280,6 +280,7 @@ test('Listino, cliente, preventivo, commessa e saldo con gli stessi prezzi; fatt
   await page.getByTestId('campo-articolo').locator('input').fill('pom');
   await page.getByTestId('voce').first().click();
   await expect(page.getByTestId('riga-prezzo')).toHaveValue('70');
+  await expect(page.getByTestId('campo-articolo').locator('input')).toHaveValue('');
   await page.getByTestId('campo-listino').selectOption({ label: 'Prezzo base' });
   await page.getByTestId('ricalcola').click();
   await expect(page.getByTestId('riga-prezzo')).toHaveValue('80');

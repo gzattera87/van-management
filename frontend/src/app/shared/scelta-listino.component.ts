@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal, type OnInit } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { AlertController } from '@ionic/angular';
 
@@ -54,7 +54,7 @@ export async function chiediRicalcolo(alert: AlertController): Promise<boolean> 
     }
   `,
 })
-export class SceltaListinoComponent implements OnInit {
+export class SceltaListinoComponent {
   private readonly api = inject(ListiniService);
 
   readonly valore = input.required<number | null>();
@@ -65,8 +65,22 @@ export class SceltaListinoComponent implements OnInit {
   readonly errore = signal('');
   readonly scelte = computed(() => this.tutti().filter((l) => l.attivo || l.id === this.valore()));
 
-  async ngOnInit(): Promise<void> {
+  constructor() {
+    effect(() => {
+      this.api.versione();
+      untracked(() => void this.carica());
+    });
+    // Un documento riletto può avere un listino creato nel frattempo da altri.
+    effect(() => {
+      const valore = this.valore();
+      const elenco = untracked(this.tutti);
+      if (valore !== null && elenco.length && !elenco.some((l) => l.id === valore)) untracked(() => void this.carica());
+    });
+  }
+
+  private async carica(): Promise<void> {
     try {
+      this.errore.set('');
       this.tutti.set(await this.api.tutti());
     } catch (e) {
       this.errore.set(messaggioErroreApi(e));

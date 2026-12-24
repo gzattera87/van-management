@@ -43,7 +43,7 @@ import { Scheda } from '../../shared/scheda';
           Titolo
           <input name="titolo" maxlength="200" [(ngModel)]="titolo" data-testid="campo-titolo" />
         </label>
-        <app-scelta-listino [valore]="listinoId()" (cambiato)="listinoId.set($event)" />
+        <app-scelta-listino [valore]="listinoId()" (cambiato)="scegliListino($event)" />
         <label>
           Arrivo previsto
           <input type="date" name="arrivo" [(ngModel)]="arrivoPrevisto" />
@@ -90,6 +90,7 @@ export class CommessaNuovaPage extends Scheda implements OnInit {
   readonly listinoId = signal<number | null>(null);
   /** La proposta del listino del cliente: si aspetta prima di creare. */
   private proposta = Promise.resolve();
+  private sceltoAMano = false;
   titolo = '';
   veicoloId: number | null = null;
   arrivoPrevisto = '';
@@ -123,16 +124,22 @@ export class CommessaNuovaPage extends Scheda implements OnInit {
     this.veicoloId = null;
     this.veicoli.set([]);
     this.listinoId.set(null);
+    this.sceltoAMano = false;
     if (!v) return;
     this.proposta = this.proponiListino(v.id);
     await this.esegui(async () => this.veicoli.set(await this.apiVeicoli.delSoggetto(v.id)));
     await this.proposta;
   }
 
+  scegliListino(listinoId: number | null): void {
+    this.sceltoAMano = true;
+    this.listinoId.set(listinoId);
+  }
+
   private async proponiListino(soggettoId: number): Promise<void> {
     try {
       const proposto = await this.listini.proposto((await this.soggetti.soggetto(soggettoId)).listinoId);
-      if (this.cliente()?.id === soggettoId) this.listinoId.set(proposto);
+      if (this.cliente()?.id === soggettoId && !this.sceltoAMano) this.listinoId.set(proposto);
     } catch (e) {
       this.errore.set(messaggioErroreApi(e));
     }

@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { parametriElenco } from './anagrafiche.service';
@@ -48,6 +48,8 @@ export interface PrezzoListino {
 export class ListiniService {
   private readonly http = inject(HttpClient);
   private readonly azienda = inject(AziendaCorrenteService);
+  /** Cresce a ogni listino creato, modificato o eliminato: chi li mostra li rilegge. */
+  readonly versione = signal(0);
 
   private url(p = ''): string {
     return this.azienda.url(`gestione/listini${p}`);
@@ -69,11 +71,15 @@ export class ListiniService {
   listino(id: number): Promise<Listino> {
     return firstValueFrom(this.http.get<Listino>(this.url(`/${id}`)));
   }
-  salva(x: ListinoInput, id?: number): Promise<Listino> {
-    return firstValueFrom(id ? this.http.put<Listino>(this.url(`/${id}`), x) : this.http.post<Listino>(this.url(), x));
+  async salva(x: ListinoInput, id?: number): Promise<Listino> {
+    const richiesta = id ? this.http.put<Listino>(this.url(`/${id}`), x) : this.http.post<Listino>(this.url(), x);
+    const salvato = await firstValueFrom(richiesta);
+    this.versione.update((v) => v + 1);
+    return salvato;
   }
   async elimina(id: number): Promise<void> {
     await firstValueFrom(this.http.delete(this.url(`/${id}`)));
+    this.versione.update((v) => v + 1);
   }
 
   prezzi(id: number, q: QueryElenco): Promise<Pagina<PrezzoListino>> {

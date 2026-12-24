@@ -1,4 +1,4 @@
-import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
 import { provideRouter, RouterLink } from '@angular/router';
@@ -43,6 +43,7 @@ const avviso = (ruolo: 'confirm' | 'cancel') => ({
 });
 
 const listini = {
+  versione: signal(0),
   tutti: vi.fn(async () => [listino(1), listino(2, false), listino(3)]),
   proposto: vi.fn(async (id: number | null) => (id === 2 ? null : id)),
   listino: vi.fn(async () => ({ id: 1, nome: 'Rivenditori', descrizione: null, attivo: true, xmin: 7 })),
@@ -82,6 +83,28 @@ describe('SceltaListinoComponent', () => {
   });
 });
 
+describe('SceltaListinoComponent: elenco aggiornato', () => {
+  it('rilegge i listini quando ne cambia uno o il documento ne ha uno che non conosce', async () => {
+    configura();
+    const fixture = TestBed.createComponent(SceltaListinoComponent);
+    const aggiorna = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    fixture.componentRef.setInput('valore', null);
+    await aggiorna();
+    expect(listini.tutti).toHaveBeenCalledTimes(1);
+
+    listini.versione.update((v) => v + 1);
+    await aggiorna();
+    expect(listini.tutti).toHaveBeenCalledTimes(2);
+
+    fixture.componentRef.setInput('valore', 99);
+    await aggiorna();
+    expect(listini.tutti).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('ListinoVenditaPage', () => {
   async function monta() {
     configura({ provide: ArticoliService, useValue: { categorie: async () => [] } });
@@ -97,6 +120,15 @@ describe('ListinoVenditaPage', () => {
     await pagina.imposta(prezzo, scritto('70,50'));
     expect(listini.impostaPrezzo).toHaveBeenCalledWith(1, 5, 70.5);
     expect(pagina.prezzi()[0].margine).toBe(40);
+  });
+
+  it.each(['abc', '-5'])('il prezzo rifiutato "%s" non resta nella casella', async (testo) => {
+    const pagina = await monta();
+    listini.impostaPrezzo.mockRejectedValueOnce(new Error('rifiutato'));
+    const evento = scritto(testo);
+    await pagina.imposta({ ...prezzo, prezzo: 70 }, evento);
+    expect((evento.target as HTMLInputElement).value).toBe('70');
+    expect(pagina.errore()).not.toBe('');
   });
 
   it('svuotando il campo toglie il prezzo dal listino', async () => {
@@ -138,6 +170,19 @@ describe('PreventivoPage: cambio di listino', () => {
 });
 
 describe('CommessaNuovaPage', () => {
+  it('la proposta in ritardo non sostituisce il listino scelto a mano', async () => {
+    configura(
+      { provide: SoggettiService, useValue: { soggetto: async () => ({ listinoId: 3 }) } },
+      { provide: VeicoliService, useValue: { delSoggetto: async () => [] } },
+      { provide: PreventiviService, useValue: {} },
+    );
+    const pagina = TestBed.createComponent(CommessaNuovaPage).componentInstance;
+    const inCorso = pagina.scegliCliente({ id: 9, etichetta: 'Camper Sud' });
+    pagina.scegliListino(null);
+    await inCorso;
+    expect(pagina.listinoId()).toBeNull();
+  });
+
   it('propone il listino del cliente, e il prezzo base se è disattivato', async () => {
     let listinoId = 3;
     configura(
@@ -187,6 +232,38 @@ describe('CommessaPage: listino', () => {
       '[data-testid="campo-listino"]',
     )!;
     expect(campo.disabled).toBe(disabilitato);
+  });
+});
+
+describe('FatturaPage: ricalcolo dopo un salvataggio fallito', () => {
+  it('"Tieni i prezzi" annulla la richiesta rimasta in sospeso', async () => {
+    const risposte = ['confirm', 'cancel'];
+    configura(
+      {
+        provide: AlertController,
+        useValue: {
+          create: async () => {
+            const role = risposte.shift();
+            return { present: async () => undefined, onDidDismiss: async () => ({ role }) };
+          },
+        },
+      },
+      { provide: PreventiviService, useValue: {} },
+      { provide: SoggettiService, useValue: {} },
+      { provide: ArticoliService, useValue: {} },
+    );
+    const fixture = TestBed.createComponent(FatturaPage);
+    fixture.componentRef.setInput('id', '3');
+    const pagina = fixture.componentInstance;
+    pagina.righe.set([{ articoloId: 5, prezzo: '80' }] as never);
+    const salva = vi.spyOn(pagina, 'salva').mockResolvedValue(); // fallito: la richiesta resta in sospeso
+    const stato = pagina as unknown as { ricalcola: boolean };
+
+    await pagina.cambiaListino(1);
+    expect(stato.ricalcola).toBe(true);
+    await pagina.cambiaListino(3);
+    expect(stato.ricalcola).toBe(false);
+    expect(salva).toHaveBeenCalledTimes(1);
   });
 });
 

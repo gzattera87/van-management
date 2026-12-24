@@ -246,10 +246,10 @@ const RIGA_VUOTA = (aliquotaIvaId: number | null): RigaForm => ({
             </tbody>
           </table>
           <app-campo-ricerca
+            #campoArticolo
             etichetta="Aggiungi un articolo"
             [cerca]="cercaArticolo"
-            [ngModel]="null"
-            (scelta)="scegliArticolo($event)"
+            (scelta)="campoArticolo.writeValue(null); scegliArticolo($event)"
             data-testid="campo-articolo"
           />
           <ion-button fill="outline" (click)="aggiungiRiga()" data-testid="aggiungi-riga">Aggiungi riga</ion-button>
@@ -514,6 +514,8 @@ export class FatturaPage extends Scheda implements OnInit, ViewWillEnter {
     const conArticoli = this.righe().some((r) => r.articoloId !== null);
     const ricalcola = conArticoli && (await chiediRicalcolo(this.alert));
     this.listinoId.set(listinoId);
+    // Vale l'ultima risposta: una richiesta rimasta da un salvataggio fallito si annulla.
+    this.ricalcola = ricalcola && !this.nuova();
     if (!ricalcola) return;
     if (this.nuova()) {
       await this.esegui(async () => {
@@ -528,7 +530,6 @@ export class FatturaPage extends Scheda implements OnInit, ViewWillEnter {
       });
     } else {
       // Sulla bozza salvata i prezzi li riscrive il server, e la pagina li rilegge.
-      this.ricalcola = true;
       await this.salva();
     }
   }

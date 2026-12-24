@@ -266,21 +266,28 @@ export class ListinoVenditaPage extends Scheda implements OnInit {
   async imposta(p: PrezzoListino, e: Event): Promise<void> {
     const campo = e.target as HTMLInputElement;
     const prezzo = numero(campo.value.trim());
+    // Se non si salva, la casella torna a mostrare ciò che c'è nel listino.
+    const ripristina = () => (campo.value = String(p.prezzo ?? ''));
     if (campo.value.trim() && prezzo === null) {
       this.errore.set(`Prezzo non valido per ${p.codice}`);
+      ripristina();
       return;
     }
     const id = this.listino()!.id;
+    let scritto = false;
     await this.esegui(async () => {
       if (prezzo === null) {
         await this.api.togliPrezzo(id, p.articoloId);
+        scritto = true;
         // Il margine torna quello sul prezzo base: lo ricalcola il server.
         await this.carica();
       } else {
         const salvato = await this.api.impostaPrezzo(id, p.articoloId, prezzo);
+        scritto = true;
         this.prezzi.update((righe) => righe.map((r) => (r.articoloId === salvato.articoloId ? salvato : r)));
       }
     });
+    if (!scritto) ripristina();
   }
 
   cerca(q: string): Promise<boolean> {
