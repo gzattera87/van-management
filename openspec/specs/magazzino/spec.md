@@ -77,3 +77,14 @@ Il sistema SHALL calcolare quantità e valore del magazzino a una data ed esport
 #### Scenario: Valore al 31 dicembre
 - **WHEN** a gennaio l'Ufficio chiede il valore al 31/12
 - **THEN** il risultato non comprende i movimenti di gennaio
+
+### Requirement: Quantità in arrivo
+Le giacenze SHALL mostrare la quantità ordinata e non ancora ricevuta, con la prima consegna prevista.
+
+#### Scenario: Ordine inviato
+- **WHEN** c'è un ordine inviato per 4 batterie, con 1 già arrivata
+- **THEN** l'articolo mostra 3 in arrivo
+
+#### Scenario: Ordine in bozza
+- **WHEN** l'ordine è ancora in bozza
+- **THEN** le quantità non risultano in arrivo
