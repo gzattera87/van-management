@@ -74,6 +74,17 @@ Sotto `/api/v1/aziende/{aziendaId}`.
 
 Lo zip si genera in streaming, per non superare la memoria di Cloud Run.
 
+### D6. Precisazioni emerse in implementazione
+- `ModelloFascicolo.ConfermatoIl` (data) registra la conferma; `Fascicolo.ModelloId` serve a mostrare l'avviso finché il modello non è confermato. Un modello usato si disattiva invece di cancellarsi.
+- `AllegatoFascicolo.FotoId` collega la foto senza copiare il file; eliminata la foto, cade il collegamento.
+- Endpoint in più: POST `…/fascicolo/voci` (voce aggiunta a mano), GET `…/allegati/{id}/file` (archivio locale), GET `/gestione/preventivi/{id}/peso`.
+- Per una variante non accettata il peso è quello della commessa più la variante.
+- "Incompleti": voci obbligatorie mancanti senza esito, oppure esito Da integrare o Respinto; escluse le commesse annullate.
+
+## Stato delle verifiche al 24 dicembre 2026
+- Modelli (D2): **non ancora rivisti** con il tecnico delle pratiche.
+- Circolari successive a ottobre 2026: nessuna trovata con la ricerca web, ma la verifica non è conclusiva, perché la ricerca normativa su mit.gov.it richiede un CAPTCHA. Da controllare a mano.
+
 ## Risks / Trade-offs
 
 - Un modello sbagliato dà falsa sicurezza: finché non è confermato, l'app mostra l'avviso in ogni fascicolo che lo usa.

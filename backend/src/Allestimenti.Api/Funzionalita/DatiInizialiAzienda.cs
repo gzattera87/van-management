@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Allestimenti.Domain;
 using Allestimenti.Domain.Contesto;
 using Allestimenti.Domain.Entita;
 using Allestimenti.Infrastructure.Persistenza;
@@ -6,7 +7,7 @@ using Allestimenti.Infrastructure.Persistenza;
 namespace Allestimenti.Api.Funzionalita;
 
 /// <summary>
-/// Unità di misura, aliquote IVA e lavorazioni iniziali di ogni nuova azienda. Idempotente: non tocca un catalogo già
+/// Unità di misura, aliquote IVA, lavorazioni e modelli di fascicolo iniziali di ogni nuova azienda. Idempotente: non tocca un catalogo già
 /// popolato.
 /// </summary>
 public sealed class DatiInizialiAzienda(AllestimentiDbContext db) : IDatiInizialiAzienda
@@ -46,8 +47,25 @@ public sealed class DatiInizialiAzienda(AllestimentiDbContext db) : IDatiInizial
             AziendaId = aziendaId, Nome = nome, AliquotaIvaId = aliquotaId, Ordine = (short)i,
         });
 
+    /// <summary>Bozze da confermare: nessuna ha <see cref="ModelloFascicolo.ConfermatoIl"/>.</summary>
+    public static List<ModelloFascicolo> NuoviModelliFascicolo(int aziendaId) =>
+        [.. ModelliInizialiFascicolo.Tutti.Select(m => new ModelloFascicolo
+        {
+            AziendaId = aziendaId, Nome = m.Nome, Descrizione = m.Descrizione,
+            Voci = [.. m.Voci.Select((v, i) => new VoceModello
+            {
+                Titolo = v.Titolo, Descrizione = v.Descrizione, Obbligatoria = v.Obbligatoria, Ordine = (short)i,
+            })],
+        })];
+
     public async Task CreaAsync(int aziendaId, CancellationToken ct)
     {
+        if (!await db.ModelliFascicolo.IgnoreQueryFilters().AnyAsync(x => x.AziendaId == aziendaId, ct))
+        {
+            db.ModelliFascicolo.AddRange(NuoviModelliFascicolo(aziendaId));
+            await db.SaveChangesAsync(ct);
+        }
+
         if (!await db.UnitaMisura.IgnoreQueryFilters().AnyAsync(x => x.AziendaId == aziendaId, ct))
         {
             db.UnitaMisura.AddRange(Nuove(aziendaId));

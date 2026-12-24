@@ -244,6 +244,13 @@ export function fasiAperte(e: unknown): { id: number; descrizione: string }[] | 
     : null;
 }
 
+/** Documenti del fascicolo ancora mancanti (409 alla consegna), se l'errore è quello. */
+export function documentiMancanti(e: unknown): { id: number; titolo: string }[] | null {
+  return e instanceof HttpErrorResponse && e.status === 409 && e.error?.type === 'documenti-mancanti'
+    ? (e.error.documenti ?? [])
+    : null;
+}
+
 export type DocumentoConferma = { file: FileScaricato } | { url: string };
 
 /** Commesse dell'azienda corrente: area Gestione e area Officina. */
@@ -277,8 +284,16 @@ export class CommesseService {
   salva(id: number, x: DatiCommessa): Promise<Commessa> {
     return firstValueFrom(this.http.put<Commessa>(this.gestione(`/${id}`), x));
   }
-  stato(id: number, stato: StatoCommessa, motivo: string | null, confermaFasi = false): Promise<Commessa> {
-    return firstValueFrom(this.http.post<Commessa>(this.gestione(`/${id}/stato`), { stato, motivo, confermaFasi }));
+  stato(
+    id: number,
+    stato: StatoCommessa,
+    motivo: string | null,
+    confermaFasi = false,
+    confermaDocumenti = false,
+  ): Promise<Commessa> {
+    return firstValueFrom(
+      this.http.post<Commessa>(this.gestione(`/${id}/stato`), { stato, motivo, confermaFasi, confermaDocumenti }),
+    );
   }
   fasi(id: number, fasi: FaseRichiesta[]): Promise<Commessa> {
     return firstValueFrom(this.http.put<Commessa>(this.gestione(`/${id}/fasi`), { fasi }));

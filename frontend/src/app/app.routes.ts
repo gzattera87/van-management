@@ -164,6 +164,11 @@ export const routes: Routes = [
         loadComponent: () => import('./pagine/gestione/configurazione.page').then((m) => m.ConfigurazionePage),
       },
       {
+        path: 'gestione/modelli-fascicolo',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/modelli-fascicolo.page').then((m) => m.ModelliFascicoloPage),
+      },
+      {
         path: 'gestione/categorie-articolo',
         canActivate: [soloGestione],
         loadComponent: () => import('./pagine/gestione/categorie.page').then((m) => m.CategoriePage),

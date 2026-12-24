@@ -96,6 +96,65 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Allestimenti.Domain.Entita.AllegatoFascicolo", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Byte")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ChiaveFile")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int?>("CreatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<int?>("FotoId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("NomeFile")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("TipoContenuto")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("VoceId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatoDaId");
+
+                    b.HasIndex("FotoId");
+
+                    b.HasIndex("VoceId");
+
+                    b.HasIndex("VoceId", "FotoId")
+                        .IsUnique()
+                        .HasFilter("\"FotoId\" IS NOT NULL");
+
+                    b.ToTable("AllegatiFascicolo", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AllegatiFascicolo_Byte", "\"Byte\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Allestimenti.Domain.Entita.ArrivoMerce", b =>
                 {
                     b.Property<int>("Id")
@@ -1238,6 +1297,84 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Allestimenti.Domain.Entita.Fascicolo", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AziendaId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CommessaId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("CreatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateOnly?>("DataCollaudo")
+                        .HasColumnType("date");
+
+                    b.Property<short?>("Esito")
+                        .HasColumnType("smallint");
+
+                    b.Property<int>("ModelloId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ModificatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("NomeModello")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Protocollo")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<int?>("RiservaKg")
+                        .HasColumnType("integer");
+
+                    b.Property<uint>("Xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CommessaId")
+                        .IsUnique();
+
+                    b.HasIndex("CreatoDaId");
+
+                    b.HasIndex("ModificatoDaId");
+
+                    b.HasIndex("AziendaId", "CommessaId");
+
+                    b.HasIndex("AziendaId", "ModelloId");
+
+                    b.ToTable("Fascicoli", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Fascicoli_Esito", "\"Esito\" IS NULL OR \"Esito\" IN (1, 2, 3)");
+
+                            t.HasCheckConstraint("CK_Fascicoli_Riserva", "\"RiservaKg\" IS NULL OR \"RiservaKg\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Allestimenti.Domain.Entita.FaseCommessa", b =>
                 {
                     b.Property<int>("Id")
@@ -1828,6 +1965,56 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
 
                             t.HasCheckConstraint("CK_LoghiAzienda_Tipo", "\"TipoContenuto\" IN ('image/png', 'image/jpeg', 'image/webp')");
                         });
+                });
+
+            modelBuilder.Entity("Allestimenti.Domain.Entita.ModelloFascicolo", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Attivo")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("AziendaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("ConfermatoIl")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("CreatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Descrizione")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int?>("ModificatoDaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatoDaId");
+
+                    b.HasIndex("ModificatoDaId");
+
+                    b.HasIndex("AziendaId", "Nome")
+                        .IsUnique();
+
+                    b.ToTable("ModelliFascicolo", (string)null);
                 });
 
             modelBuilder.Entity("Allestimenti.Domain.Entita.MovimentoMagazzino", b =>
@@ -3386,6 +3573,9 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                     b.Property<DateTimeOffset>("CreatoIl")
                         .HasColumnType("timestamptz");
 
+                    b.Property<int?>("LunghezzaMm")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Marca")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -3414,6 +3604,9 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
 
                     b.Property<short?>("PostiOmologati")
                         .HasColumnType("smallint");
+
+                    b.Property<DateOnly?>("PrimaImmatricolazione")
+                        .HasColumnType("date");
 
                     b.Property<short>("Proprieta")
                         .ValueGeneratedOnAdd()
@@ -3526,6 +3719,110 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                     b.ToTable("VociBudget", (string)null);
                 });
 
+            modelBuilder.Entity("Allestimenti.Domain.Entita.VoceFascicolo", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Descrizione")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateOnly?>("EntroIl")
+                        .HasColumnType("date");
+
+                    b.Property<int>("FascicoloId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("Obbligatoria")
+                        .HasColumnType("boolean");
+
+                    b.Property<short>("Ordine")
+                        .HasColumnType("smallint");
+
+                    b.Property<int?>("ResponsabileId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Riferimento")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<short>("Stato")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("Titolo")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FascicoloId");
+
+                    b.HasIndex("ResponsabileId");
+
+                    b.ToTable("VociFascicolo", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_VociFascicolo_Stato", "\"Stato\" IN (1, 2, 3, 4)");
+                        });
+                });
+
+            modelBuilder.Entity("Allestimenti.Domain.Entita.VoceModello", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Descrizione")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("ModelloId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ModificatoIl")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<bool>("Obbligatoria")
+                        .HasColumnType("boolean");
+
+                    b.Property<short>("Ordine")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("Riferimento")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("Titolo")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ModelloId");
+
+                    b.ToTable("VociModello", (string)null);
+                });
+
             modelBuilder.Entity("Allestimenti.Domain.Entita.AliquotaIva", b =>
                 {
                     b.HasOne("Allestimenti.Domain.Entita.Azienda", null)
@@ -3543,6 +3840,25 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         .WithMany()
                         .HasForeignKey("ModificatoDaId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Allestimenti.Domain.Entita.AllegatoFascicolo", b =>
+                {
+                    b.HasOne("Allestimenti.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("CreatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Allestimenti.Domain.Entita.FotoCommessa", null)
+                        .WithMany()
+                        .HasForeignKey("FotoId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Allestimenti.Domain.Entita.VoceFascicolo", null)
+                        .WithMany("Allegati")
+                        .HasForeignKey("VoceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Allestimenti.Domain.Entita.ArrivoMerce", b =>
@@ -3914,6 +4230,39 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Allestimenti.Domain.Entita.Fascicolo", b =>
+                {
+                    b.HasOne("Allestimenti.Domain.Entita.Azienda", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Allestimenti.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("CreatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Allestimenti.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("ModificatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Allestimenti.Domain.Entita.Commessa", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "CommessaId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Allestimenti.Domain.Entita.ModelloFascicolo", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "ModelloId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Allestimenti.Domain.Entita.FaseCommessa", b =>
                 {
                     b.HasOne("Allestimenti.Domain.Entita.Commessa", null)
@@ -4128,6 +4477,25 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         .WithOne()
                         .HasForeignKey("Allestimenti.Domain.Entita.LogoAzienda", "AziendaId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Allestimenti.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("CreatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Allestimenti.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("ModificatoDaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Allestimenti.Domain.Entita.ModelloFascicolo", b =>
+                {
+                    b.HasOne("Allestimenti.Domain.Entita.Azienda", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Allestimenti.Domain.Entita.Dipendente", null)
@@ -4657,6 +5025,29 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("Allestimenti.Domain.Entita.VoceFascicolo", b =>
+                {
+                    b.HasOne("Allestimenti.Domain.Entita.Fascicolo", null)
+                        .WithMany("Voci")
+                        .HasForeignKey("FascicoloId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Allestimenti.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("ResponsabileId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Allestimenti.Domain.Entita.VoceModello", b =>
+                {
+                    b.HasOne("Allestimenti.Domain.Entita.ModelloFascicolo", null)
+                        .WithMany("Voci")
+                        .HasForeignKey("ModelloId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Allestimenti.Domain.Entita.ArrivoMerce", b =>
                 {
                     b.Navigation("Righe");
@@ -4678,9 +5069,19 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                     b.Navigation("Righe");
                 });
 
+            modelBuilder.Entity("Allestimenti.Domain.Entita.Fascicolo", b =>
+                {
+                    b.Navigation("Voci");
+                });
+
             modelBuilder.Entity("Allestimenti.Domain.Entita.Fattura", b =>
                 {
                     b.Navigation("Righe");
+                });
+
+            modelBuilder.Entity("Allestimenti.Domain.Entita.ModelloFascicolo", b =>
+                {
+                    b.Navigation("Voci");
                 });
 
             modelBuilder.Entity("Allestimenti.Domain.Entita.OrdineFornitore", b =>
@@ -4701,6 +5102,11 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
             modelBuilder.Entity("Allestimenti.Domain.Entita.SezionePreventivo", b =>
                 {
                     b.Navigation("Righe");
+                });
+
+            modelBuilder.Entity("Allestimenti.Domain.Entita.VoceFascicolo", b =>
+                {
+                    b.Navigation("Allegati");
                 });
 #pragma warning restore 612, 618
         }

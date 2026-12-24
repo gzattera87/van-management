@@ -18,6 +18,8 @@ public class Veicolo : IDiAzienda, IConAudit, IConAutore
     public int? MassaMassimaKg { get; set; }
     public int? MassaInOrdineDiMarciaKg { get; set; }
     public short? PostiOmologati { get; set; }
+    public int? LunghezzaMm { get; set; }
+    public DateOnly? PrimaImmatricolazione { get; set; }
     public int? Chilometri { get; set; }
     public DateOnly? ChilometriAl { get; set; }
     public Proprieta Proprieta { get; set; } = Proprieta.Cliente;

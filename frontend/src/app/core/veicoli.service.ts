@@ -17,6 +17,8 @@ export interface VeicoloInput {
   massaMassimaKg: number | null;
   massaInOrdineDiMarciaKg: number | null;
   postiOmologati: number | null;
+  lunghezzaMm: number | null;
+  primaImmatricolazione: string | null;
   chilometri: number | null;
   chilometriAl: string | null;
   proprietarioId: number | null;
@@ -51,6 +53,8 @@ export function veicoloVuoto(proprietarioId: number | null = null): VeicoloInput
     massaMassimaKg: null,
     massaInOrdineDiMarciaKg: null,
     postiOmologati: null,
+    lunghezzaMm: null,
+    primaImmatricolazione: null,
     chilometri: null,
     chilometriAl: null,
     proprietarioId,
@@ -72,6 +76,8 @@ function corpo(x: VeicoloInput): VeicoloInput {
     massaMassimaKg: numero(x.massaMassimaKg),
     massaInOrdineDiMarciaKg: numero(x.massaInOrdineDiMarciaKg),
     postiOmologati: numero(x.postiOmologati),
+    lunghezzaMm: numero(x.lunghezzaMm),
+    primaImmatricolazione: x.primaImmatricolazione || null,
     chilometri: numero(x.chilometri),
     chilometriAl: x.chilometriAl || null,
   };

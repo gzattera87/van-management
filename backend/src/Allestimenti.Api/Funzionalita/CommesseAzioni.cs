@@ -61,6 +61,18 @@ public static partial class CommesseEndpoints
                     extensions: new Dictionary<string, object?> { ["fasi"] = aperte });
         }
 
+        if (req.Stato == StatoCommessa.Consegnata && !req.ConfermaDocumenti)
+        {
+            // La consegna può precedere la pratica: si chiede conferma, non si blocca.
+            var mancanti = await db.Fascicoli.Where(f => f.CommessaId == id).SelectMany(f => f.Voci)
+                .Where(v => v.Obbligatoria && (v.Stato == StatoVoce.DaFare || v.Stato == StatoVoce.Richiesta))
+                .OrderBy(v => v.Ordine).Select(v => new { v.Id, v.Titolo }).ToListAsync(ct);
+            if (mancanti.Count > 0)
+                return Results.Problem(statusCode: 409, type: "documenti-mancanti",
+                    title: $"Mancano {mancanti.Count} documenti del fascicolo: conferma per consegnare comunque",
+                    extensions: new Dictionary<string, object?> { ["documenti"] = mancanti });
+        }
+
         var oggi = await db.OggiAsync(azienda.Id, clock, ct);
         var da = x.Stato;
         x.Stato = req.Stato;
