@@ -6,6 +6,7 @@ import { IonBadge, IonButton, IonContent, IonText, type ViewWillEnter } from '@i
 import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import {
   CommesseService,
+  documentiMancanti,
   ETICHETTA_STATO,
   etichettaCommessa,
   fasiAperte,
@@ -19,11 +20,13 @@ import { dataIt, euro, numero } from '../../core/formati';
 import { VeicoliService, type Veicolo } from '../../core/veicoli.service';
 import { FotoCommessaComponent } from '../../shared/foto-commessa.component';
 import { SceltaListinoComponent } from '../../shared/scelta-listino.component';
+import { PesoAllestimentoComponent } from '../../shared/peso-allestimento.component';
 import { Scheda } from '../../shared/scheda';
 
 import { CommessaAccontiComponent } from './commessa-acconti.component';
 import { CommessaConsuntivoComponent } from './commessa-consuntivo.component';
 import { CommessaCostiComponent } from './commessa-costi.component';
+import { CommessaFascicoloComponent } from './commessa-fascicolo.component';
 import { CommessaFasiComponent } from './commessa-fasi.component';
 import { CommessaFatturazioneComponent } from './commessa-fatturazione.component';
 import { CommessaMaterialiComponent } from './commessa-materiali.component';
@@ -83,6 +86,8 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
     StatoPagamentiComponent,
     FotoCommessaComponent,
     SceltaListinoComponent,
+    CommessaFascicoloComponent,
+    PesoAllestimentoComponent,
   ],
   template: `
     <ion-content class="ion-padding">
@@ -242,6 +247,7 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
         }
 
         <app-commessa-materiali [commessaId]="c.id" />
+        <app-peso-allestimento di="commesse" [id]="c.id" [versione]="c.xmin" />
         <app-commessa-fasi [commessa]="c" (aggiornata)="aggiorna($event)" />
         <app-commessa-vincoli [commessa]="c" (aggiornata)="aggiorna($event)" />
         <app-commessa-ore [commessaId]="c.id" />
@@ -292,6 +298,12 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
             Nuova variante
           </ion-button>
         }
+
+        <app-commessa-fascicolo
+          [commessaId]="c.id"
+          [modificabile]="c.stato !== 'Annullata'"
+          (cambiato)="ricaricaPeso()"
+        />
 
         <app-foto-commessa [commessaId]="c.id" [fasi]="c.fasi" [aggiungibile]="c.stato !== 'Annullata'" />
       }
@@ -352,6 +364,8 @@ export class CommessaPage extends Scheda implements OnInit, ViewWillEnter {
 
   private readonly materiali = viewChild(CommessaMaterialiComponent);
   private readonly consuntivo = viewChild(CommessaConsuntivoComponent);
+  private readonly peso = viewChild(PesoAllestimentoComponent);
+  private readonly fascicolo = viewChild(CommessaFascicoloComponent);
 
   readonly id = input.required<string>();
   readonly c = signal<Commessa | null>(null);
@@ -402,6 +416,13 @@ export class CommessaPage extends Scheda implements OnInit, ViewWillEnter {
     // E l'officina può aver prelevato.
     void this.materiali()?.ricarica();
     void this.consuntivo()?.ricarica();
+    // Le masse del veicolo e la conferma dei modelli si cambiano altrove.
+    void this.peso()?.ricarica();
+    void this.fascicolo()?.ricarica();
+  }
+
+  ricaricaPeso(): void {
+    void this.peso()?.ricarica();
   }
 
   async ricarica(): Promise<void> {
@@ -467,12 +488,17 @@ export class CommessaPage extends Scheda implements OnInit, ViewWillEnter {
     if (await this.cambiaStato('Annullata', this.motivo.trim())) this.annullando.set(false);
   }
 
-  private async cambiaStato(stato: StatoCommessa, motivo: string | null, confermaFasi = false): Promise<boolean> {
+  private async cambiaStato(
+    stato: StatoCommessa,
+    motivo: string | null,
+    confermaFasi = false,
+    confermaDocumenti = false,
+  ): Promise<boolean> {
     const c = this.c()!;
     try {
       this.errore.set('');
       this.inCorso.set(true);
-      this.mostra(await this.api.stato(c.id, stato, motivo, confermaFasi));
+      this.mostra(await this.api.stato(c.id, stato, motivo, confermaFasi, confermaDocumenti));
       return true;
     } catch (e) {
       const aperte = fasiAperte(e);
@@ -480,7 +506,15 @@ export class CommessaPage extends Scheda implements OnInit, ViewWillEnter {
       if (aperte && !confermaFasi) {
         const elenco = aperte.map((f) => f.descrizione).join(', ');
         if (await this.conferma(`Ci sono fasi non fatte (${elenco}). Completare comunque?`, 'Completa')) {
-          return this.cambiaStato(stato, motivo, true);
+          return this.cambiaStato(stato, motivo, true, confermaDocumenti);
+        }
+        return false;
+      }
+      const documenti = documentiMancanti(e);
+      if (documenti && !confermaDocumenti) {
+        const elenco = documenti.map((d) => d.titolo).join('; ');
+        if (await this.conferma(`Mancano documenti del fascicolo (${elenco}). Consegnare comunque?`, 'Consegna')) {
+          return this.cambiaStato(stato, motivo, confermaFasi, true);
         }
         return false;
       }

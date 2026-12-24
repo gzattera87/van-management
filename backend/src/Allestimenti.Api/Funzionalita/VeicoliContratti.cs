@@ -8,7 +8,7 @@ namespace Allestimenti.Api.Funzionalita;
 public record VeicoloDto(int Id, string? Targa, string? Telaio, string Marca, string Modello, string? Versione, short? Anno,
     int? MassaMassimaKg, int? MassaInOrdineDiMarciaKg, int? PortataKg, short? PostiOmologati, int? Chilometri,
     DateOnly? ChilometriAl, Proprieta Proprieta, int? ProprietarioId, string? Proprietario, string? Note, bool Attivo,
-    List<ProprietaDto>? Storico = null);
+    List<ProprietaDto>? Storico = null, int? LunghezzaMm = null, DateOnly? PrimaImmatricolazione = null);
 
 public record ProprietaDto(int SoggettoId, string Proprietario, DateOnly Dal, DateOnly? Al);
 
@@ -16,7 +16,8 @@ public record ProprietaDto(int SoggettoId, string Proprietario, DateOnly Dal, Da
 public record VeicoloRequest(string? Marca, string? Modello, string? Targa = null, string? Telaio = null,
     string? Versione = null, short? Anno = null, int? MassaMassimaKg = null, int? MassaInOrdineDiMarciaKg = null,
     short? PostiOmologati = null, int? Chilometri = null, DateOnly? ChilometriAl = null,
-    Proprieta Proprieta = Proprieta.Cliente, int? ProprietarioId = null, string? Note = null, bool? Attivo = null)
+    Proprieta Proprieta = Proprieta.Cliente, int? ProprietarioId = null, string? Note = null, bool? Attivo = null,
+    int? LunghezzaMm = null, DateOnly? PrimaImmatricolazione = null)
 {
     /// <summary>Targa come si salva: senza spazi, maiuscola; null se vuota.</summary>
     public string? TargaPulita => Compatto(Targa);
@@ -63,6 +64,10 @@ public sealed class VeicoloValidator : AbstractValidator<VeicoloRequest>
             .When(x => x.MassaInOrdineDiMarciaKg is not null && x.MassaMassimaKg is not null)
             .WithMessage("La massa in ordine di marcia deve essere inferiore alla massa massima");
         RuleFor(x => x.PostiOmologati).InclusiveBetween((short)1, (short)99).WithMessage("Numero di posti non valido");
+        RuleFor(x => x.LunghezzaMm).InclusiveBetween(2000, 15000).WithMessage("La lunghezza va da 2.000 a 15.000 mm");
+        RuleFor(x => x.PrimaImmatricolazione)
+            .Must(d => d <= DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime)).When(x => x.PrimaImmatricolazione is not null)
+            .WithMessage("La prima immatricolazione non può essere nel futuro");
         RuleFor(x => x.Chilometri).GreaterThanOrEqualTo(0).WithMessage("I chilometri non possono essere negativi");
         RuleFor(x => x.Note).MaximumLength(2000);
     }

@@ -48,5 +48,11 @@ export class ConfigurazionePage {
       titolo: 'Aliquote IVA',
       descrizione: 'Percentuali, nature e aliquota predefinita',
     },
+    {
+      percorso: '/gestione/modelli-fascicolo',
+      testid: 'modelli-fascicolo',
+      titolo: 'Modelli di fascicolo',
+      descrizione: 'Documenti da raccogliere per il collaudo',
+    },
   ];
 }

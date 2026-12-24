@@ -16,7 +16,9 @@ public record CommessaRequest(string Titolo, int? VeicoloId = null, DateOnly? Ar
     string? NoteOfficina = null, uint Xmin = 0, int? ListinoId = null);
 
 /// <param name="ConfermaFasi">Serve per completare una commessa con fasi non ancora fatte.</param>
-public record StatoCommessaRequest(StatoCommessa Stato, string? Motivo = null, bool ConfermaFasi = false);
+/// <param name="ConfermaDocumenti">Serve per consegnare con documenti obbligatori del fascicolo ancora mancanti.</param>
+public record StatoCommessaRequest(StatoCommessa Stato, string? Motivo = null, bool ConfermaFasi = false,
+    bool ConfermaDocumenti = false);
 
 /// <param name="Id">Null per una fase nuova.</param>
 public record FaseRequest(string Descrizione, int MinutiPrevisti, int? Id = null, int? TipoLavorazioneId = null);

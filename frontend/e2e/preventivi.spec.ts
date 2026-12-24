@@ -150,6 +150,9 @@ async function simula(page: Page, salvataggi: Corpo[], conflitto = false) {
       return r.fulfill({ json: scheda() });
     }
     if (percorso === 'preventivi/9') return r.fulfill({ json: scheda() });
+    if (percorso === 'preventivi/9/peso') {
+      return r.fulfill({ json: { pesoKg: 0, portataResiduaKg: null, senzaPeso: [], datiMancanti: ['veicolo'] } });
+    }
     return r.fulfill({ status: 404 });
   });
   await page.route(/\/gestione\/listini(\?|$)/, (r) => r.fulfill({ json: { elementi: [], totale: 0 } }));

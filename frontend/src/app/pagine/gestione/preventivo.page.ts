@@ -45,6 +45,7 @@ import { SoggettiService } from '../../core/soggetti.service';
 import { VeicoliService, type Veicolo } from '../../core/veicoli.service';
 import { CampoRicercaComponent, type Voce } from '../../shared/campo-ricerca/campo-ricerca.component';
 import { chiediRicalcolo, SceltaListinoComponent } from '../../shared/scelta-listino.component';
+import { PesoAllestimentoComponent } from '../../shared/peso-allestimento.component';
 import { Scheda } from '../../shared/scheda';
 
 import { PreventivoAzioniComponent } from './preventivo-azioni.component';
@@ -71,6 +72,7 @@ const SEQUENZA = ['quantita', 'prezzo', 'sconto'];
     CampoRicercaComponent,
     PreventivoAzioniComponent,
     SceltaListinoComponent,
+    PesoAllestimentoComponent,
   ],
   templateUrl: './preventivo.page.html',
   styleUrl: './preventivo.page.scss',

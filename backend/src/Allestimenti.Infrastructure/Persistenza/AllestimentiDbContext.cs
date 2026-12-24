@@ -37,6 +37,10 @@ public class AllestimentiDbContext(
     public DbSet<FaseCommessa> FasiCommessa => Set<FaseCommessa>();
     public DbSet<RataCommessa> RateCommessa => Set<RataCommessa>();
     public DbSet<FotoCommessa> FotoCommesse => Set<FotoCommessa>();
+    public DbSet<ModelloFascicolo> ModelliFascicolo => Set<ModelloFascicolo>();
+    public DbSet<Fascicolo> Fascicoli => Set<Fascicolo>();
+    public DbSet<VoceFascicolo> VociFascicolo => Set<VoceFascicolo>();
+    public DbSet<AllegatoFascicolo> AllegatiFascicolo => Set<AllegatoFascicolo>();
     public DbSet<Fattura> Fatture => Set<Fattura>();
     public DbSet<RigaFattura> RigheFattura => Set<RigaFattura>();
     public DbSet<Scadenza> Scadenze => Set<Scadenza>();
@@ -399,6 +403,7 @@ public class AllestimentiDbContext(
             e.Property(x => x.Marca).HasMaxLength(60).IsRequired();
             e.Property(x => x.Modello).HasMaxLength(60).IsRequired();
             e.Property(x => x.Versione).HasMaxLength(60);
+            e.Property(x => x.PrimaImmatricolazione).HasColumnType("date");
             e.Property(x => x.Proprieta).HasConversion<short>().HasDefaultValue(Proprieta.Cliente)
                 .HasSentinel(Proprieta.Cliente);
             e.Property(x => x.Note).HasMaxLength(2000);
@@ -657,6 +662,83 @@ public class AllestimentiDbContext(
             e.HasIndex(x => x.CommessaId);
         });
 
+        // Fascicolo di collaudo: voci e allegati sono figli, l'azienda è quella del modello o del fascicolo.
+        b.Entity<ModelloFascicolo>(e =>
+        {
+            e.ToTable("ModelliFascicolo");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Nome).HasMaxLength(60).IsRequired();
+            e.Property(x => x.Descrizione).HasMaxLength(500);
+            e.Property(x => x.ConfermatoIl).HasColumnType("date");
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasIndex(x => new { x.AziendaId, x.Nome }).IsUnique();
+        });
+
+        b.Entity<VoceModello>(e =>
+        {
+            e.ToTable("VociModello");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Titolo).HasMaxLength(150).IsRequired();
+            e.Property(x => x.Descrizione).HasMaxLength(500);
+            e.Property(x => x.Riferimento).HasMaxLength(150);
+            e.HasOne<ModelloFascicolo>().WithMany(m => m.Voci).HasForeignKey(x => x.ModelloId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.ModelloId);
+        });
+
+        b.Entity<Fascicolo>(e =>
+        {
+            e.ToTable("Fascicoli", t =>
+            {
+                t.HasCheckConstraint("CK_Fascicoli_Esito", "\"Esito\" IS NULL OR \"Esito\" IN (1, 2, 3)");
+                t.HasCheckConstraint("CK_Fascicoli_Riserva", "\"RiservaKg\" IS NULL OR \"RiservaKg\" >= 0");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.NomeModello).HasMaxLength(60).IsRequired();
+            e.Property(x => x.DataCollaudo).HasColumnType("date");
+            e.Property(x => x.Esito).HasConversion<short?>();
+            e.Property(x => x.Protocollo).HasMaxLength(60);
+            e.Property(x => x.Note).HasMaxLength(2000);
+            e.Property<uint>(Xmin).IsRowVersion();
+            e.HasOne<Commessa>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.CommessaId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ModelloFascicolo>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.ModelloId }).HasPrincipalKey(m => new { m.AziendaId, m.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.CommessaId).IsUnique();
+        });
+
+        b.Entity<VoceFascicolo>(e =>
+        {
+            e.ToTable("VociFascicolo", t => t.HasCheckConstraint("CK_VociFascicolo_Stato", "\"Stato\" IN (1, 2, 3, 4)"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Titolo).HasMaxLength(150).IsRequired();
+            e.Property(x => x.Descrizione).HasMaxLength(500);
+            e.Property(x => x.Riferimento).HasMaxLength(150);
+            e.Property(x => x.Stato).HasConversion<short>();
+            e.Property(x => x.EntroIl).HasColumnType("date");
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Ignore(x => x.Manca);
+            e.HasOne<Fascicolo>().WithMany(f => f.Voci).HasForeignKey(x => x.FascicoloId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ResponsabileId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.FascicoloId);
+        });
+
+        b.Entity<AllegatoFascicolo>(e =>
+        {
+            e.ToTable("AllegatiFascicolo", t => t.HasCheckConstraint("CK_AllegatiFascicolo_Byte", "\"Byte\" > 0"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.NomeFile).HasMaxLength(150).IsRequired();
+            e.Property(x => x.ChiaveFile).HasMaxLength(200).IsRequired();
+            e.Property(x => x.TipoContenuto).HasMaxLength(20).IsRequired();
+            e.HasOne<VoceFascicolo>().WithMany(v => v.Allegati).HasForeignKey(x => x.VoceId).OnDelete(DeleteBehavior.Cascade);
+            // Eliminata la foto, il collegamento non ha più un file.
+            e.HasOne<FotoCommessa>().WithMany().HasForeignKey(x => x.FotoId).IsRequired(false).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.VoceId);
+            e.HasIndex(x => new { x.VoceId, x.FotoId }).IsUnique().HasFilter("\"FotoId\" IS NOT NULL");
+        });
+
         // Fatture: numero solo dall'emissione; righe e scadenze seguono la fattura.
         b.Entity<Fattura>(e =>
         {
@@ -825,7 +907,7 @@ public class AllestimentiDbContext(
             typeof(CategoriaArticolo), typeof(AliquotaIva), typeof(TipoLavorazione), typeof(Articolo), typeof(Soggetto),
             typeof(ArticoloFornitore), typeof(Veicolo), typeof(DistintaBase), typeof(Preventivo), typeof(Commessa), typeof(FotoCommessa), typeof(Fattura),
             typeof(MovimentoMagazzino), typeof(CostoCommessa), typeof(OrdineFornitore), typeof(ArrivoMerce),
-            typeof(Scadenza), typeof(FatturaFornitore), typeof(CompensoMensile),
+            typeof(Scadenza), typeof(FatturaFornitore), typeof(CompensoMensile), typeof(ModelloFascicolo), typeof(Fascicolo),
         })
         {
             b.Entity(clr).HasOne(typeof(Azienda)).WithMany().HasForeignKey(nameof(IDiAzienda.AziendaId))
