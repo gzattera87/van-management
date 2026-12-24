@@ -58,7 +58,14 @@ export interface Fase {
   stato: StatoFase;
   fattaIl: string | null;
   fattaDa: string | null;
+  nonPrimaDel: string | null;
+  entroIl: string | null;
+  dipendentePreferitoId: number | null;
+  dopoFaseId: number | null;
 }
+
+/** Vincoli di pianificazione di una fase. */
+export type VincoliFase = Pick<Fase, 'nonPrimaDel' | 'entroIl' | 'dipendentePreferitoId' | 'dopoFaseId'>;
 
 export interface Acconto {
   id: number;

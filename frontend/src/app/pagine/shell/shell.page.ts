@@ -212,6 +212,7 @@ export class ShellPage {
     if (this.area() === 'gestione') {
       if (this.azienda.gestione()) {
         voce('/gestione', 'Inizio', 'menu-inizio');
+        voce('/gestione/pianificazione', 'Pianificazione', 'menu-pianificazione');
         voce('/gestione/soggetti', 'Clienti e fornitori', 'menu-soggetti');
         voce('/gestione/veicoli', 'Veicoli', 'menu-veicoli');
         voce('/gestione/preventivi', 'Preventivi', 'menu-preventivi');
@@ -232,6 +233,8 @@ export class ShellPage {
     } else if (this.azienda.gestione()) {
       voce('/gestione', 'Passa a Gestione', 'menu-gestione');
     }
+    // Notifiche e calendario sono del dipendente: servono un'azienda corrente.
+    if (this.azienda.corrente()) voce('/profilo', 'Profilo', 'menu-profilo');
     if (this.sessione.gestore()) voce('/gestione/piattaforma', 'Piattaforma', 'menu-piattaforma');
     return voci;
   });

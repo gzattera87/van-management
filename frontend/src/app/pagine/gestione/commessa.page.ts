@@ -27,6 +27,7 @@ import { CommessaFasiComponent } from './commessa-fasi.component';
 import { CommessaFatturazioneComponent } from './commessa-fatturazione.component';
 import { CommessaMaterialiComponent } from './commessa-materiali.component';
 import { CommessaOreComponent } from './commessa-ore.component';
+import { CommessaVincoliComponent } from './commessa-vincoli.component';
 
 interface Azione {
   stato: StatoCommessa;
@@ -70,6 +71,7 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
     IonBadge,
     IonText,
     CommessaFasiComponent,
+    CommessaVincoliComponent,
     CommessaMaterialiComponent,
     CommessaOreComponent,
     CommessaAccontiComponent,
@@ -232,6 +234,7 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
 
         <app-commessa-materiali [commessaId]="c.id" />
         <app-commessa-fasi [commessa]="c" (aggiornata)="aggiorna($event)" />
+        <app-commessa-vincoli [commessa]="c" (aggiornata)="aggiorna($event)" />
         <app-commessa-ore [commessaId]="c.id" />
         <app-commessa-costi [commessaId]="c.id" [bloccato]="chiuso()" (cambiati)="versione.set(versione() + 1)" />
         <app-commessa-consuntivo

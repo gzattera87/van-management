@@ -59,6 +59,17 @@ export const routes: Routes = [
         loadComponent: () => import('./pagine/gestione/inizio.page').then((m) => m.InizioPage),
       },
       {
+        path: 'gestione/pianificazione',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/pianificazione.page').then((m) => m.PianificazionePage),
+      },
+      {
+        path: 'gestione/ore',
+        canActivate: [soloAmministratore],
+        loadComponent: () => import('./pagine/gestione/ore-mese.page').then((m) => m.OreMesePage),
+      },
+      { path: 'profilo', loadComponent: () => import('./pagine/profilo/profilo.page').then((m) => m.ProfiloPage) },
+      {
         path: 'gestione/soggetti',
         canActivate: [soloGestione],
         loadComponent: () => import('./pagine/gestione/soggetti.page').then((m) => m.SoggettiPage),

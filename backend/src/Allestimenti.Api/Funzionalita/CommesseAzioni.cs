@@ -16,6 +16,7 @@ public static partial class CommesseEndpoints
     {
         g.MapPost("/{id:int}/stato", StatoAsync).Valida<StatoCommessaRequest>();
         g.MapPut("/{id:int}/fasi", FasiAsync).Valida<FasiRequest>();
+        g.MapPut("/{id:int}/fasi/{faseId:int}/vincoli", VincoliAsync).Valida<VincoliFaseRequest>();
         g.MapPut("/{id:int}/acconti", AccontiAsync).Valida<AccontiRequest>();
         g.MapPost("/{id:int}/varianti", VarianteAsync);
         g.MapPost("/{id:int}/conferma-ordine", ConfermaAsync);
@@ -83,8 +84,41 @@ public static partial class CommesseEndpoints
 
     // --- Fasi ---
 
+    private static async Task<IResult> VincoliAsync(int id, int faseId, VincoliFaseRequest req, AllestimentiDbContext db,
+        ContestoRichiesta ctx, CancellationToken ct)
+    {
+        if (await db.Commesse.Include(c => c.Fasi).FirstOrDefaultAsync(c => c.Id == id, ct) is not { } x
+            || x.Fasi.FirstOrDefault(f => f.Id == faseId) is not { } fase)
+            return Results.NotFound();
+        if (Chiusa(x)) return Esiti.Conflitto("Le fasi di una commessa consegnata o annullata non si modificano");
+
+        if (req.DipendentePreferitoId is { } preferito && preferito != fase.DipendentePreferitoId
+            && await PianificazioneEndpoints.VerificaDipendenteAsync(db, preferito, ct) is not null)
+            return Esiti.Campo("dipendentePreferitoId", "Dipendente non valido");
+        if (req.DopoFaseId is { } dopo)
+        {
+            var perId = x.Fasi.ToDictionary(f => f.Id);
+            if (!perId.ContainsKey(dopo)) return Esiti.Campo("dopoFaseId", "La fase precedente è di un'altra commessa");
+            // Risalendo dalla precedente non si deve tornare a questa fase.
+            var visitate = new HashSet<int>();
+            for (int? f = dopo; f is { } corrente && visitate.Add(corrente); f = perId[corrente].DopoFaseId)
+                if (corrente == faseId) return Esiti.Campo("dopoFaseId", "Le precedenze formerebbero un ciclo");
+        }
+
+        fase.NonPrimaDel = req.NonPrimaDel;
+        fase.EntroIl = req.EntroIl;
+        fase.DipendentePreferitoId = req.DipendentePreferitoId;
+        fase.DopoFaseId = req.DopoFaseId;
+
+        // La testata si riscrive: due modifiche insieme non possono creare un ciclo, la seconda riceve 409.
+        x.Firma(ctx, false);
+        db.Entry(x).Property(p => p.ModificatoIl).IsModified = true;
+        if (await db.SalvaOConflittoAsync(Cambiata, ct) is { } conflitto) return conflitto;
+        return Results.Ok(await SchedaAsync(db, id, ct));
+    }
+
     private static async Task<IResult> FasiAsync(int id, FasiRequest req, AllestimentiDbContext db, ContestoRichiesta ctx,
-        CancellationToken ct)
+        NotificheLavori notifiche, CancellationToken ct)
     {
         if (await db.Commesse.Include(c => c.Fasi).FirstOrDefaultAsync(c => c.Id == id, ct) is not { } x)
             return Results.NotFound();
@@ -112,6 +146,12 @@ public static partial class CommesseEndpoints
             nuove.Add(fase);
         }
         // Quelle non più nell'elenco si tolgono.
+        // Con la fase se ne vanno i suoi lavori pianificati: chi li aveva viene avvisato.
+        var tolte = prima.Keys.ToList();
+        var lavoriTolti = (await db.LavoriPianificati.AsNoTracking().Where(l => tolte.Contains(l.FaseId)).ToListAsync(ct))
+            .Select(l => ((Istantanea?)Istantanea.Di(l), (Istantanea?)null)).ToList();
+        // I testi delle notifiche si leggono dalle fasi: si preparano prima di toglierle.
+        var avvisi = await notifiche.PreparaAsync(lavoriTolti, ct);
         foreach (var tolta in prima.Values) x.Fasi.Remove(tolta);
         db.FasiCommessa.RemoveRange(prima.Values);
         foreach (var f in nuove.Where(f => f.Id == 0)) x.Fasi.Add(f);
@@ -119,6 +159,7 @@ public static partial class CommesseEndpoints
         x.Firma(ctx, false);
         db.Entry(x).Property(p => p.ModificatoIl).IsModified = true;
         if (await db.SalvaOConflittoAsync(Cambiata, ct) is { } conflitto) return conflitto;
+        await notifiche.ConsegnaAsync(avvisi, ct);
         return Results.Ok(await SchedaAsync(db, id, ct));
     }
 

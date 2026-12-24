@@ -35,6 +35,7 @@ async function accedi(page: Page, aziende: ReturnType<typeof azienda>[], percors
     if (url.pathname.endsWith('/categorie-articolo')) return r.fulfill({ json: [] });
     if (url.pathname.endsWith('/commesse')) return r.fulfill({ json: [] });
     if (url.pathname.endsWith('/ore')) return r.fulfill({ json: [] });
+    if (url.pathname.endsWith('/agenda')) return r.fulfill({ json: [] });
     if (url.pathname.endsWith('/da-ricontattare')) return r.fulfill({ json: [] });
     if (url.pathname.endsWith('/da-caricare')) return r.fulfill({ json: [] });
     return r.fulfill({ json: { elementi: [], totale: 0 } });
@@ -55,6 +56,7 @@ test('Amministratore: apre la pagina iniziale della Gestione, con il menu affian
   await expect(page.getByTestId('menu-dipendenti')).toBeVisible();
   expect(await vociMenu(page)).toEqual([
     'inizio',
+    'pianificazione',
     'soggetti',
     'veicoli',
 
@@ -70,6 +72,7 @@ test('Amministratore: apre la pagina iniziale della Gestione, con il menu affian
     'configurazione',
     'impostazioni',
     'officina',
+    'profilo',
     'esci',
   ]);
   await expect(page.getByTestId('apri-menu')).toBeHidden();
@@ -93,6 +96,7 @@ test('Amministratore che non registra ore: niente Officina', async ({ page }) =>
   await expect(page.getByTestId('menu-dipendenti')).toBeVisible();
   expect(await vociMenu(page)).toEqual([
     'inizio',
+    'pianificazione',
     'soggetti',
     'veicoli',
 
@@ -107,6 +111,7 @@ test('Amministratore che non registra ore: niente Officina', async ({ page }) =>
     'acquisti',
     'configurazione',
     'impostazioni',
+    'profilo',
     'esci',
   ]);
 });
@@ -117,6 +122,7 @@ test('Ufficio: Gestione senza Dipendenti né Impostazioni', async ({ page }) => 
   await expect(page.getByTestId('menu-articoli')).toBeVisible();
   expect(await vociMenu(page)).toEqual([
     'inizio',
+    'pianificazione',
     'soggetti',
     'veicoli',
     'preventivi',
@@ -126,6 +132,7 @@ test('Ufficio: Gestione senza Dipendenti né Impostazioni', async ({ page }) => 
     'magazzino',
     'acquisti',
     'configurazione',
+    'profilo',
     'esci',
   ]);
   for (const percorso of ['/gestione/dipendenti', '/gestione/impostazioni', '/officina']) {
@@ -142,7 +149,7 @@ test('Operatore: apre l’Officina, senza menu di Gestione, e non entra in Gesti
   await expect(page.getByTestId('apri-menu')).toBeVisible();
   await page.getByTestId('apri-menu').click();
   await expect(page.getByTestId('menu-esci')).toBeVisible();
-  expect(await vociMenu(page)).toEqual(['esci']);
+  expect(await vociMenu(page)).toEqual(['profilo', 'esci']);
   for (const percorso of ['/gestione', '/gestione/dipendenti', '/gestione/unita-misura']) {
     await page.goto(percorso);
     await expect(page).toHaveURL(/\/officina\/oggi$/);

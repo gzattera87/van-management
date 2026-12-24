@@ -29,6 +29,7 @@ builder.Services.AddScoped<IVerificaUtilizzo, VerificaUtilizzo>();
 builder.Services.AddScoped<IStatoPeriodo, StatoPeriodoDb>();
 builder.Services.AddScoped<VerificaMeseService>();
 builder.Services.AddScoped<ProspettoOreBuilder>();
+builder.Services.AddNotifiche(cfg);
 builder.Services.AddArchivioFile(cfg);
 builder.Services.AddSingleton<IGeneratorePdf, GeneratorePdfQuestPdf>();
 builder.Services.ConfigureHttpJsonOptions(o =>
@@ -44,11 +45,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         o.MapInboundClaims = false;
         o.TokenValidationParameters.ValidIssuer = $"https://securetoken.google.com/{projectId}";
         o.TokenValidationParameters.ValidAudience = projectId;
-    });
+    })
+    .AddSchedulerOidc(cfg);
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policy.Amministratore, p => p.RequireClaim(MembroAziendaMiddleware.ClaimRuolo, "Amministratore"))
     .AddPolicy(Policy.Gestione, p => p.RequireClaim(MembroAziendaMiddleware.ClaimRuolo, "Amministratore", "Ufficio"))
-    .AddPolicy(Policy.GestorePiattaforma, p => p.RequireClaim(UtenteMiddleware.ClaimGestore, "true"));
+    .AddPolicy(Policy.GestorePiattaforma, p => p.RequireClaim(UtenteMiddleware.ClaimGestore, "true"))
+    .AddPolicyScheduler(cfg);
 
 // --- Errori e CORS ---
 builder.Services.AddProblemDetails();
@@ -71,6 +74,11 @@ app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { stato = "ok" })).AllowAnonymous();
 
+// Fuori da /api/v1: il calendario si legge senza accesso (il token nel link è il segreto); i promemoria li chiama
+// solo Cloud Scheduler.
+app.MapFeedCalendario();
+app.MapGroup("/internal/promemoria").RequireAuthorization(Policy.Scheduler).MapPromemoriaInterni();
+
 var api = app.MapGroup("/api/v1").RequireAuthorization();
 api.MapGroup("/me").MapMe();
 api.MapGroup("/inviti").RequireRateLimiting(InvitiEndpoints.PolicyLimite).MapInviti();
@@ -89,6 +97,10 @@ azienda.MapGroup("/commesse").MapMaterialiCommessa();
 azienda.MapGroup("/articoli").MapRicercaArticoli();
 azienda.MapGroup("/ore").MapOre();
 azienda.MapGroup("/assenze").MapAssenze();
+azienda.MapGroup("/agenda").MapAgenda();
+azienda.MapGroup("/calendario").MapCalendario();
+azienda.MapGroup("/dispositivi").MapDispositivi();
+azienda.MapGroup("/preferenze").MapPreferenze();
 
 // Amministratore e Ufficio.
 gestione.MapContesto();
@@ -118,6 +130,8 @@ gestione.MapGroup("/categorie-articolo").MapCategorieArticolo();
 gestione.MapGroup("/tipi-lavorazione").MapTipiLavorazioneLettura();
 gestione.MapGroup("/aliquote-iva").MapAliquoteIvaLettura();
 gestione.MapGroup("/importazioni").MapImportazioni();
+gestione.MapGroup("/pianificazione").MapPianificazione();
+gestione.MapGroup("/pianificazione").MapSimulazione();
 
 // Solo Amministratore.
 admin.MapContesto();
