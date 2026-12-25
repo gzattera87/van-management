@@ -10,6 +10,7 @@ import type {
   AliquotaIva,
   Articolo,
   ArticoloInput,
+  ArticoloSimile,
   CategoriaArticolo,
   CategoriaInput,
   LavorazioneInput,
@@ -64,6 +65,9 @@ export class ArticoliService {
   }
   salvaArticolo(x: ArticoloInput, id?: number) {
     return id ? this.put<Articolo>(`gestione/articoli/${id}`, x) : this.post<Articolo>('gestione/articoli', x);
+  }
+  simili(descrizione: string): Promise<ArticoloSimile[]> {
+    return this.get<ArticoloSimile[]>('gestione/articoli/simili', { descrizione });
   }
   eliminaArticolo(id: number) {
     return this.delete(`gestione/articoli/${id}`);

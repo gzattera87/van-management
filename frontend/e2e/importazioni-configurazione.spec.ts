@@ -14,7 +14,9 @@ async function accedi(page: Page, ruolo: 'Amministratore' | 'Ufficio') {
         email: 'x@test.it',
         nomeVisualizzato: null,
         gestorePiattaforma: false,
-        aziende: [{ id: 1, ragioneSociale: 'Officina srl', dipendenteId: 10, ruolo, registraOre: false, logoVersione: null }],
+        aziende: [
+          { id: 1, ragioneSociale: 'Officina srl', dipendenteId: 10, ruolo, registraOre: false, logoVersione: null },
+        ],
       },
     }),
   );
@@ -36,9 +38,8 @@ async function accedi(page: Page, ruolo: 'Amministratore' | 'Ufficio') {
               righe: [2],
               stato: 'Valido',
               errori: [],
-              descrizione: 'Rivestimenti / Pannelli',
-              dati: { riga: 2, categoria: 'Rivestimenti / Pannelli' },
-              avviso: 'La categoria superiore "Rivestimenti" verrà creata',
+              descrizione: 'Rivestimenti / Pannelli · PANN',
+              dati: { riga: 2, categoria: 'Rivestimenti / Pannelli', prefisso: 'PANN' },
             },
           ],
           valide: 1,
@@ -56,7 +57,7 @@ async function accedi(page: Page, ruolo: 'Amministratore' | 'Ufficio') {
   return confermati;
 }
 
-test("L'Ufficio importa le categorie da Excel e rivede l'avviso sulla superiore", async ({ page }) => {
+test("L'Ufficio importa le categorie da Excel e rivede il prefisso", async ({ page }) => {
   const confermati = await accedi(page, 'Ufficio');
   await page.goto('/gestione/categorie-articolo');
   await page.getByTestId('importa-excel').click();
@@ -68,13 +69,16 @@ test("L'Ufficio importa le categorie da Excel e rivede l'avviso sulla superiore"
     mimeType: xlsx,
     buffer: Buffer.from('PK finto'),
   });
-  await expect(page.getByText('La categoria superiore "Rivestimenti" verrà creata')).toBeVisible();
+  await expect(page.getByTestId('nota')).toContainText('prefisso');
+  await expect(page.getByText('Rivestimenti / Pannelli · PANN')).toBeVisible();
   await page.getByTestId('importa').click();
   await expect(page.getByTestId('esito')).toContainText('1 categoria importata');
-  expect(confermati).toEqual([{ riga: 2, categoria: 'Rivestimenti / Pannelli' }]);
+  expect(confermati).toEqual([{ riga: 2, categoria: 'Rivestimenti / Pannelli', prefisso: 'PANN' }]);
 });
 
-test("L'Ufficio non vede «Importa da Excel» per tipi di lavorazione e aliquote IVA, né apre le rotte", async ({ page }) => {
+test("L'Ufficio non vede «Importa da Excel» per tipi di lavorazione e aliquote IVA, né apre le rotte", async ({
+  page,
+}) => {
   await accedi(page, 'Ufficio');
   for (const percorso of ['/gestione/tipi-lavorazione', '/gestione/aliquote-iva']) {
     await page.goto(percorso);

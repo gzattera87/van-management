@@ -183,6 +183,12 @@ export const SCHERMO_STRETTO = '(max-width: 767.98px)';
       border-bottom: 1px solid var(--ion-border-color, #ddd);
       overflow-wrap: anywhere;
     }
+    /* Un codice o un importo spezzato su due righe non si legge né si ricopia. */
+    td.cdk-column-codice,
+    td.cdk-column-prezzoListino,
+    td.cdk-column-costo {
+      white-space: nowrap;
+    }
     th button,
     .ordina-schede button {
       background: none;

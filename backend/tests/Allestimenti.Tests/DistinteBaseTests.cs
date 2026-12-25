@@ -74,6 +74,7 @@ public class DistinteBaseTests(PostgresFixture pg) : IAsyncLifetime
     private AppFactory _f = null!;
     private DueAziende _d = null!;
     private HttpClient _c = null!;
+    private readonly Dictionary<int, int> _categorie = [];
 
     public async Task InitializeAsync()
     {
@@ -92,13 +93,16 @@ public class DistinteBaseTests(PostgresFixture pg) : IAsyncLifetime
         decimal? costo = null, HttpClient? client = null, int? azienda = null)
     {
         var a = azienda ?? _d.AziendaA;
-        var r = await (client ?? _c).PostAsJsonAsync(Gestione(a, "articoli"), new
-        {
-            codice, descrizione = "Articolo " + codice, tipo, unitaMisuraId = await _f.UnitaIdAsync(a, "pz"),
-            prezzoListino = prezzo, costo,
-        });
+        var c = client ?? _c;
+        if (!_categorie.TryGetValue(a, out var categoria))
+            _categorie[a] = categoria = (await c.CategoriaAsync(a, "Prova", "PRV")).Id;
+        var r = await c.PostAsJsonAsync(Gestione(a, "articoli"), ArticoliDiProva.Corpo(
+            "Articolo " + codice, await _f.UnitaIdAsync(a, "pz"), categoria, prezzo, costo, tipo));
         Assert.Equal(HttpStatusCode.Created, r.StatusCode);
-        return (await Leggi<ArticoloDto>(r)).Id;
+        var id = (await Leggi<ArticoloDto>(r)).Id;
+        // I test si riferiscono agli articoli con un codice parlante.
+        await _f.ImpostaCodiceAsync(id, codice);
+        return id;
     }
 
     private Task<int> AssiemeAsync(string codice, decimal prezzo = 10m) => ArticoloAsync(codice, "Assieme", prezzo);

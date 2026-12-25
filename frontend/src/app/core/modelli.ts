@@ -172,7 +172,10 @@ export interface Articolo {
   attivo: boolean;
 }
 
-export type ArticoloInput = Omit<Articolo, 'id' | 'categoria' | 'unita' | 'margine' | 'prezzo'>;
+/** Il codice non c'è: lo assegna il server. */
+export type ArticoloInput = Omit<Articolo, 'id' | 'codice' | 'categoria' | 'unita' | 'margine' | 'prezzo'>;
+
+export type ArticoloSimile = Pick<Articolo, 'id' | 'codice' | 'descrizione' | 'categoria' | 'prezzoListino' | 'attivo'>;
 
 export interface CategoriaArticolo {
   id: number;
@@ -180,9 +183,15 @@ export interface CategoriaArticolo {
   categoriaPadreId: number | null;
   ordine: number;
   attivo: boolean;
+  /** Inizio dei codici degli articoli, da 1 a 6 lettere. */
+  prefisso: string;
+  /** Falso dopo il primo codice assegnato. */
+  prefissoModificabile: boolean;
 }
 
-export type CategoriaInput = Pick<CategoriaArticolo, 'nome' | 'categoriaPadreId' | 'attivo'> & { ordine?: number };
+export type CategoriaInput = Pick<CategoriaArticolo, 'nome' | 'prefisso' | 'categoriaPadreId' | 'attivo'> & {
+  ordine?: number;
+};
 
 export interface AliquotaIva {
   id: number;

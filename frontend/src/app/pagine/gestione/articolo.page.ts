@@ -24,6 +24,7 @@ import { ArticoliService, alberoCategorie } from '../../core/articoli.service';
 import { numero } from '../../core/formati';
 import type { AliquotaIva, Articolo, ArticoloInput, CategoriaArticolo, UnitaMisura } from '../../core/modelli';
 import { TIPI_ARTICOLO } from '../../core/modelli';
+import { ArticoliSimiliComponent } from '../../shared/articoli-simili.component';
 import { Scheda } from '../../shared/scheda';
 import { DistintaArticoloComponent } from './distinta-articolo.component';
 import { FornitoriArticoloComponent } from './fornitori-articolo.component';
@@ -52,6 +53,7 @@ import { UsatoInComponent } from './usato-in.component';
     FornitoriArticoloComponent,
     DistintaArticoloComponent,
     UsatoInComponent,
+    ArticoliSimiliComponent,
   ],
   template: `
     <ion-header>
@@ -82,15 +84,17 @@ import { UsatoInComponent } from './usato-in.component';
         <form (ngSubmit)="salva(f)">
           <ion-list lines="full">
             <ion-item>
-              <ion-input
-                label="Codice"
-                labelPlacement="floating"
-                name="codice"
-                maxlength="30"
-                [(ngModel)]="f.codice"
-                required
-                data-testid="campo-codice"
-              />
+              @if (articolo(); as a) {
+                <ion-input
+                  label="Codice"
+                  labelPlacement="floating"
+                  [value]="a.codice"
+                  [readonly]="true"
+                  data-testid="campo-codice"
+                />
+              } @else {
+                <ion-note data-testid="nota-codice">Il codice viene assegnato al salvataggio.</ion-note>
+              }
             </ion-item>
             <ion-item>
               <ion-input
@@ -103,6 +107,9 @@ import { UsatoInComponent } from './usato-in.component';
                 data-testid="campo-descrizione"
               />
             </ion-item>
+            @if (!articolo()) {
+              <app-articoli-simili [descrizione]="f.descrizione" />
+            }
             <ion-item>
               <ion-textarea
                 label="Descrizione estesa (per il preventivo)"
@@ -128,7 +135,10 @@ import { UsatoInComponent } from './usato-in.component';
                 [(ngModel)]="f.categoriaId"
                 data-testid="campo-categoria"
               >
-                <ion-select-option [value]="null">Nessuna</ion-select-option>
+                <!-- Obbligatoria: senza può restare solo un articolo che non l'ha mai avuta. -->
+                @if (articolo() && articolo()!.categoriaId === null) {
+                  <ion-select-option [value]="null">Nessuna</ion-select-option>
+                }
                 @for (c of categorieScelta(); track c.id) {
                   <ion-select-option [value]="c.id">{{ c.etichetta }}</ion-select-option>
                 }
@@ -304,7 +314,6 @@ export class ArticoloPage extends Scheda implements OnInit {
       if (articolo) this.mostra(articolo);
       else
         this.form.set({
-          codice: '',
           descrizione: '',
           descrizioneEstesa: null,
           tipo: 'Materiale',
@@ -355,7 +364,7 @@ export class ArticoloPage extends Scheda implements OnInit {
   }
 
   private async aggiornaCampo(modifica: Partial<ArticoloInput>, messaggio: string): Promise<void> {
-    const { id, categoria: _categoria, unita: _unita, margine: _margine, ...campi } = this.articolo()!;
+    const { id, codice: _codice, categoria: _categoria, unita: _unita, margine: _margine, ...campi } = this.articolo()!;
     await this.esegui(async () => {
       this.mostra(await this.api.salvaArticolo({ ...campi, ...modifica }, id));
       await this.avvisa(messaggio);
@@ -374,7 +383,7 @@ export class ArticoloPage extends Scheda implements OnInit {
 
   private mostra(a: Articolo): void {
     this.articolo.set(a);
-    const { id: _id, categoria: _categoria, unita: _unita, margine: _margine, ...campi } = a;
+    const { id: _id, codice: _codice, categoria: _categoria, unita: _unita, margine: _margine, ...campi } = a;
     this.form.set(campi);
   }
 }

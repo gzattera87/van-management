@@ -2,5 +2,7 @@
   "unita": {},
   "iva": {},
   "paesi": {},
-  "colonne": {}
+  "colonne": {},
+  "categoria_predefinita": null,
+  "prefissi": {}
 }

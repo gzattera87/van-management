@@ -14,54 +14,84 @@ public class ImportazioneCategorieTests(PostgresFixture pg) : IAsyncLifetime
     public async Task InitializeAsync() => _f = await AppFactory.CreaAsync(pg);
     public async Task DisposeAsync() => await _f.DisposeAsync();
 
-    private static readonly string[] Colonne = ["Categoria"];
+    private static readonly string[] Colonne = ["Categoria", "Prefisso"];
+
+    private Task<AnteprimaDto<DatiCategoria>> Anteprima(DueAziende d, params object?[][] righe)
+        => d.UfficioA().LeggiAnteprimaAsync<DatiCategoria>(d.AziendaA, "categorie", Crea(Colonne, righe));
+
+    private Task<List<Allestimenti.Domain.Entita.CategoriaArticolo>> Tutte(int azienda) => _f.LeggiAsync(db =>
+        db.CategorieArticolo.IgnoreQueryFilters().Where(x => x.AziendaId == azienda).OrderBy(x => x.Ordine).ToListAsync());
 
     [Fact]
-    public async Task Modello_scaricabile_dall_Ufficio_con_la_colonna_Categoria()
+    public async Task Modello_scaricabile_dall_Ufficio_con_le_colonne_Categoria_e_Prefisso()
     {
         var d = await _f.CreaDueAziendeAsync();
         var r = await d.UfficioA().GetAsync(Url(d.AziendaA, "categorie", "modello"));
         Assert.Equal(HttpStatusCode.OK, r.StatusCode);
         using var cartella = new ClosedXML.Excel.XLWorkbook(await r.Content.ReadAsStreamAsync());
-        Assert.Equal("Categoria", cartella.Worksheet("Categorie").Cell(1, 1).GetString());
+        var foglio = cartella.Worksheet("Categorie");
+        Assert.Equal(("Categoria", "Prefisso"), (foglio.Cell(1, 1).GetString(), foglio.Cell(1, 2).GetString()));
         Assert.NotNull(cartella.Worksheet("Istruzioni"));
     }
 
     [Fact]
-    public async Task Superiore_mancante_segnalata_in_anteprima_e_creata_prima_dei_figli_in_coda()
+    public async Task Superiore_nello_stesso_file_creata_prima_dei_figli_nell_ordine_del_file()
     {
         var d = await _f.CreaDueAziendeAsync();
-        var ufficio = d.UfficioA();
-        await ufficio.PostAsJsonAsync($"/api/v1/aziende/{d.AziendaA}/gestione/categorie-articolo", new { nome = "Esistente" });
+        await d.UfficioA().CategoriaAsync(d.AziendaA, "Esistente", "ESI");
 
-        var a = await ufficio.LeggiAnteprimaAsync<DatiCategoria>(d.AziendaA, "categorie", Crea(Colonne,
-            [["Rivestimenti / Pannelli"], ["Rivestimenti / Colle"], ["esistente"], ["Esistente / Nuova"]]));
-
-        Assert.Equal([StatoElemento.Valido, StatoElemento.Valido, StatoElemento.GiaPresente, StatoElemento.Valido],
+        var a = await Anteprima(d, ["Rivestimenti / Pannelli", "pann"], ["esistente", "ALTRO"],
+            ["Rivestimenti", "RIVEST"], ["Esistente / Nuova", "NUO"]);
+        Assert.Equal([StatoElemento.Valido, StatoElemento.GiaPresente, StatoElemento.Valido, StatoElemento.Valido],
             a.Elementi.Select(e => e.Stato));
-        Assert.Equal("La categoria superiore \"Rivestimenti\" verrà creata", a.Elementi[0].Avviso);
-        Assert.Null(a.Elementi[3].Avviso);
-        Assert.False(await _f.LeggiAsync(db => db.CategorieArticolo.IgnoreQueryFilters().AnyAsync(x => x.Nome == "Rivestimenti")));
+        Assert.Single(await Tutte(d.AziendaA));
 
-        var r = await ufficio.ConfermaAsync(d.AziendaA, "categorie", a.Validi());
+        var r = await d.UfficioA().ConfermaAsync(d.AziendaA, "categorie", a.Validi());
         Assert.Equal(3, (await r.Content.ReadFromJsonAsync<EsitoImportazioneDto>())!.Creati);
 
-        var tutte = await _f.LeggiAsync(db => db.CategorieArticolo.IgnoreQueryFilters()
-            .Where(x => x.AziendaId == d.AziendaA).OrderBy(x => x.Ordine).ToListAsync());
-        Assert.Equal(["Esistente", "Rivestimenti", "Pannelli", "Colle", "Nuova"], tutte.Select(x => x.Nome));
-        var rivestimenti = tutte.Single(x => x.Nome == "Rivestimenti");
-        Assert.Null(rivestimenti.CategoriaPadreId);
-        Assert.All(tutte.Where(x => x.Nome is "Pannelli" or "Colle"), x => Assert.Equal(rivestimenti.Id, x.CategoriaPadreId));
-        Assert.Equal(tutte.Select(x => x.Ordine).Order(), tutte.Select(x => x.Ordine));
-        Assert.Equal(tutte.Count, tutte.Select(x => x.Ordine).Distinct().Count());
+        var tutte = await Tutte(d.AziendaA);
+        Assert.Equal([("Esistente", "ESI"), ("Pannelli", "PANN"), ("Rivestimenti", "RIVEST"), ("Nuova", "NUO")],
+            tutte.Select(x => (x.Nome, x.Prefisso)));
+        Assert.Equal(tutte[2].Id, tutte[1].CategoriaPadreId);
+        Assert.Equal(tutte[0].Id, tutte[3].CategoriaPadreId);
+    }
+
+    [Fact]
+    public async Task Superiore_mancante_o_non_confermata_e_un_errore()
+    {
+        var d = await _f.CreaDueAziendeAsync();
+        var sola = await Anteprima(d, ["Rivestimenti / Pannelli", "PANN"]);
+        Assert.Contains("aggiungi la sua riga con il suo prefisso", sola.Elementi.Single().Errori.Single());
+
+        var a = await Anteprima(d, ["Rivestimenti / Pannelli", "PANN"], ["Rivestimenti", "RIVEST"]);
+        var r = await d.UfficioA().ConfermaAsync(d.AziendaA, "categorie", a.Validi().Take(1));
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Empty(await Tutte(d.AziendaA));
+    }
+
+    [Fact]
+    public async Task Prefisso_mancante_non_valido_occupato_o_ripetuto()
+    {
+        var d = await _f.CreaDueAziendeAsync();
+        var vecchia = await d.UfficioA().CategoriaAsync(d.AziendaA, "Vecchia", "VEC");
+        await d.UfficioA().PutAsJsonAsync($"/api/v1/aziende/{d.AziendaA}/gestione/categorie-articolo/{vecchia.Id}",
+            new { nome = "Vecchia", prefisso = "VEC", attivo = false });
+
+        var a = await Anteprima(d, ["Uno", null], ["Due", "BAT1"], ["Tre", "vec"], ["Quattro", "QUA"], ["Cinque", "qua"]);
+
+        Assert.Equal([StatoElemento.Errore, StatoElemento.Errore, StatoElemento.Errore, StatoElemento.Valido,
+            StatoElemento.Errore], a.Elementi.Select(e => e.Stato));
+        Assert.StartsWith("Riga 2:", a.Elementi[0].Errori.Single());
+        Assert.StartsWith("Riga 3:", a.Elementi[1].Errori.Single());
+        Assert.Equal(["Riga 4: Prefisso già usato dalla categoria \"Vecchia\""], a.Elementi[2].Errori);
+        Assert.Equal(["Riga 6: Ripetuto alla riga 5"], a.Elementi[4].Errori);
     }
 
     [Fact]
     public async Task Piu_di_due_livelli_o_livello_vuoto_sono_errori_con_numero_di_riga()
     {
         var d = await _f.CreaDueAziendeAsync();
-        var a = await d.UfficioA().LeggiAnteprimaAsync<DatiCategoria>(d.AziendaA, "categorie",
-            Crea(Colonne, [["A / B / C"], ["A / "], ["Ok"]]));
+        var a = await Anteprima(d, ["A / B / C", "A"], ["A / ", "B"], ["Ok", "OK"]);
 
         Assert.Equal([StatoElemento.Errore, StatoElemento.Errore, StatoElemento.Valido], a.Elementi.Select(e => e.Stato));
         Assert.StartsWith("Riga 2: Categoria: al massimo due livelli", a.Elementi[0].Errori.Single());
@@ -72,9 +102,9 @@ public class ImportazioneCategorieTests(PostgresFixture pg) : IAsyncLifetime
     public async Task Conferma_con_percorso_non_valido_400_e_niente_salvato()
     {
         var d = await _f.CreaDueAziendeAsync();
-        var r = await d.UfficioA().ConfermaAsync(d.AziendaA, "categorie", [new DatiCategoria(2, "A / B / C")]);
+        var r = await d.UfficioA().ConfermaAsync(d.AziendaA, "categorie", [new DatiCategoria(2, "A / B / C", "A")]);
         Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
-        Assert.False(await _f.LeggiAsync(db => db.CategorieArticolo.IgnoreQueryFilters().AnyAsync(x => x.Nome == "A")));
+        Assert.Empty(await Tutte(d.AziendaA));
     }
 
     [Fact]
@@ -83,8 +113,10 @@ public class ImportazioneCategorieTests(PostgresFixture pg) : IAsyncLifetime
         var d = await _f.CreaDueAziendeAsync();
         var op = d.OperatoreA();
         Assert.Equal(HttpStatusCode.Forbidden, (await op.GetAsync(Url(d.AziendaA, "categorie", "modello"))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await op.AnteprimaAsync(d.AziendaA, "categorie", Crea(Colonne, [["A"]]))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await op.ConfermaAsync(d.AziendaA, "categorie", [new DatiCategoria(2, "A")])).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await op.AnteprimaAsync(d.AziendaA, "categorie", Crea(Colonne, [["A", "A"]]))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await op.ConfermaAsync(d.AziendaA, "categorie", [new DatiCategoria(2, "A", "A")])).StatusCode);
     }
 }
 

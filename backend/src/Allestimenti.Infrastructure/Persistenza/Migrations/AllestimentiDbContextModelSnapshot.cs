@@ -615,6 +615,16 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                     b.Property<short>("Ordine")
                         .HasColumnType("smallint");
 
+                    b.Property<string>("Prefisso")
+                        .IsRequired()
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
+
+                    b.Property<long>("UltimoNumero")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreatoDaId");
@@ -623,7 +633,15 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
 
                     b.HasIndex("AziendaId", "CategoriaPadreId");
 
-                    b.ToTable("CategorieArticolo", (string)null);
+                    b.HasIndex(new[] { "AziendaId", "Prefisso" }, "UX_CategorieArticolo_Prefisso")
+                        .IsUnique();
+
+                    b.ToTable("CategorieArticolo", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CategorieArticolo_Prefisso", "\"Prefisso\" ~ '^[A-Z]{1,6}$'");
+
+                            t.HasCheckConstraint("CK_CategorieArticolo_UltimoNumero", "\"UltimoNumero\" BETWEEN 0 AND 9999999999");
+                        });
                 });
 
             modelBuilder.Entity("Allestimenti.Domain.Entita.Commessa", b =>

@@ -4,13 +4,13 @@ using Allestimenti.Infrastructure.Persistenza;
 
 namespace Allestimenti.Api.Funzionalita.Importazioni;
 
-public sealed record DatiArticolo(int Riga, string? Codice, string? Descrizione, string? DescrizioneEstesa, string? Tipo,
+public sealed record DatiArticolo(int Riga, string? Descrizione, string? DescrizioneEstesa, string? Tipo,
     string? Categoria, string? Unita, decimal? PrezzoListino, decimal? Costo, string? AliquotaIva, decimal? PesoKg,
     string? CodiceBarre, string? GestitoAMagazzino, decimal? ScortaMinima);
 
 /// <summary>
-/// Articoli, di norma ricopiati dall'esportazione di Odoo. Le categorie mancanti si creano alla conferma; le unità
-/// mancanti sono un errore.
+/// Articoli, di norma ricopiati dall'esportazione di Odoo. Categorie e unità mancanti sono un errore; il codice è
+/// assegnato alla conferma e ogni riga valida crea un articolo nuovo.
 /// </summary>
 public sealed class TracciatoArticoli : ITracciato<DatiArticolo>
 {
@@ -28,10 +28,11 @@ public sealed class TracciatoArticoli : ITracciato<DatiArticolo>
     public IReadOnlyList<ColonnaModello> Colonne => _colonne;
     public IReadOnlyList<string> Istruzioni { get; } =
     [
-        "Codice: obbligatorio, al massimo 30 caratteri. Un codice già presente non viene importato.",
+        "Il codice non si scrive: lo assegna l'app alla conferma, con il prefisso della categoria e nell'ordine delle righe.",
+        "Ogni riga valida crea un articolo nuovo: caricando di nuovo lo stesso file gli articoli si creano un'altra volta.",
         "Descrizione: obbligatoria, al massimo 200 caratteri.",
         "Tipo: Materiale, Servizio o Assieme. Se vuoto: Materiale.",
-        "Categoria: facoltativa; per una sottocategoria scrivi \"Categoria / Sottocategoria\". Quelle mancanti vengono create.",
+        "Categoria: obbligatoria; per una sottocategoria scrivi \"Categoria / Sottocategoria\". Deve esistere già: prima importa le categorie.",
         "Unità di misura: obbligatoria, la sigla di un'unità attiva dell'azienda.",
         "Prezzo di listino: obbligatorio. Costo: vuoto se sconosciuto (diverso da 0).",
         "Aliquota IVA: il codice dell'aliquota. Se vuoto: la predefinita.",
@@ -49,10 +50,9 @@ public sealed class TracciatoArticoli : ITracciato<DatiArticolo>
         await _categorie.CaricaAsync(db, ct);
         _colonne =
         [
-            new("Codice", "Codice", Obbligatoria: true, Formato: Formati.Testo),
             new("Descrizione", "Descrizione", Obbligatoria: true, Larghezza: 40),
             new("Tipo", "Tipo", Tipo: TipoColonna.Scelta, Scelte: Formati.Nomi<TipoArticolo>()),
-            new("CategoriaId", "Categoria", Larghezza: 30),
+            new("CategoriaId", "Categoria", Obbligatoria: true, Larghezza: 30),
             new("UnitaMisuraId", "Unità di misura", Obbligatoria: true, Formato: Formati.Testo,
                 Suggerimenti: [.. unita.Select(x => x.Sigla)]),
             new("PrezzoListino", "Prezzo di listino", Obbligatoria: true, Tipo: TipoColonna.Numero, Formato: "#,##0.00"),
@@ -69,7 +69,7 @@ public sealed class TracciatoArticoli : ITracciato<DatiArticolo>
 
     public List<ElementoLetto<DatiArticolo>> Costruisci(IReadOnlyList<RigaLetta> righe)
         => [.. righe.Select(r => new ElementoLetto<DatiArticolo>(
-            new DatiArticolo(r.Riga, r.Testo("Codice"), r.Testo("Descrizione"), r.Testo("DescrizioneEstesa"),
+            new DatiArticolo(r.Riga, r.Testo("Descrizione"), r.Testo("DescrizioneEstesa"),
                 r.Testo("Tipo"), r.Testo("CategoriaId"), r.Testo("UnitaMisuraId"), r.Numero("PrezzoListino"),
                 r.Numero("Costo"), r.Testo("AliquotaIvaId"), r.Numero("PesoKg"), r.Testo("CodiceBarre"),
                 r.Testo("GestitoAMagazzino"), r.Numero("ScortaMinima")),
@@ -79,7 +79,7 @@ public sealed class TracciatoArticoli : ITracciato<DatiArticolo>
 
 
     private ArticoloRequest Richiesta(DatiArticolo d, int? categoriaId) => new(
-        d.Codice!, d.Descrizione!, d.DescrizioneEstesa,
+        d.Descrizione!, d.DescrizioneEstesa,
         d.Tipo is null ? TipoArticolo.Materiale : Enum.TryParse<TipoArticolo>(d.Tipo, out var tipo) ? tipo : default,
         categoriaId, _unita.GetValueOrDefault(Formati.Chiave(d.Unita)), d.PrezzoListino, d.Costo,
         Formati.Pulito(d.AliquotaIva) is { } a ? _aliquote.GetValueOrDefault(Formati.Chiave(a)) : _predefinita,
@@ -95,38 +95,41 @@ public sealed class TracciatoArticoli : ITracciato<DatiArticolo>
         if (req.AliquotaIvaId == 0) motivi.Add(new Motivo(d.Riga, "AliquotaIvaId", "Aliquota IVA sconosciuta"));
 
         var percorso = CategorieImportate.Percorso(d.Categoria);
-        if (percorso.Length > 0 && !CategorieImportate.Valido(percorso))
-            motivi.Add(new Motivo(d.Riga, "CategoriaId", CategorieImportate.ErrorePercorso));
+        if (ErroreCategoria(percorso) is { } errore) motivi.Add(new Motivo(d.Riga, "CategoriaId", errore));
         return motivi;
     }
 
-    public string? Avviso(DatiArticolo d)
-    {
-        var percorso = CategorieImportate.Percorso(d.Categoria);
-        return percorso.Length > 0 && !_categorie.Esiste(percorso)
-            ? $"La categoria \"{string.Join(" / ", percorso)}\" verrà creata"
-            : null;
-    }
+    private string? ErroreCategoria(string[] percorso)
+        => percorso.Length == 0 ? "Categoria: obbligatoria"
+            : !CategorieImportate.Valido(percorso) ? CategorieImportate.ErrorePercorso
+            : _categorie.Id(percorso) is null
+                ? $"La categoria \"{string.Join(" / ", percorso)}\" non esiste: importa prima le categorie"
+                : null;
 
-    public IEnumerable<string> Chiavi(DatiArticolo d)
-        => Formati.Chiavi(Formati.Pulito(d.Codice) is { } c ? "c:" + Formati.Chiave(c) : null);
+    // Senza codice nel file non si riconosce nessun articolo: ogni riga è nuova, anche con la stessa descrizione.
+    public IEnumerable<string> Chiavi(DatiArticolo d) => [];
 
-    public async Task<HashSet<string>> ChiaviEsistentiAsync(AllestimentiDbContext db, CancellationToken ct)
-        => [.. (await db.Articoli.Select(x => x.Codice).ToListAsync(ct)).Select(c => "c:" + Formati.Chiave(c))];
+    public Task<HashSet<string>> ChiaviEsistentiAsync(AllestimentiDbContext db, CancellationToken ct)
+        => Task.FromResult<HashSet<string>>([]);
 
-    public string Descrizione(DatiArticolo d) => $"{d.Codice} · {d.Descrizione}";
+    public string Descrizione(DatiArticolo d) => d.Descrizione ?? "";
 
-    public string ErroreUnicita => "Alcuni articoli o categorie sono stati creati nel frattempo: ricarica il file";
+    public string ErroreUnicita => "Alcuni articoli sono stati creati nel frattempo: ricarica il file";
 
     public async Task CreaAsync(IReadOnlyList<DatiArticolo> elementi, ContestoImportazione c, CancellationToken ct)
     {
-        _categorie.Ordine = await CategorieArticoloEndpoints.ProssimoOrdineAsync(c.Db, ct);
+        var righe = elementi.OrderBy(d => d.Riga)
+            .Select(d => (Dati: d, CategoriaId: _categorie.Id(CategorieImportate.Percorso(d.Categoria))!.Value))
+            .ToList();
+        // Un blocco di codici per categoria, sempre in ordine di Id: due importazioni non si bloccano a vicenda.
+        var codici = new Dictionary<int, Queue<string>>();
+        foreach (var gruppo in righe.GroupBy(x => x.CategoriaId).OrderBy(g => g.Key))
+            codici[gruppo.Key] = new(await c.Db.AssegnaAsync(c.Ctx.AziendaId, gruppo.Key, gruppo.Count(), ct));
 
-        foreach (var d in elementi)
+        foreach (var (d, categoriaId) in righe)
         {
-            var categoriaId = await _categorie.AssicuraAsync(CategorieImportate.Percorso(d.Categoria), c, ct);
             var req = Richiesta(d, categoriaId);
-            var x = new Articolo();
+            var x = new Articolo { Codice = codici[categoriaId].Dequeue() };
             ArticoliEndpoints.Applica(x, req, req.AliquotaIvaId!.Value);
             x.Firma(c.Ctx, true);
             c.Db.Articoli.Add(x);

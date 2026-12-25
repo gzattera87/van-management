@@ -6,47 +6,36 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Allestimenti.Api.Funzionalita;
-using Allestimenti.Api.Funzionalita.Importazioni;
 using Allestimenti.Domain;
 using Allestimenti.Domain.Contesto;
 using Allestimenti.Domain.Entita;
-using Allestimenti.Tests.Importazioni;
+using static Allestimenti.Tests.ArticoliDiProva;
 
 namespace Allestimenti.Tests;
 
 [Collection("pg")]
 public class ArticoliTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
     private AppFactory _f = null!;
     public async Task InitializeAsync() => _f = await AppFactory.CreaAsync(pg);
     public async Task DisposeAsync() => await _f.DisposeAsync();
 
-    private static string Gestione(int azienda, string percorso) => $"/api/v1/aziende/{azienda}/gestione/{percorso}";
     private static string Admin(int azienda, string percorso) => $"/api/v1/aziende/{azienda}/admin/{percorso}";
-    private static async Task<T> Leggi<T>(HttpResponseMessage r) => (await r.Content.ReadFromJsonAsync<T>(Json))!;
 
-    private static object Corpo(string codice, int unita, decimal prezzo = 10m, decimal? costo = null,
-        string tipo = "Materiale", int? categoria = null, int? aliquota = null, bool magazzino = false) => new
-    {
-        codice, descrizione = "Articolo " + codice, tipo, unitaMisuraId = unita, prezzoListino = prezzo, costo,
-        categoriaId = categoria, aliquotaIvaId = aliquota, gestitoAMagazzino = magazzino,
-    };
+    /// <summary>La categoria "Test" dell'azienda, creata alla prima richiesta.</summary>
+    private async Task<int> CategoriaTestAsync(HttpClient c, int azienda)
+        => await _f.LeggiAsync(db => db.CategorieArticolo.IgnoreQueryFilters()
+                .Where(x => x.AziendaId == azienda && x.Prefisso == "TEST").Select(x => (int?)x.Id).FirstOrDefaultAsync())
+            ?? (await c.CategoriaAsync(azienda, "Test", "TEST")).Id;
 
+    /// <summary>Un articolo con il codice voluto, come quelli precedenti alla numerazione automatica.</summary>
     private async Task<ArticoloDto> CreaAsync(HttpClient c, int azienda, string codice, decimal prezzo = 10m,
         decimal? costo = null, int? categoria = null)
     {
-        var r = await c.PostAsJsonAsync(Gestione(azienda, "articoli"),
-            Corpo(codice, await _f.UnitaIdAsync(azienda, "pz"), prezzo, costo, categoria: categoria));
-        Assert.Equal(HttpStatusCode.Created, r.StatusCode);
-        return await Leggi<ArticoloDto>(r);
-    }
-
-    private static async Task<CategoriaArticoloDto> CategoriaAsync(HttpClient c, int azienda, string nome, int? padre = null)
-    {
-        var r = await c.PostAsJsonAsync(Gestione(azienda, "categorie-articolo"), new { nome, categoriaPadreId = padre });
-        Assert.Equal(HttpStatusCode.Created, r.StatusCode);
-        return await Leggi<CategoriaArticoloDto>(r);
+        var a = await _f.ArticoloAsync(c, azienda, categoria ?? await CategoriaTestAsync(c, azienda), "Articolo " + codice,
+            prezzo, costo);
+        await _f.ImpostaCodiceAsync(a.Id, codice);
+        return a with { Codice = codice };
     }
 
     private static async Task<List<ArticoloDto>> Elenco(HttpClient c, int azienda, string query = "")
@@ -80,24 +69,6 @@ public class ArticoliTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal((decimal?)atteso, a.Margine);
     }
 
-    [Fact]
-    public async Task Codice_duplicato_409_anche_se_disattivato_e_libero_in_un_altra_azienda()
-    {
-        var d = await _f.CreaDueAziendeAsync();
-        var admin = d.AdminA();
-        var a = await CreaAsync(admin, d.AziendaA, "ABC");
-        var pz = await _f.UnitaIdAsync(d.AziendaA, "pz");
-
-        Assert.Equal(HttpStatusCode.Conflict,
-            (await admin.PostAsJsonAsync(Gestione(d.AziendaA, "articoli"), Corpo(" abc ", pz))).StatusCode);
-
-        await _f.SeedAsync(db => db.Articoli.IgnoreQueryFilters().Where(x => x.Id == a.Id)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Attivo, false)));
-        Assert.Equal(HttpStatusCode.Conflict,
-            (await admin.PostAsJsonAsync(Gestione(d.AziendaA, "articoli"), Corpo("ABC", pz))).StatusCode);
-
-        await CreaAsync(d.AdminB(), d.AziendaB, "ABC");
-    }
 
     [Theory]
     [InlineData("Servizio", true)]
@@ -108,7 +79,7 @@ public class ArticoliTests(PostgresFixture pg) : IAsyncLifetime
         var d = await _f.CreaDueAziendeAsync();
         var pz = await _f.UnitaIdAsync(d.AziendaA, "pz");
         var r = await d.AdminA().PostAsJsonAsync(Gestione(d.AziendaA, "articoli"),
-            Corpo("S", pz, tipo: tipo, magazzino: true));
+            Corpo("S", pz, await CategoriaTestAsync(d.AdminA(), d.AziendaA), tipo: tipo, magazzino: true));
         Assert.Equal(rifiutato ? HttpStatusCode.BadRequest : HttpStatusCode.Created, r.StatusCode);
     }
 
@@ -117,21 +88,22 @@ public class ArticoliTests(PostgresFixture pg) : IAsyncLifetime
     {
         var d = await _f.CreaDueAziendeAsync();
         var admin = d.AdminA();
-        var categoriaB = await CategoriaAsync(d.AdminB(), d.AziendaB, "Di B");
+        var categoriaB = await d.AdminB().CategoriaAsync(d.AziendaB, "Di B", "DIB");
         var aliquotaB = (await Aliquote(d.AdminB(), d.AziendaB))[0].Id;
         var diB = await CreaAsync(d.AdminB(), d.AziendaB, "B1");
         var pzA = await _f.UnitaIdAsync(d.AziendaA, "pz");
         var pzB = await _f.UnitaIdAsync(d.AziendaB, "pz");
+        var categoriaA = await CategoriaTestAsync(admin, d.AziendaA);
         var articoli = Gestione(d.AziendaA, "articoli");
 
         foreach (var corpo in new[]
                  {
-                     Corpo("A1", pzA, categoria: categoriaB.Id), Corpo("A2", pzB), Corpo("A3", pzA, aliquota: aliquotaB),
+                     Corpo("A1", pzA, categoriaB.Id), Corpo("A2", pzB, categoriaA), Corpo("A3", pzA, categoriaA, aliquota: aliquotaB),
                  })
             Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(articoli, corpo)).StatusCode);
 
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"{articoli}/{diB.Id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await admin.PutAsJsonAsync($"{articoli}/{diB.Id}", Corpo("x", pzA))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PutAsJsonAsync($"{articoli}/{diB.Id}", Corpo("x", pzA, categoriaA))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.DeleteAsync($"{articoli}/{diB.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await d.AdminB().GetAsync(articoli)).StatusCode);
         Assert.Empty(await Elenco(admin, d.AziendaA));
@@ -143,7 +115,7 @@ public class ArticoliTests(PostgresFixture pg) : IAsyncLifetime
         var d = await _f.CreaDueAziendeAsync();
         var op = d.OperatoreA();
         foreach (var percorso in new[]
-                 { "articoli", "articoli/cerca?q=a", "categorie-articolo", "tipi-lavorazione", "aliquote-iva" })
+                 { "articoli", "articoli/cerca?q=a", "articoli/simili?descrizione=abc", "categorie-articolo", "tipi-lavorazione", "aliquote-iva" })
         {
             var r = await op.GetAsync(Gestione(d.AziendaA, percorso));
             Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
@@ -179,7 +151,7 @@ public class ArticoliTests(PostgresFixture pg) : IAsyncLifetime
         var r = await admin.PostAsJsonAsync(Admin(d.AziendaA, "tipi-lavorazione"),
             new { nome = "Impianto elettrico", tariffaOraria = 48m, costoOrarioStandard = 26m });
         Assert.Equal(HttpStatusCode.Created, r.StatusCode);
-        var nuova = await Leggi<TipoLavorazioneDto>(r);
+        var nuova = await r.Leggi<TipoLavorazioneDto>();
         Assert.Equal((48m, 26m, true), (nuova.TariffaOraria, nuova.CostoOrarioStandard, nuova.Attivo));
 
         var diB = await LavorazioneAsync(d.AziendaB, "Montaggio");
@@ -226,14 +198,14 @@ public class ArticoliTests(PostgresFixture pg) : IAsyncLifetime
     {
         var d = await _f.CreaDueAziendeAsync();
         var admin = d.AdminA();
-        var impianto = await CategoriaAsync(admin, d.AziendaA, "Impianto elettrico");
-        var cavi = await CategoriaAsync(admin, d.AziendaA, "Cavi", impianto.Id);
+        var impianto = await admin.CategoriaAsync(d.AziendaA, "Impianto elettrico", "ELETTR");
+        var cavi = await admin.CategoriaAsync(d.AziendaA, "Cavi", "CAVI", impianto.Id);
         var categorie = Gestione(d.AziendaA, "categorie-articolo");
 
         Assert.Equal(HttpStatusCode.BadRequest,
-            (await admin.PostAsJsonAsync(categorie, new { nome = "Terzo", categoriaPadreId = cavi.Id })).StatusCode);
+            (await admin.PostAsJsonAsync(categorie, new { nome = "Terzo", prefisso = "TER", categoriaPadreId = cavi.Id })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,
-            (await admin.PostAsJsonAsync(categorie, new { nome = "impianto ELETTRICO" })).StatusCode);
+            (await admin.PostAsJsonAsync(categorie, new { nome = "impianto ELETTRICO", prefisso = "IMP" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.DeleteAsync($"{categorie}/{impianto.Id}")).StatusCode);
 
         await CreaAsync(admin, d.AziendaA, "PADRE", categoria: impianto.Id);
@@ -258,9 +230,8 @@ public class ArticoliTests(PostgresFixture pg) : IAsyncLifetime
         var admin = d.AdminA();
         for (var i = 0; i < 25; i++) await CreaAsync(admin, d.AziendaA, $"Z-BAT{i:00}");
         await CreaAsync(admin, d.AziendaA, "BAT");
-        var pz = await _f.UnitaIdAsync(d.AziendaA, "pz");
-        await admin.PostAsJsonAsync(Gestione(d.AziendaA, "articoli"),
-            new { codice = "UM", descrizione = "Deumidità", tipo = "Materiale", unitaMisuraId = pz, prezzoListino = 1 });
+        await _f.ImpostaCodiceAsync((await _f.ArticoloAsync(admin, d.AziendaA, await CategoriaTestAsync(admin, d.AziendaA),
+            "Deumidità")).Id, "UM");
 
         async Task<List<ArticoloDto>> Cerca(string q)
             => (await admin.GetFromJsonAsync<List<ArticoloDto>>(Gestione(d.AziendaA, $"articoli/cerca?q={q}"), Json))!;
@@ -285,7 +256,7 @@ public class ArticoliTests(PostgresFixture pg) : IAsyncLifetime
     {
         var d = await _f.CreaDueAziendeAsync();
         var admin = d.AdminA();
-        var categoria = await CategoriaAsync(admin, d.AziendaA, "Cat");
+        var categoria = await admin.CategoriaAsync(d.AziendaA, "Cat", "CAT");
         var dentro = await CreaAsync(admin, d.AziendaA, "DENTRO", 12.40m, categoria: categoria.Id);
         var fuori = await CreaAsync(admin, d.AziendaA, "FUORI", 100m);
         var url = Gestione(d.AziendaA, "articoli/aggiorna-listino");
@@ -293,7 +264,7 @@ public class ArticoliTests(PostgresFixture pg) : IAsyncLifetime
             => new { categoriaId = categoria.Id, percentuale = 5, passo = 0.50, applica, impronta };
         async Task<decimal> Prezzo(int id) => (await Elenco(admin, d.AziendaA)).Single(x => x.Id == id).PrezzoListino;
 
-        var anteprima = await Leggi<AggiornamentoListinoDto>(await admin.PostAsJsonAsync(url, Richiesta(false)));
+        var anteprima = await (await admin.PostAsJsonAsync(url, Richiesta(false))).Leggi<AggiornamentoListinoDto>();
         Assert.Equal((13.00m, 1, false), (Assert.Single(anteprima.Righe).PrezzoNuovo, anteprima.Variati, anteprima.Applicato));
         Assert.Equal(12.40m, await Prezzo(dentro.Id));
 
@@ -303,7 +274,7 @@ public class ArticoliTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, conflitto.StatusCode);
         Assert.Equal(20m, await Prezzo(dentro.Id));
 
-        var nuova = await Leggi<AggiornamentoListinoDto>(await admin.PostAsJsonAsync(url, Richiesta(false)));
+        var nuova = await (await admin.PostAsJsonAsync(url, Richiesta(false))).Leggi<AggiornamentoListinoDto>();
         var esito = await admin.PostAsJsonAsync(url, Richiesta(true, nuova.Impronta));
         Assert.Equal(HttpStatusCode.OK, esito.StatusCode);
         Assert.Equal(21m, await Prezzo(dentro.Id));
@@ -319,7 +290,7 @@ public class ArticoliTests(PostgresFixture pg) : IAsyncLifetime
 
         var senza = await admin.PostAsJsonAsync(url, new { codice = "N4", descrizione = "Esente", percentuale = 0 });
         Assert.Equal(HttpStatusCode.BadRequest, senza.StatusCode);
-        Assert.True((await Leggi<JsonElement>(senza)).GetProperty("errors").TryGetProperty("natura", out _));
+        Assert.True((await senza.Leggi<JsonElement>()).GetProperty("errors").TryGetProperty("natura", out _));
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(url,
             new { codice = "5", descrizione = "IVA 5%", percentuale = 5, natura = "N4" })).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync(url,
@@ -327,11 +298,11 @@ public class ArticoliTests(PostgresFixture pg) : IAsyncLifetime
         var generica = await admin.PostAsJsonAsync(url,
             new { codice = "N2", descrizione = "Non soggetta", percentuale = 0, natura = "N2", riferimentoNormativo = "Art. 7" });
         Assert.Equal(HttpStatusCode.BadRequest, generica.StatusCode);
-        Assert.Contains("N2.1", (await Leggi<JsonElement>(generica)).GetProperty("errors").GetProperty("natura")[0].GetString());
+        Assert.Contains("N2.1", (await generica.Leggi<JsonElement>()).GetProperty("errors").GetProperty("natura")[0].GetString());
         var senzaRiferimento = await admin.PostAsJsonAsync(url,
             new { codice = "N5", descrizione = "Regime margine", percentuale = 0, natura = "N5" });
         Assert.Equal(HttpStatusCode.BadRequest, senzaRiferimento.StatusCode);
-        Assert.True((await Leggi<JsonElement>(senzaRiferimento)).GetProperty("errors").TryGetProperty("riferimentoNormativo", out _));
+        Assert.True((await senzaRiferimento.Leggi<JsonElement>()).GetProperty("errors").TryGetProperty("riferimentoNormativo", out _));
     }
 
     [Fact]
@@ -355,44 +326,6 @@ public class ArticoliTests(PostgresFixture pg) : IAsyncLifetime
         var diB = (await Aliquote(d.AdminB(), d.AziendaB))[0];
         Assert.Equal(HttpStatusCode.NotFound, (await admin.PutAsJsonAsync($"{url}/{diB.Id}",
             new { diB.Codice, diB.Descrizione, diB.Percentuale })).StatusCode);
-    }
-
-    [Fact]
-    public async Task Import_con_categorie_nuove_e_unita_sconosciuta()
-    {
-        var d = await _f.CreaDueAziendeAsync();
-        var ufficio = d.UfficioA();
-        await CreaAsync(ufficio, d.AziendaA, "GIA");
-        string[] colonne = ["Codice", "Descrizione", "Categoria", "Unità di misura", "Prezzo di listino"];
-        var file = FileExcelDiProva.Crea(colonne,
-        [
-            ["R1", "Stufa", "Riscaldamento", "pz", 100],
-            ["R2", "Tubo", "Riscaldamento / Tubi", "m", 5],
-            ["R3", "Raccordo", "riscaldamento/tubi", "PZ", 2],
-            ["R4", "Ignoto", null, "bancale", 2],
-            ["gia", "Doppione", null, "pz", 2],
-        ], "Articoli");
-
-        var anteprima = await ufficio.LeggiAnteprimaAsync<DatiArticolo>(d.AziendaA, "articoli", file);
-
-        Assert.Equal((3, 1, 1), (anteprima.Valide, anteprima.Errori, anteprima.GiaPresenti));
-        Assert.Contains("Riscaldamento", anteprima.Elementi[0].Avviso);
-        Assert.Equal(["Riga 5: Unità di misura sconosciuta"], anteprima.Elementi[3].Errori);
-        Assert.Empty(await ufficio.GetFromJsonAsync<List<CategoriaArticoloDto>>(Gestione(d.AziendaA, "categorie-articolo"), Json) ?? []);
-
-        var r = await ufficio.ConfermaAsync(d.AziendaA, "articoli", anteprima.Validi());
-        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
-
-        var categorie = (await ufficio.GetFromJsonAsync<List<CategoriaArticoloDto>>(
-            Gestione(d.AziendaA, "categorie-articolo"), Json))!;
-        Assert.Equal(["Riscaldamento", "Tubi"], categorie.Select(c => c.Nome));
-        Assert.Equal(categorie[0].Id, categorie[1].CategoriaPadreId);
-        var articoli = await Elenco(ufficio, d.AziendaA);
-        Assert.Equal(["GIA", "R1", "R2", "R3"], articoli.Select(a => a.Codice));
-        Assert.Equal((TipoArticolo.Materiale, "Riscaldamento / Tubi"), (articoli[3].Tipo, articoli[3].Categoria));
-
-        var modello = await ufficio.GetAsync(FileExcelDiProva.Url(d.AziendaA, "articoli", "modello"));
-        Assert.Equal(HttpStatusCode.OK, modello.StatusCode);
     }
 
     [Fact]

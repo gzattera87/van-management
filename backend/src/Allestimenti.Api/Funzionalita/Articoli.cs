@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -20,8 +21,10 @@ public record ArticoloDto(int Id, string Codice, string Descrizione, string? Des
     decimal? Margine, int AliquotaIvaId, decimal? PesoKg, string? CodiceBarre, bool GestitoAMagazzino,
     decimal? ScortaMinima, bool Attivo, decimal? Prezzo = null);
 
-/// <summary>Aliquota assente: la predefinita alla creazione, invariata in modifica.</summary>
-public record ArticoloRequest(string Codice, string Descrizione, string? DescrizioneEstesa, TipoArticolo Tipo,
+/// <summary>
+/// Aliquota assente: la predefinita alla creazione, invariata in modifica. Il codice non c'è: lo assegna il sistema.
+/// </summary>
+public record ArticoloRequest(string Descrizione, string? DescrizioneEstesa, TipoArticolo Tipo,
     int? CategoriaId, int UnitaMisuraId, decimal? PrezzoListino, decimal? Costo, int? AliquotaIvaId, decimal? PesoKg,
     string? CodiceBarre, bool GestitoAMagazzino = false, decimal? ScortaMinima = null, bool? Attivo = null);
 
@@ -29,8 +32,6 @@ public sealed class ArticoloValidator : AbstractValidator<ArticoloRequest>
 {
     public ArticoloValidator()
     {
-        RuleFor(x => x.Codice).NotEmpty().Must(s => s is null || s.Trim().Length <= 30)
-            .WithMessage("Il codice ha al massimo 30 caratteri");
         RuleFor(x => x.Descrizione).NotEmpty().MaximumLength(200);
         RuleFor(x => x.DescrizioneEstesa).MaximumLength(2000);
         RuleFor(x => x.Tipo).IsInEnum().WithMessage("Tipo non valido");
@@ -45,6 +46,9 @@ public sealed class ArticoloValidator : AbstractValidator<ArticoloRequest>
             .WithMessage("Solo i materiali si gestiscono a magazzino");
     }
 }
+
+public record ArticoloSimileDto(int Id, string Codice, string Descrizione, string? Categoria, decimal PrezzoListino,
+    bool Attivo);
 
 public record AggiornamentoListinoRequest(int? CategoriaId, decimal Percentuale, decimal Passo, bool Applica,
     string? Impronta = null);
@@ -71,7 +75,10 @@ public sealed class AggiornamentoListinoValidator : AbstractValidator<Aggiorname
 public static class ArticoliEndpoints
 {
     public const int MassimoRicerca = 20;
-    private const string CodiceDuplicato = "Esiste già un articolo con questo codice (anche tra i disattivati)";
+    public const int MassimoSimili = 10;
+    private const int MassimoParole = 8;
+    private const string CodiceDuplicato = "Il codice è stato assegnato nel frattempo: riprova";
+    private const string CategoriaMancante = "Scegli la categoria";
     private const string PrezziCambiati = "I prezzi sono cambiati dopo l'anteprima: ricalcola";
     private const decimal PrezzoMassimo = 9_999_999_999.99m;
 
@@ -134,6 +141,9 @@ public static class ArticoliEndpoints
             return trovati.Select(x => x with { Prezzo = prezzi[x.Id] }).ToList();
         });
 
+        // Mentre si scrive un nuovo articolo: avvisa dei possibili doppioni, disattivati compresi.
+        g.MapGet("/simili", SimiliAsync);
+
         g.MapGet("/{id:int}", async (int id, AllestimentiDbContext db, CancellationToken ct) =>
             await db.Articoli.AsNoTracking().Where(x => x.Id == id).Select(Dto(db)).FirstOrDefaultAsync(ct) is { } dto
                 ? Results.Ok(dto)
@@ -166,6 +176,43 @@ public static class ArticoliEndpoints
         });
 
         g.MapPost("/aggiorna-listino", AggiornaListinoAsync).Valida<AggiornamentoListinoRequest>();
+    }
+
+    /// <summary>Le parole di almeno 3 caratteri, senza ripetizioni, al massimo le prime 8.</summary>
+    internal static List<string> Parole(string? descrizione)
+        => [.. Regex.Split((descrizione ?? "").Normalize().ToLowerInvariant(), @"[^\p{L}\p{Nd}]+")
+            .Where(p => p.Length >= 3).Distinct().Take(MassimoParole)];
+
+    /// <summary>Simile è chi contiene almeno metà delle parole scritte, arrotondata per eccesso (design D11).</summary>
+    private static async Task<List<ArticoloSimileDto>> SimiliAsync(string? descrizione, AllestimentiDbContext db,
+        CancellationToken ct)
+    {
+        var parole = Parole(descrizione);
+        if (parole.Count == 0) return [];
+        // Solo lettere e cifre: nessun carattere jolly di LIKE da proteggere.
+        var modelli = parole.Select(p => $"%{p}%").ToArray();
+        var testo = string.Join(' ', parole);
+        var minimo = (parole.Count + 1) / 2;
+
+        var trovati = await db.Articoli.AsNoTracking()
+            .Select(x => new
+            {
+                Articolo = x,
+                Trovate = modelli.Count(m => EF.Functions.ILike(
+                    AllestimentiDbContext.SenzaAccenti(x.Descrizione), AllestimentiDbContext.SenzaAccenti(m))),
+            })
+            .Where(y => y.Trovate >= minimo)
+            .OrderByDescending(y => y.Trovate)
+            .ThenByDescending(y => EF.Functions.TrigramsSimilarity(
+                AllestimentiDbContext.SenzaAccenti(y.Articolo.Descrizione), AllestimentiDbContext.SenzaAccenti(testo)))
+            .ThenBy(y => y.Articolo.Codice)
+            .Take(MassimoSimili)
+            .Select(y => y.Articolo.Id)
+            .ToListAsync(ct);
+        var dati = await db.Articoli.AsNoTracking().Where(x => trovati.Contains(x.Id)).Select(Dto(db))
+            .ToDictionaryAsync(x => x.Id, ct);
+        return [.. trovati.Select(id => dati[id])
+            .Select(x => new ArticoloSimileDto(x.Id, x.Codice, x.Descrizione, x.Categoria, x.PrezzoListino, x.Attivo))];
     }
 
     private static async Task<IResult> AggiornaListinoAsync(AggiornamentoListinoRequest req, AllestimentiDbContext db,
@@ -216,7 +263,9 @@ public static class ArticoliEndpoints
         ContestoRichiesta ctx, CancellationToken ct)
     {
         var nuovo = x.Id == 0;
-        var codice = req.Codice.Trim();
+
+        // Obbligatoria; chi non l'ha mai avuta può restare senza.
+        if (req.CategoriaId is null && (nuovo || x.CategoriaId is not null)) return Esiti.Campo("categoriaId", CategoriaMancante);
 
         // I riferimenti devono essere dell'azienda; uno disattivato resta solo se era già quello dell'articolo.
         if (req.CategoriaId is { } categoria
@@ -229,16 +278,29 @@ public static class ArticoliEndpoints
             : x.AliquotaIvaId);
         if (!await db.AliquoteIva.AnyAsync(a => a.Id == aliquotaId && (a.Attivo || a.Id == x.AliquotaIvaId), ct))
             return Esiti.Campo("aliquotaIvaId", "Aliquota IVA non valida");
-        if (await db.Articoli.AnyAsync(a => a.Id != x.Id && a.Codice.ToLower() == codice.ToLower(), ct))
-            return Esiti.Conflitto(CodiceDuplicato);
         if (!req.GestitoAMagazzino && x.GestitoAMagazzino
             && await db.SaldiMagazzino.AnyAsync(s => s.ArticoloId == x.Id && s.Giacenza != 0, ct))
             return Esiti.Conflitto("La giacenza non è zero: azzerala prima di togliere la gestione a magazzino");
 
+        // Il codice si assegna per ultimo, nella stessa transazione del salvataggio: se qualcosa fallisce il numero non
+        // è consumato.
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         Applica(x, req, aliquotaId);
         x.Firma(ctx, nuovo);
-        if (nuovo) db.Articoli.Add(x);
+        if (nuovo)
+        {
+            try
+            {
+                x.Codice = (await db.AssegnaAsync(ctx.AziendaId, req.CategoriaId!.Value, 1, ct))[0];
+            }
+            catch (NumeratoreEsauritoException e)
+            {
+                return Esiti.Conflitto(e.Message);
+            }
+            db.Articoli.Add(x);
+        }
         if (await db.SalvaOConflittoAsync(CodiceDuplicato, ct) is { } conflitto) return conflitto;
+        await tx.CommitAsync(ct);
         var dto = await db.Articoli.AsNoTracking().Where(a => a.Id == x.Id).Select(Dto(db)).FirstAsync(ct);
         return nuovo ? Results.Created((string?)null, dto) : Results.Ok(dto);
     }
@@ -247,7 +309,6 @@ public static class ArticoliEndpoints
     internal static void Applica(Articolo x, ArticoloRequest req, int aliquotaId)
     {
         static string? Pulito(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
-        x.Codice = req.Codice.Trim();
         x.Descrizione = req.Descrizione.Trim();
         x.DescrizioneEstesa = Pulito(req.DescrizioneEstesa);
         x.Tipo = req.Tipo;

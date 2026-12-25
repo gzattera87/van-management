@@ -87,9 +87,17 @@ describe('ImportazionePage', () => {
     expect(el().querySelector('[data-testid="esito"]')?.textContent).toContain('1 unità di misura importata');
   });
 
+  it('avvisa che il codice degli articoli è assegnato alla conferma', async () => {
+    await monta('articoli');
+    const nota = el().querySelector('[data-testid="nota"]')?.textContent;
+    expect(nota).toContain('assegnato alla conferma');
+    expect(nota).toContain('importa prima le categorie');
+  });
+
   it('importa le categorie di articolo e torna alle categorie', async () => {
     await monta('categorie');
     expect(el().textContent).toContain('Importa categorie di articolo');
+    expect(el().querySelector('[data-testid="nota"]')?.textContent).toContain('prefisso');
     expect(pagina.elenco()).toBe('/gestione/categorie-articolo');
     await caricaAnteprima(anteprima([valido(2)]));
     servizio.conferma.mockResolvedValue({ creati: 1 });

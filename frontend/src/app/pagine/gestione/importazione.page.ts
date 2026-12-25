@@ -114,6 +114,9 @@ const ETICHETTE: Record<StatoElemento, { testo: string; colore: string }> = {
         <section>
           <h3>1. Scarica il modello</h3>
           <p>Compila il file con una riga per elemento: il foglio «Istruzioni» spiega formati e campi obbligatori.</p>
+          @if (info()?.nota; as nota) {
+            <p data-testid="nota">{{ nota }}</p>
+          }
           <ion-button
             fill="outline"
             [disabled]="!online() || occupato()"
