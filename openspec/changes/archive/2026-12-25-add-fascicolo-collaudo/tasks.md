@@ -1,7 +1,4 @@
-## 1. Preparazione
-
-- [ ] 1.1 Rivedere i modelli del design D2 con il tecnico delle pratiche e annotare data e correzioni
-- [ ] 1.2 Verificare se sono uscite circolari successive a ottobre 2026
+Le verifiche esterne (ex 1.1 e 1.2) sono passate al change `verifiche-fascicolo-collaudo`.
 
 ## 2. Backend
 
