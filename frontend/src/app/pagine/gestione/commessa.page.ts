@@ -19,6 +19,7 @@ import { scaricaFile } from '../../core/file';
 import { dataIt, euro, numero } from '../../core/formati';
 import { VeicoliService, type Veicolo } from '../../core/veicoli.service';
 import { FotoCommessaComponent } from '../../shared/foto-commessa.component';
+import { SceltaListinoComponent } from '../../shared/scelta-listino.component';
 import { PesoAllestimentoComponent } from '../../shared/peso-allestimento.component';
 import { Scheda } from '../../shared/scheda';
 
@@ -84,6 +85,7 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
     CommessaFatturazioneComponent,
     StatoPagamentiComponent,
     FotoCommessaComponent,
+    SceltaListinoComponent,
     CommessaFascicoloComponent,
     PesoAllestimentoComponent,
   ],
@@ -180,6 +182,11 @@ const AZIONI: Record<StatoCommessa, Azione[]> = {
             Km all'arrivo
             <input name="kmArrivo" inputmode="numeric" [(ngModel)]="km" />
           </label>
+          <app-scelta-listino
+            [valore]="dati.listinoId"
+            [disabilitato]="!c.listinoModificabile"
+            (cambiato)="dati.listinoId = $event"
+          />
           <label class="largo">
             Note per l'officina (le vede l'Operatore)
             <textarea name="noteOfficina" rows="2" maxlength="2000" [(ngModel)]="dati.noteOfficina"></textarea>
@@ -375,6 +382,7 @@ export class CommessaPage extends Scheda implements OnInit, ViewWillEnter {
     kmArrivo: null,
     noteInterne: null,
     noteOfficina: null,
+    listinoId: null,
     xmin: 0,
   };
   km = '';
@@ -435,6 +443,7 @@ export class CommessaPage extends Scheda implements OnInit, ViewWillEnter {
       kmArrivo: c.kmArrivo,
       noteInterne: c.noteInterne,
       noteOfficina: c.noteOfficina,
+      listinoId: c.listinoId,
       xmin: c.xmin,
     };
     this.km = c.kmArrivo === null ? '' : String(c.kmArrivo);

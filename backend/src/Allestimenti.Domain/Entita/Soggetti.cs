@@ -9,6 +9,8 @@ public enum StatoCliente : short { Potenziale = 1, Cliente = 2 }
 /// </summary>
 public class Soggetto : IDiAzienda, IConAudit, IConAutore
 {
+    /// <summary>Listino di vendita; null = prezzo base.</summary>
+    public int? ListinoId { get; set; }
     public const string Italia = "IT";
 
     public int Id { get; set; }

@@ -159,6 +159,8 @@ export interface Articolo {
   unitaMisuraId: number;
   unita: string;
   prezzoListino: number;
+  /** Solo dalla ricerca articoli: il prezzo nel listino richiesto. */
+  prezzo?: number | null;
   costo: number | null;
   /** Calcolato dal server; null se non disponibile. */
   margine: number | null;
@@ -170,7 +172,7 @@ export interface Articolo {
   attivo: boolean;
 }
 
-export type ArticoloInput = Omit<Articolo, 'id' | 'categoria' | 'unita' | 'margine'>;
+export type ArticoloInput = Omit<Articolo, 'id' | 'categoria' | 'unita' | 'margine' | 'prezzo'>;
 
 export interface CategoriaArticolo {
   id: number;

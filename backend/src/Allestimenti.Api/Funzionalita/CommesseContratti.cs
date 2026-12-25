@@ -5,13 +5,15 @@ namespace Allestimenti.Api.Funzionalita;
 
 /// <param name="PreventivoId">Obbligatorio per un Allestimento; un Intervento può nascere senza.</param>
 /// <param name="SoggettoId">Solo per un Intervento senza preventivo: con un preventivo il cliente è il suo.</param>
+/// <param name="ListinoId">Solo per un Intervento senza preventivo, come il cliente.</param>
 public record ApriCommessaRequest(TipoCommessa Tipo, int? PreventivoId = null, int? SoggettoId = null,
-    int? VeicoloId = null, string? Titolo = null, DateOnly? ArrivoPrevisto = null, DateOnly? ConsegnaPrevista = null);
+    int? VeicoloId = null, string? Titolo = null, DateOnly? ArrivoPrevisto = null, DateOnly? ConsegnaPrevista = null,
+    int? ListinoId = null);
 
 /// <summary>Dati generali; il cliente (il committente) non si cambia.</summary>
 public record CommessaRequest(string Titolo, int? VeicoloId = null, DateOnly? ArrivoPrevisto = null,
     DateOnly? ConsegnaPrevista = null, DateOnly? ArrivatoIl = null, int? KmArrivo = null, string? NoteInterne = null,
-    string? NoteOfficina = null, uint Xmin = 0);
+    string? NoteOfficina = null, uint Xmin = 0, int? ListinoId = null);
 
 /// <param name="ConfermaFasi">Serve per completare una commessa con fasi non ancora fatte.</param>
 /// <param name="ConfermaDocumenti">Serve per consegnare con documenti obbligatori del fascicolo ancora mancanti.</param>
@@ -52,7 +54,8 @@ public record CommessaDto(int Id, short Anno, int Numero, TipoCommessa Tipo, Sta
     string? NoteInterne, string? NoteOfficina, string? MotivoAnnullo, decimal CostoPreventivato,
     decimal RicavoPrevisto, decimal CostoBudget, decimal Margine, bool CostoParziale, List<int> VociSenzaCosto,
     decimal TotaleAcconti, decimal Saldo, bool ConfermaArchiviata, uint Xmin, List<VoceBudgetDto> Voci,
-    List<FaseDto> Fasi, List<AccontoDto> Acconti, List<VarianteDto> Varianti);
+    List<FaseDto> Fasi, List<AccontoDto> Acconti, List<VarianteDto> Varianti, int? ListinoId, string? Listino,
+    bool ListinoModificabile);
 
 public record CommessaElencoDto(int Id, short Anno, int Numero, TipoCommessa Tipo, StatoCommessa Stato, string Titolo,
     int SoggettoId, string Soggetto, string? Veicolo, DateOnly? ArrivoPrevisto, DateOnly? ConsegnaPrevista,

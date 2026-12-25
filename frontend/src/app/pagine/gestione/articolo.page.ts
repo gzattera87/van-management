@@ -149,7 +149,7 @@ import { UsatoInComponent } from './usato-in.component';
             </ion-item>
             <ion-item>
               <ion-input
-                label="Prezzo di listino (€)"
+                label="Prezzo base (€)"
                 labelPlacement="floating"
                 name="prezzoListino"
                 type="number"
@@ -351,7 +351,7 @@ export class ArticoloPage extends Scheda implements OnInit {
 
   /** Il prezzo suggerito dalla distinta, accettato dall'utente. */
   aggiornaListino(prezzoListino: number): Promise<void> {
-    return this.aggiornaCampo({ prezzoListino }, 'Listino aggiornato');
+    return this.aggiornaCampo({ prezzoListino }, 'Prezzo base aggiornato');
   }
 
   private async aggiornaCampo(modifica: Partial<ArticoloInput>, messaggio: string): Promise<void> {

@@ -23,7 +23,7 @@ public static class SoggettiEndpoints
     private static SoggettoDto Dto(Soggetto x) => new(x.Id, x.Forma, x.StatoCliente, x.Fornitore, x.Denominazione, x.Nome,
         x.Cognome, x.NomeCompleto, x.PartitaIva, x.IdPaese, x.CodiceFiscale, x.CodiceSdi, x.Pec, x.Email, x.Telefono,
         x.Via, x.Cap, x.Comune, x.Provincia, x.ConsegnaDiversa, x.ConsegnaVia, x.ConsegnaCap, x.ConsegnaComune,
-        x.ConsegnaProvincia, x.Origine, x.ProssimoContatto, x.Note, x.Attivo);
+        x.ConsegnaProvincia, x.Origine, x.ProssimoContatto, x.Note, x.Attivo, x.ListinoId);
 
     public static void MapSoggetti(this RouteGroupBuilder g)
     {
@@ -46,7 +46,7 @@ public static class SoggettiEndpoints
                     x.Denominazione, x.Nome, x.Cognome, x.NomeCompleto, x.PartitaIva, x.IdPaese, x.CodiceFiscale,
                     x.CodiceSdi, x.Pec, x.Email, x.Telefono, x.Via, x.Cap, x.Comune, x.Provincia, x.ConsegnaDiversa,
                     x.ConsegnaVia, x.ConsegnaCap, x.ConsegnaComune, x.ConsegnaProvincia, x.Origine, x.ProssimoContatto,
-                    x.Note, x.Attivo), ct);
+                    x.Note, x.Attivo, x.ListinoId), ct);
         });
 
         g.MapGet("/simili", SimiliAsync);
@@ -115,7 +115,11 @@ public static class SoggettiEndpoints
                 s => s.Id != x.Id && s.CodiceFiscale == codiceFiscale, ct) is { } conCodice)
             return GiaEsistente("Esiste già un soggetto con questo codice fiscale", conCodice);
 
+        if (await db.VerificaListinoAsync(req.ListinoId, x.ListinoId, ct) is { } errore) return errore;
+
         Applica(x, req);
+        // Fuori da Applica: l'importazione non ha il listino e non deve toglierlo.
+        x.ListinoId = req.ListinoId;
         x.Firma(ctx, nuovo);
         if (nuovo) db.Soggetti.Add(x);
         if (await db.SalvaOConflittoAsync(Duplicato, ct) is { } conflitto) return conflitto;

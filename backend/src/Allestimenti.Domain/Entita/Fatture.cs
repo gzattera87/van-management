@@ -12,6 +12,8 @@ public enum VersoScadenza : short { Incasso = 1, Pagamento = 2 }
 /// <summary>Fattura o nota di credito. Numero e XML esistono solo dall'emissione.</summary>
 public class Fattura : IDiAzienda, IConAudit, IConAutore
 {
+    /// <summary>Listino di vendita; null = prezzo base.</summary>
+    public int? ListinoId { get; set; }
     public int Id { get; set; }
     public int AziendaId { get; set; }
     public TipoFattura Tipo { get; set; } = TipoFattura.Fattura;
@@ -55,6 +57,8 @@ public class Fattura : IDiAzienda, IConAudit, IConAutore
 /// <summary>Riga con valori copiati: cambiare un'anagrafica non la altera. Lo Sconto e lo storno hanno importo negativo.</summary>
 public class RigaFattura : IConAudit
 {
+    /// <summary>L'articolo scelto; null sulle righe scritte a mano.</summary>
+    public int? ArticoloId { get; set; }
     public int Id { get; set; }
     public int FatturaId { get; set; }
     public TipoRigaFattura Tipo { get; set; } = TipoRigaFattura.Normale;

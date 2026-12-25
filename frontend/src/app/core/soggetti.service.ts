@@ -39,6 +39,8 @@ export interface SoggettoInput {
   prossimoContatto: string | null;
   note: string | null;
   attivo: boolean;
+  /** Listino di vendita proposto nei suoi nuovi documenti; null = prezzo base. */
+  listinoId: number | null;
 }
 
 export interface Soggetto extends SoggettoInput {
@@ -100,6 +102,7 @@ export type FornitoreArticoloInput = Pick<
 
 export function soggettoVuoto(statoCliente: StatoCliente | null, fornitore = false): SoggettoInput {
   return {
+    listinoId: null,
     forma: fornitore ? 'Azienda' : 'Privato',
     statoCliente,
     fornitore,

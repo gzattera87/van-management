@@ -23,6 +23,7 @@ import { RouterLink } from '@angular/router';
 import { IonButton, IonContent, IonText, type ViewWillEnter, type ViewWillLeave } from '@ionic/angular';
 
 import { dataIt, euro } from '../../core/formati';
+import { ListiniService } from '../../core/listini.service';
 import type { TipoLavorazione } from '../../core/modelli';
 import { etichettaNumero, PreventiviService, type Aliquota, type Preventivo } from '../../core/preventivi.service';
 import {
@@ -40,8 +41,10 @@ import {
   type Testata,
 } from '../../core/preventivo-editor';
 import { SalvataggioAutomatico } from '../../core/salvataggio-automatico';
+import { SoggettiService } from '../../core/soggetti.service';
 import { VeicoliService, type Veicolo } from '../../core/veicoli.service';
 import { CampoRicercaComponent, type Voce } from '../../shared/campo-ricerca/campo-ricerca.component';
+import { chiediRicalcolo, SceltaListinoComponent } from '../../shared/scelta-listino.component';
 import { PesoAllestimentoComponent } from '../../shared/peso-allestimento.component';
 import { Scheda } from '../../shared/scheda';
 
@@ -68,6 +71,7 @@ const SEQUENZA = ['quantita', 'prezzo', 'sconto'];
     CdkDragHandle,
     CampoRicercaComponent,
     PreventivoAzioniComponent,
+    SceltaListinoComponent,
     PesoAllestimentoComponent,
   ],
   templateUrl: './preventivo.page.html',
@@ -77,6 +81,12 @@ const SEQUENZA = ['quantita', 'prezzo', 'sconto'];
 export class PreventivoPage extends Scheda implements OnInit, ViewWillEnter, ViewWillLeave {
   private readonly api = inject(PreventiviService);
   private readonly apiVeicoli = inject(VeicoliService);
+  private readonly soggetti = inject(SoggettiService);
+  private readonly listini = inject(ListiniService);
+  /** Da mandare al prossimo salvataggio: l'utente ha chiesto i prezzi del nuovo listino. */
+  private ricalcola = false;
+  /** Vero dopo che si è lasciata la pagina: al primo ingresso legge già ngOnInit. */
+  private lasciata = false;
   private readonly pagina = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 
@@ -103,9 +113,12 @@ export class PreventivoPage extends Scheda implements OnInit, ViewWillEnter, Vie
   /** Articoli (id positivo) e lavorazioni (id negativo) nello stesso elenco. */
   readonly cercaVoce = async (q: string): Promise<Voce[]> => {
     const testo = q.toLowerCase();
-    const articoli = await this.api.cercaArticoli(q);
+    const articoli = await this.api.cercaArticoli(q, this.testata()!.listinoId);
     return [
-      ...articoli.map((a) => ({ id: a.id, etichetta: `${a.codice} · ${a.descrizione} · ${euro(a.prezzoListino)}` })),
+      ...articoli.map((a) => ({
+        id: a.id,
+        etichetta: `${a.codice} · ${a.descrizione} · ${euro(a.prezzo ?? a.prezzoListino)}`,
+      })),
       ...this.lavorazioni
         .filter((l) => l.nome.toLowerCase().includes(testo))
         .map((l) => ({ id: -l.id, etichetta: `Manodopera · ${l.nome} · ${euro(l.tariffaOraria)}/h` })),
@@ -130,10 +143,11 @@ export class PreventivoPage extends Scheda implements OnInit, ViewWillEnter, Vie
   ionViewWillEnter(): void {
     // La pagina resta in memoria: tornandoci si rilegge, se non ci sono modifiche in sospeso.
     const p = this.p();
-    if (p && !this.salvataggio.daSalvare) void this.ricarica();
+    if (this.lasciata && p && !this.salvataggio.daSalvare) void this.ricarica();
   }
 
   ionViewWillLeave(): void {
+    this.lasciata = true;
     void this.salvataggio.subito();
   }
 
@@ -142,6 +156,7 @@ export class PreventivoPage extends Scheda implements OnInit, ViewWillEnter, Vie
   }
 
   async ricarica(): Promise<void> {
+    this.ricalcola = false;
     await this.esegui(async () => {
       const p = await this.api.preventivo(Number(this.id()));
       this.salvataggio.azzera();
@@ -164,8 +179,16 @@ export class PreventivoPage extends Scheda implements OnInit, ViewWillEnter, Vie
   private async salva(): Promise<void> {
     const attuale = this.p()!;
     const sezioni = this.sezioni();
-    const inviato = fotografa(this.testata()!, sezioni, attuale.xmin);
-    const salvato = await this.api.salva(attuale.id, inviato.richiesta);
+    const ricalcola = this.ricalcola;
+    const inviato = fotografa(this.testata()!, sezioni, attuale.xmin, ricalcola);
+    this.ricalcola = false;
+    let salvato: Preventivo;
+    try {
+      salvato = await this.api.salva(attuale.id, inviato.richiesta);
+    } catch (e) {
+      this.ricalcola ||= ricalcola;
+      throw e;
+    }
     riportaSalvato(this.sezioni(), inviato, salvato);
     this.p.set(salvato);
     this.aggiorna();
@@ -190,7 +213,22 @@ export class PreventivoPage extends Scheda implements OnInit, ViewWillEnter, Vie
     t.veicoloId = null;
     this.cliente.set(v);
     this.modificato();
-    await this.esegui(() => this.caricaVeicoli(v.id));
+    await this.esegui(async () => {
+      await this.caricaVeicoli(v.id);
+      // Si propone il listino del nuovo cliente.
+      await this.cambiaListino(await this.listini.proposto((await this.soggetti.soggetto(v.id)).listinoId));
+    });
+  }
+
+  /** Se ci sono righe da articolo chiede se ricalcolarne i prezzi; altrimenti vale per le righe che si aggiungono. */
+  async cambiaListino(listinoId: number | null): Promise<void> {
+    const t = this.testata()!;
+    if (listinoId === t.listinoId) return;
+    const conArticoli = this.sezioni().some((s) => s.righe.some((r) => r.tipo === 'Articolo'));
+    const ricalcola = conArticoli && (await chiediRicalcolo(this.alert));
+    t.listinoId = listinoId;
+    this.ricalcola = ricalcola;
+    this.modificato();
   }
 
   // --- Righe ---
@@ -198,7 +236,10 @@ export class PreventivoPage extends Scheda implements OnInit, ViewWillEnter, Vie
   async scegliVoce(sezione: SezioneEditor, voce: Voce | null): Promise<void> {
     if (!voce) return;
     await this.esegui(async () => {
-      const proposta = await this.api.proposta(voce.id > 0 ? { articoloId: voce.id } : { tipoLavorazioneId: -voce.id });
+      const proposta = await this.api.proposta(
+        voce.id > 0 ? { articoloId: voce.id } : { tipoLavorazioneId: -voce.id },
+        this.testata()!.listinoId,
+      );
       this.aggiungi(sezione, rigaDaProposta(proposta), 'quantita');
     });
   }

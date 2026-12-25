@@ -9,6 +9,7 @@ public enum TipoAnagrafica
     Articolo,
     Soggetto,
     Veicolo,
+    ListinoVendita,
 }
 
 /// <summary>

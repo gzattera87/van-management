@@ -66,6 +66,10 @@ import { Scheda } from '../../shared/scheda';
       </ion-toolbar>
     </ion-header>
     <ion-content class="ion-padding">
+      <p data-testid="nota-listini">
+        L'aggiornamento cambia il prezzo base degli articoli: i prezzi impostati nei listini di vendita restano come
+        sono.
+      </p>
       <form (ngSubmit)="calcola()">
         <ion-list lines="full">
           <ion-item>

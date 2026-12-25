@@ -87,6 +87,8 @@ export interface Preventivo {
   commessaId?: number | null;
   /** Numero della commessa, per esempio "7/2027". */
   commessa?: string | null;
+  listinoId: number | null;
+  listino: string | null;
 }
 
 export interface PreventivoElenco {
@@ -133,6 +135,9 @@ export interface PreventivoRichiesta {
   condizioniPagamento: string | null;
   note: string | null;
   noteInterne: string | null;
+  listinoId: number | null;
+  /** Le righe da articolo prendono il prezzo del listino, ignorando quello inviato. */
+  ricalcolaPrezzi?: boolean;
   sezioni: {
     id: number | null;
     titolo: string | null;
@@ -174,6 +179,10 @@ export const etichettaNumero = (p: { numero: number; anno: number; revisione: nu
   `${p.numero}/${p.anno}${p.revisione ? ` rev. ${p.revisione}` : ''}`;
 
 /** Preventivi dell'azienda corrente. */
+/** Il server rifiuta un `listinoId` vuoto: per il prezzo base non si manda. */
+const perListino = (listinoId: number | null): Record<string, string> =>
+  listinoId === null ? {} : { listinoId: String(listinoId) };
+
 @Injectable({ providedIn: 'root' })
 export class PreventiviService {
   private readonly http = inject(HttpClient);
@@ -247,12 +256,16 @@ export class PreventiviService {
 
   // --- Scelte dell'editor ---
 
-  proposta(origine: { articoloId: number } | { tipoLavorazioneId: number }): Promise<RigaProposta> {
+  proposta(
+    origine: { articoloId: number } | { tipoLavorazioneId: number },
+    listinoId: number | null = null,
+  ): Promise<RigaProposta> {
     const [[k, v]] = Object.entries(origine);
-    return this.get<RigaProposta>(this.url('/riga'), { [k]: String(v) });
+    return this.get<RigaProposta>(this.url('/riga'), { [k]: String(v), ...perListino(listinoId) });
   }
-  cercaArticoli(q: string): Promise<Articolo[]> {
-    return this.get<Articolo[]>(this.azienda.url('gestione/articoli/cerca'), { q });
+  /** Il campo `prezzo` di ogni articolo è quello del listino. */
+  cercaArticoli(q: string, listinoId: number | null = null): Promise<Articolo[]> {
+    return this.get<Articolo[]>(this.azienda.url('gestione/articoli/cerca'), { q, ...perListino(listinoId) });
   }
   async lavorazioni(): Promise<TipoLavorazione[]> {
     const url = this.azienda.url('gestione/tipi-lavorazione');

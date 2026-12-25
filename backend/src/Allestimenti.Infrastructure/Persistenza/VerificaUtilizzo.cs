@@ -33,7 +33,12 @@ public sealed class VerificaUtilizzo(AllestimentiDbContext db) : IVerificaUtiliz
             || await RighePreventivo.AnyAsync(r => r.ArticoloId == id, ct)
             || await db.VociBudget.AnyAsync(v => v.ArticoloId == id, ct)
             || await db.MovimentiMagazzino.AnyAsync(m => m.ArticoloId == id, ct)
-            || await db.OrdiniFornitore.AnyAsync(o => o.Righe.Any(r => r.ArticoloId == id), ct),
+            || await db.OrdiniFornitore.AnyAsync(o => o.Righe.Any(r => r.ArticoloId == id), ct)
+            || await db.RigheFattura.AnyAsync(r => r.ArticoloId == id, ct),
+        TipoAnagrafica.ListinoVendita => await db.Soggetti.AnyAsync(x => x.ListinoId == id, ct)
+            || await db.Preventivi.AnyAsync(x => x.ListinoId == id, ct)
+            || await db.Commesse.AnyAsync(x => x.ListinoId == id, ct)
+            || await db.Fatture.AnyAsync(x => x.ListinoId == id, ct),
         TipoAnagrafica.TipoLavorazione => await db.DistinteBase
                 .AnyAsync(d => d.Fasi.Any(f => f.TipoLavorazioneId == id), ct)
             || await RighePreventivo.AnyAsync(r => r.TipoLavorazioneId == id, ct)

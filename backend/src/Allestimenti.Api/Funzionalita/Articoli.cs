@@ -18,7 +18,7 @@ namespace Allestimenti.Api.Funzionalita;
 public record ArticoloDto(int Id, string Codice, string Descrizione, string? DescrizioneEstesa, TipoArticolo Tipo,
     int? CategoriaId, string? Categoria, int UnitaMisuraId, string Unita, decimal PrezzoListino, decimal? Costo,
     decimal? Margine, int AliquotaIvaId, decimal? PesoKg, string? CodiceBarre, bool GestitoAMagazzino,
-    decimal? ScortaMinima, bool Attivo);
+    decimal? ScortaMinima, bool Attivo, decimal? Prezzo = null);
 
 /// <summary>Aliquota assente: la predefinita alla creazione, invariata in modifica.</summary>
 public record ArticoloRequest(string Codice, string Descrizione, string? DescrizioneEstesa, TipoArticolo Tipo,
@@ -90,10 +90,10 @@ public static class ArticoliEndpoints
             .FirstOrDefault(),
         x.UnitaMisuraId, db.UnitaMisura.Where(u => u.Id == x.UnitaMisuraId).Select(u => u.Sigla).First(),
         x.PrezzoListino, x.Costo, Listino.Margine(x.PrezzoListino, x.Costo), x.AliquotaIvaId, x.PesoKg, x.CodiceBarre,
-        x.GestitoAMagazzino, x.ScortaMinima, x.Attivo);
+        x.GestitoAMagazzino, x.ScortaMinima, x.Attivo, null);
 
     /// <summary>Gli articoli della categoria e delle sue sottocategorie.</summary>
-    private static IQueryable<Articolo> DellaCategoria(this IQueryable<Articolo> q, AllestimentiDbContext db, int? categoriaId)
+    internal static IQueryable<Articolo> DellaCategoria(this IQueryable<Articolo> q, AllestimentiDbContext db, int? categoriaId)
         => categoriaId is not { } id
             ? q
             : q.Where(x => x.CategoriaId == id
@@ -118,10 +118,10 @@ public static class ArticoliEndpoints
                 .PaginaAsync(p, Ordinamenti, Dto(db), ct));
 
         // Per i campi di scelta: prima il codice esatto, poi i codici che iniziano così.
-        g.MapGet("/cerca", async (string? q, AllestimentiDbContext db, CancellationToken ct) =>
+        g.MapGet("/cerca", async (string? q, int? listinoId, AllestimentiDbContext db, CancellationToken ct) =>
         {
             var testo = q?.Trim().ToLower() ?? "";
-            return await db.Articoli.AsNoTracking()
+            var trovati = await db.Articoli.AsNoTracking()
                 .Where(x => x.Attivo)
                 .CercaArticolo(db, q)
                 .OrderByDescending(x => x.Codice.ToLower() == testo)
@@ -130,6 +130,8 @@ public static class ArticoliEndpoints
                 .Take(MassimoRicerca)
                 .Select(Dto(db))
                 .ToListAsync(ct);
+            var prezzi = await PrezziVendita.CaricaAsync(db, listinoId, [.. trovati.Select(x => x.Id)], ct);
+            return trovati.Select(x => x with { Prezzo = prezzi[x.Id] }).ToList();
         });
 
         g.MapGet("/{id:int}", async (int id, AllestimentiDbContext db, CancellationToken ct) =>

@@ -114,17 +114,19 @@ public static partial class FattureEndpoints
         var righe = f.Righe.OrderBy(r => r.Ordine).ToList();
         var daTotalizzare = righe.Where(r => r.Tipo != TipoRigaFattura.Descrittiva)
             .Select(r => new RigaDaTotalizzare(r.PercentualeIva, r.NaturaIva, r.Importo)).ToList();
+        var righeModificabili = await RigheModificabiliAsync(db, f, ct);
         var riepilogo = CalcolatoreFattura.Totali(daTotalizzare).PerAliquota
             .Select(r => new RiepilogoIvaDto(r.Percentuale, r.Natura, r.Imponibile, r.Iva)).ToList();
         return new FatturaDto(f.Id, f.Tipo, f.Stato, f.Anno, f.Numero, f.NumeroStampato, f.Data, f.SoggettoId,
             soggetto.NomeCompleto, ClienteDto(cliente), f.CommessaId, commessa, f.FatturaOrigineId, f.Causale, f.Note,
             f.ModalitaPagamento, f.BolloVirtuale, BolloFattura.Suggerito(daTotalizzare), f.Imponibile, f.Iva, f.Totale,
             riepilogo, f.NomeFile, f.EmessaIl, f.CaricataIl, f.MotivoScarto, f.Stato == StatoFattura.Bozza,
-            await RigheModificabiliAsync(db, f, ct),
+            righeModificabili,
             [.. righe.Select(r => new RigaFatturaDto(r.Id, r.Tipo, r.Descrizione, r.UnitaMisura, r.Quantita, r.PrezzoUnitario,
                 r.ScontoPercento, r.AliquotaIvaId, r.PercentualeIva, r.NaturaIva, r.RiferimentoNormativo, r.Importo,
-                r.FatturaAccontoId))],
-            scadenze, note, origine, acconti, letto.Xmin);
+                r.FatturaAccontoId, r.ArticoloId))],
+            scadenze, note, origine, acconti, letto.Xmin, f.ListinoId, await db.NomeListinoAsync(f.ListinoId, ct),
+            righeModificabili);
     }
 
     /// <summary>Bozza libera, o a consuntivo: di una commessa senza preventivo, le cui righe non derivano da nulla.</summary>
@@ -162,20 +164,19 @@ public static partial class FattureEndpoints
         if (req.SoggettoId is not { } sid || !await db.Soggetti.AnyAsync(s => s.Id == sid && s.StatoCliente != null && s.Attivo, ct))
             return Esiti.Campo("soggettoId", "Cliente non valido");
         if (req.Righe is null or { Count: 0 }) return Esiti.Campo("righe", "Aggiungi almeno una riga");
+        if (await db.VerificaListinoAsync(req.ListinoId, null, ct) is { } nonValido) return nonValido;
         var oggi = await db.OggiAsync(azienda.Id, clock, ct);
-        var a = await db.Aziende.AsNoTracking().FirstAsync(x => x.Id == azienda.Id, ct);
         var f = new Fattura
         {
             Tipo = TipoFattura.Fattura, SoggettoId = sid, Data = req.Data ?? oggi, Causale = Pulito(req.Causale), Note = Pulito(req.Note),
-            ModalitaPagamento = req.ModalitaPagamento ?? "MP05", BolloVirtuale = req.BolloVirtuale,
+            ModalitaPagamento = req.ModalitaPagamento ?? "MP05", BolloVirtuale = req.BolloVirtuale, ListinoId = req.ListinoId,
         };
         f.Anno = (short)f.Data.Year;
-        if (await ApplicaRigheAsync(f, req.Righe, db, ct) is { } errore) return errore;
+        if (await ApplicaRigheAsync(f, req.Righe, db, ct, req.RicalcolaPrezzi) is { } errore) return errore;
         Ricalcola(f);
         f.Firma(ctx, true);
         db.Fatture.Add(f);
         if (await db.SalvaOConflittoAsync(Cambiata, ct) is { } conflitto) return conflitto;
-        _ = a;
         return Results.Created($"{f.Id}", await SchedaAsync(db, f.Id, ct));
     }
 
@@ -202,12 +203,19 @@ public static partial class FattureEndpoints
                     return Esiti.Campo("soggettoId", "Cliente non valido");
                 x.SoggettoId = sid;
             }
+            if (req.ListinoId != x.ListinoId)
+            {
+                if (await db.VerificaListinoAsync(req.ListinoId, x.ListinoId, ct) is { } nonValido) return nonValido;
+                x.ListinoId = req.ListinoId;
+            }
             if (req.Righe is { } righe)
             {
                 if (righe.Count == 0) return Esiti.Campo("righe", "Aggiungi almeno una riga");
-                if (await ApplicaRigheAsync(x, righe, db, ct) is { } errore) return errore;
+                if (await ApplicaRigheAsync(x, righe, db, ct, req.RicalcolaPrezzi) is { } errore) return errore;
             }
         }
+        else if (req.ListinoId != x.ListinoId)
+            return Esiti.Campo("listinoId", "Il listino di questa fattura è quello della commessa o della fattura d'origine");
         else if (req.Righe is not null)
             return Esiti.Campo("righe", "Le righe di questa fattura derivano dalla commessa o dalla fattura d'origine");
         Ricalcola(x);
@@ -220,14 +228,19 @@ public static partial class FattureEndpoints
     }
 
     /// <summary>Sostituisce le righe con quelle richieste, calcolando importi e copiando le aliquote. Null se va bene.</summary>
+    /// <param name="ricalcolaPrezzi">Le righe da articolo prendono il prezzo del listino della fattura.</param>
+    /// <param name="ammessi">Articoli accettati anche se disattivati: quelli già sul documento.</param>
     internal static async Task<IResult?> ApplicaRigheAsync(Fattura f, List<RigaFatturaRequest> richieste, AllestimentiDbContext db,
-        CancellationToken ct)
+        CancellationToken ct, bool ricalcolaPrezzi = false, IEnumerable<int?>? ammessi = null)
     {
         var aliquote = await db.AliquoteIva.AsNoTracking().Where(a => a.Attivo).ToDictionaryAsync(a => a.Id, ct);
         var predefinita = aliquote.Values.FirstOrDefault(a => a.Predefinita);
         var unita = await db.UnitaMisura.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.Sigla, ct);
         var articoliIds = richieste.Select(r => r.ArticoloId).OfType<int>().Distinct().ToList();
-        var articoli = await db.Articoli.AsNoTracking().Where(a => articoliIds.Contains(a.Id) && a.Attivo).ToDictionaryAsync(a => a.Id, ct);
+        var giaUsati = (ammessi ?? f.Righe.Select(r => r.ArticoloId)).OfType<int>().ToList();
+        var articoli = await db.Articoli.AsNoTracking()
+            .Where(a => articoliIds.Contains(a.Id) && (a.Attivo || giaUsati.Contains(a.Id))).ToDictionaryAsync(a => a.Id, ct);
+        var prezzi = await PrezziVendita.CaricaAsync(db, f.ListinoId, articoliIds, ct);
         var lavorazioniIds = richieste.Select(r => r.TipoLavorazioneId).OfType<int>().Distinct().ToList();
         var lavorazioni = await db.TipiLavorazione.AsNoTracking().Where(t => lavorazioniIds.Contains(t.Id) && t.Attivo)
             .ToDictionaryAsync(t => t.Id, ct);
@@ -249,7 +262,8 @@ public static partial class FattureEndpoints
                     if (!articoli.TryGetValue(aid, out var art)) return Esiti.Campo(Campo("articoloId"), "Articolo non valido");
                     descrizione ??= art.Descrizione;
                     um ??= unita.GetValueOrDefault(art.UnitaMisuraId);
-                    prezzo ??= art.PrezzoListino;
+                    prezzo = ricalcolaPrezzi ? prezzi[aid] : prezzo ?? prezzi[aid];
+                    riga.ArticoloId = aid;
                     aliquotaId ??= art.AliquotaIvaId;
                 }
                 else if (r.TipoLavorazioneId is { } tid)

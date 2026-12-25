@@ -120,11 +120,13 @@ public static partial class CommesseEndpoints
         if (veicoloId is { } vid && preventivo?.VeicoloId is null
             && !await db.Veicoli.AnyAsync(v => v.Id == vid && v.Attivo, ct))
             return Esiti.Campo("veicoloId", "Veicolo non valido");
+        if (preventivo is null && await db.VerificaListinoAsync(req.ListinoId, null, ct) is { } nonValido) return nonValido;
 
         var oggi = await db.OggiAsync(azienda.Id, clock, ct);
         var x = new Commessa
         {
             Anno = (short)oggi.Year, Tipo = req.Tipo, SoggettoId = soggettoId, VeicoloId = veicoloId,
+            ListinoId = preventivo is null ? req.ListinoId : preventivo.ListinoId,
             PreventivoId = preventivo?.Id, Titolo = Pulito(req.Titolo) ?? preventivo!.Oggetto,
             ArrivoPrevisto = req.ArrivoPrevisto, ConsegnaPrevista = req.ConsegnaPrevista,
         };
@@ -253,6 +255,16 @@ public static partial class CommesseEndpoints
                 return Esiti.Campo("veicoloId", "Una commessa avviata ha un veicolo");
         }
 
+        if (req.ListinoId != x.ListinoId)
+        {
+            if (x.PreventivoId is not null)
+                return Esiti.Conflitto("Il listino è quello del preventivo accettato: non si cambia");
+            if (await db.Fatture.AnyAsync(f => f.CommessaId == id, ct))
+                return Esiti.Conflitto("L'intervento ha già una fattura: il listino non si cambia");
+            if (await db.VerificaListinoAsync(req.ListinoId, x.ListinoId, ct) is { } nonValido) return nonValido;
+            x.ListinoId = req.ListinoId;
+        }
+
         x.Titolo = req.Titolo.Trim();
         x.VeicoloId = req.VeicoloId;
         x.ArrivoPrevisto = req.ArrivoPrevisto;
@@ -305,6 +317,8 @@ public static partial class CommesseEndpoints
             .Select(p => new VarianteDto(p.Id, p.Anno, p.Numero, p.Revisione, p.Stato, p.Oggetto, p.Imponibile))
             .ToListAsync(ct);
 
+        var listinoModificabile = x.PreventivoId is null && x.Stato != StatoCommessa.Annullata
+            && !await db.Fatture.AnyAsync(f => f.CommessaId == id, ct);
         var costoBudget = voci.Sum(v => v.Costo ?? 0);
         var acconti = rate.Sum(r => r.Importo);
         return new CommessaDto(x.Id, x.Anno, x.Numero, x.Tipo, x.Stato, x.SoggettoId, soggetto, x.VeicoloId, veicolo,
@@ -321,7 +335,7 @@ public static partial class CommesseEndpoints
                 f.FattaDaId is { } d ? nomi.GetValueOrDefault(d) : null, f.NonPrimaDel, f.EntroIl, f.DipendentePreferitoId,
                 f.DopoFaseId))],
             [.. rate.Select(r => new AccontoDto(r.Id, r.Descrizione, r.Percentuale, r.Importo, r.Evento, r.DataPrevista))],
-            varianti);
+            varianti, x.ListinoId, await db.NomeListinoAsync(x.ListinoId, ct), listinoModificabile);
     }
 
     internal static async Task<Dictionary<int, string>> NomiDipendentiAsync(AllestimentiDbContext db,

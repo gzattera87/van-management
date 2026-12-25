@@ -74,7 +74,7 @@ export class ArticoliPage implements ViewWillEnter {
     { chiave: 'tipo', titolo: 'Tipo', valore: (a) => a.tipo },
     { chiave: 'categoria', titolo: 'Categoria', valore: (a) => a.categoria ?? '' },
     { chiave: 'unita', titolo: 'Unità', valore: (a) => a.unita },
-    { chiave: 'prezzoListino', titolo: 'Listino', valore: (a) => euro(a.prezzoListino), ordinabile: true },
+    { chiave: 'prezzoListino', titolo: 'Prezzo base', valore: (a) => euro(a.prezzoListino), ordinabile: true },
     { chiave: 'costo', titolo: 'Costo', valore: (a) => (a.costo === null ? '—' : euro(a.costo)), ordinabile: true },
   ];
   readonly carica = (q: QueryElenco) => this.api.articoli(q);

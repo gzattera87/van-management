@@ -161,6 +161,7 @@ public static partial class PreventiviEndpoints
         var nuovo = new Preventivo
         {
             SoggettoId = x.SoggettoId, VeicoloId = x.VeicoloId, CommessaId = x.CommessaId, Oggetto = x.Oggetto, Rapido = x.Rapido, Data = oggi,
+            ListinoId = x.ListinoId,
             ValidoFino = oggi.AddDays(GiorniValidita), ScontoPercento = x.ScontoPercento,
             CondizioniPagamento = x.CondizioniPagamento, Note = x.Note, NoteInterne = x.NoteInterne,
             Sezioni =

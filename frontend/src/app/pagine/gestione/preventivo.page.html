@@ -71,6 +71,7 @@
             }
           </select>
         </label>
+        <app-scelta-listino [valore]="t.listinoId" [disabilitato]="!bozza()" (cambiato)="cambiaListino($event)" />
         <label>
           Data
           <input type="date" [(ngModel)]="t.data" (ngModelChange)="modificato()" />

@@ -227,6 +227,7 @@ export class ShellPage {
       if (admin) voce('/gestione/stipendi', 'Stipendi', 'menu-stipendi');
       if (this.azienda.gestione()) {
         voce('/gestione/articoli', 'Articoli', 'menu-articoli');
+        voce('/gestione/listini', 'Listini', 'menu-listini');
         voce('/gestione/magazzino', 'Magazzino', 'menu-magazzino');
         voce('/gestione/acquisti', 'Acquisti', 'menu-acquisti');
         voce('/gestione/configurazione', 'Configurazione', 'menu-configurazione');

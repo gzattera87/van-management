@@ -28,6 +28,7 @@ import {
   type SoggettoInput,
   type SoggettoSimile,
 } from '../../core/soggetti.service';
+import { SceltaListinoComponent } from '../../shared/scelta-listino.component';
 import { Scheda } from '../../shared/scheda';
 import { SoggettiSimiliComponent } from '../../shared/soggetti-simili.component';
 
@@ -59,6 +60,7 @@ import { VeicoliSoggettoComponent } from './veicoli-soggetto.component';
     IonToggle,
     IonButton,
     IonText,
+    SceltaListinoComponent,
     SoggettiSimiliComponent,
     ContattiSoggettoComponent,
     DiarioSoggettoComponent,
@@ -122,6 +124,11 @@ import { VeicoliSoggettoComponent } from './veicoli-soggetto.component';
                 <ion-select-option value="Cliente">Cliente</ion-select-option>
               </ion-select>
             </ion-item>
+            @if (f.statoCliente) {
+              <ion-item>
+                <app-scelta-listino [valore]="f.listinoId" (cambiato)="f.listinoId = $event" />
+              </ion-item>
+            }
             <ion-item>
               <ion-toggle name="fornitore" [(ngModel)]="f.fornitore" data-testid="campo-fornitore"
                 >Fornitore</ion-toggle

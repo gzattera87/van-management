@@ -15,9 +15,12 @@ public record SezionePreventivoRequest(List<RigaPreventivoRequest> Righe, int? I
 
 /// <summary>Il documento intero: l'ordine di sezioni e righe è quello degli elenchi. Gli importi li calcola il server.</summary>
 /// <param name="Xmin">Da rimandare al salvataggio: cambia a ogni modifica.</param>
+/// <param name="ListinoId">Null = prezzo base.</param>
+/// <param name="RicalcolaPrezzi">Le righe da articolo prendono il prezzo del listino, ignorando quello inviato.</param>
 public record PreventivoRequest(int SoggettoId, string Oggetto, int? VeicoloId = null, DateOnly? Data = null,
     DateOnly? ValidoFino = null, bool Rapido = false, decimal ScontoPercento = 0, string? CondizioniPagamento = null,
-    string? Note = null, string? NoteInterne = null, List<SezionePreventivoRequest>? Sezioni = null, uint Xmin = 0);
+    string? Note = null, string? NoteInterne = null, List<SezionePreventivoRequest>? Sezioni = null, uint Xmin = 0,
+    int? ListinoId = null, bool RicalcolaPrezzi = false);
 
 /// <param name="ConfermaScaduto">Serve per accettare un preventivo inviato con la validità passata.</param>
 public record AccettaRequest(DateOnly? Data = null, List<int>? SezioniSelezionate = null, bool ConfermaScaduto = false);
@@ -42,7 +45,7 @@ public record PreventivoDto(int Id, short Anno, int Numero, short Revisione, Sta
     string? Note, string? NoteInterne, decimal Imponibile, decimal Iva, decimal Totale, decimal CostoTotale,
     decimal Margine, bool CostoParziale, List<RiepilogoIva> Riepilogo, DateTimeOffset? InviatoIl, DateOnly? DecisoIl,
     string? MotivoRifiuto, uint Xmin, List<SezionePreventivoDto> Sezioni, List<RevisioneDto> Revisioni,
-    int? CommessaId = null, string? Commessa = null);
+    int? CommessaId = null, string? Commessa = null, int? ListinoId = null, string? Listino = null);
 
 public record PreventivoElencoDto(int Id, short Anno, int Numero, short Revisione, StatoPreventivo Stato, bool Scaduto,
     bool Rapido, DateOnly Data, DateOnly ValidoFino, int SoggettoId, string Soggetto, string? Veicolo, string Oggetto,

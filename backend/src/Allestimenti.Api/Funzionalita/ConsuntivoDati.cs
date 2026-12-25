@@ -28,6 +28,7 @@ public sealed class CaricatoreConsuntivo(AllestimentiDbContext db)
     private Dictionary<int, TipoLavorazione> _lavorazioni = [];
     private Dictionary<int, AliquotaIva> _aliquote = [];
     private Dictionary<int, string> _unita = [];
+    private Dictionary<(int ListinoId, int ArticoloId), decimal> _prezzi = [];
 
     public IReadOnlyDictionary<int, TipoLavorazione> Lavorazioni => _lavorazioni;
 
@@ -58,6 +59,8 @@ public sealed class CaricatoreConsuntivo(AllestimentiDbContext db)
         var articoliIds = movimenti.Select(m => m.ArticoloId)
             .Concat(voci.SelectMany(g => g).Select(v => v.ArticoloId).OfType<int>()).Distinct().ToList();
         _articoli = await db.Articoli.AsNoTracking().Where(a => articoliIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, ct);
+        _prezzi = await PrezziVendita.DaListiniAsync(db,
+            [.. commesse.Select(c => c.ListinoId).OfType<int>().Distinct()], articoliIds, ct);
         _lavorazioni = await db.TipiLavorazione.AsNoTracking().ToDictionaryAsync(t => t.Id, ct);
         _aliquote = await db.AliquoteIva.AsNoTracking().ToDictionaryAsync(a => a.Id, ct);
         _unita = await db.UnitaMisura.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.Sigla, ct);
@@ -84,7 +87,7 @@ public sealed class CaricatoreConsuntivo(AllestimentiDbContext db)
             }
             else
             {
-                var proposta = Proposta(Cose(orePer[c.Id], movimentiPer[c.Id], esterniPer[c.Id]), 0);
+                var proposta = Proposta(Cose(orePer[c.Id], movimentiPer[c.Id], esterniPer[c.Id]), 0, c.ListinoId);
                 ricavo = residuo = proposta.Righe.Sum(r => r.Importo);
                 origine = OrigineRicavo.DaFatturare;
                 if (proposta.MinutiSenzaTariffa > 0)
@@ -138,23 +141,24 @@ public sealed class CaricatoreConsuntivo(AllestimentiDbContext db)
             [.. esterni]);
 
     /// <summary>
-    /// Le righe della fattura a consuntivo: materiali al listino corrente, ore alla tariffa della lavorazione, costi
+    /// Le righe della fattura a consuntivo: materiali al listino della commessa (o al prezzo base), ore alla tariffa della lavorazione, costi
     /// esterni con il ricarico. Usa le anagrafiche lette da <see cref="CaricaAsync"/>.
     /// </summary>
-    public ProposteFattura Proposta(DaFatturare cose, decimal ricaricoEsterni)
+    public ProposteFattura Proposta(DaFatturare cose, decimal ricaricoEsterni, int? listinoId)
     {
         var righe = new List<RigaFattura>();
         var senzaAliquota = 0;
         var senzaTariffa = 0;
         var predefinita = _aliquote.Values.FirstOrDefault(a => a.Predefinita);
 
-        void Riga(string descrizione, string? unita, decimal quantita, decimal prezzo, int? aliquotaId)
+        void Riga(string descrizione, string? unita, decimal quantita, decimal prezzo, int? aliquotaId,
+            int? articoloId = null)
         {
             var aliquota = aliquotaId is { } id ? _aliquote.GetValueOrDefault(id) : predefinita;
             if (aliquota is null) senzaAliquota++;
             righe.Add(new RigaFattura
             {
-                Tipo = TipoRigaFattura.Normale, Ordine = (short)righe.Count,
+                Tipo = TipoRigaFattura.Normale, Ordine = (short)righe.Count, ArticoloId = articoloId,
                 Descrizione = descrizione.Length > 1000 ? descrizione[..1000] : descrizione,
                 UnitaMisura = unita is { Length: > 10 } ? unita[..10] : unita,
                 Quantita = quantita, PrezzoUnitario = prezzo,
@@ -166,7 +170,9 @@ public sealed class CaricatoreConsuntivo(AllestimentiDbContext db)
 
         foreach (var (a, quantita) in cose.Materiali.Select(m => (_articoli[m.ArticoloId], m.Quantita))
                      .OrderBy(x => x.Item1.Codice, StringComparer.OrdinalIgnoreCase))
-            Riga(a.Descrizione, _unita.GetValueOrDefault(a.UnitaMisuraId), quantita, a.PrezzoListino, a.AliquotaIvaId);
+            Riga(a.Descrizione, _unita.GetValueOrDefault(a.UnitaMisuraId), quantita,
+                listinoId is { } l && _prezzi.TryGetValue((l, a.Id), out var prezzo) ? prezzo : a.PrezzoListino,
+                a.AliquotaIvaId, a.Id);
 
         foreach (var (tipo, minuti) in cose.Manodopera
                      .OrderBy(m => m.TipoLavorazioneId is { } t ? _lavorazioni[t].Ordine : short.MaxValue))

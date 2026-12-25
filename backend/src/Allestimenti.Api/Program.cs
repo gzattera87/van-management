@@ -134,6 +134,7 @@ gestione.MapScadenzario();
 gestione.MapGroup("/magazzino").MapMagazzino();
 gestione.MapGroup("/acquisti").MapAcquisti();
 gestione.MapGroup("/categorie-articolo").MapCategorieArticolo();
+gestione.MapGroup("/listini").MapListini();
 gestione.MapGroup("/tipi-lavorazione").MapTipiLavorazioneLettura();
 gestione.MapGroup("/aliquote-iva").MapAliquoteIvaLettura();
 gestione.MapGroup("/importazioni").MapImportazioni();

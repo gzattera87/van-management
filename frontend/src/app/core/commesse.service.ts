@@ -108,6 +108,10 @@ export interface Commessa {
   noteInterne: string | null;
   noteOfficina: string | null;
   motivoAnnullo: string | null;
+  listinoId: number | null;
+  listino: string | null;
+  /** Falso con un preventivo, con fatture o se annullata. */
+  listinoModificabile: boolean;
   costoPreventivato: number;
   ricavoPrevisto: number;
   costoBudget: number;
@@ -149,6 +153,7 @@ export interface DatiCommessa {
   kmArrivo: number | null;
   noteInterne: string | null;
   noteOfficina: string | null;
+  listinoId: number | null;
   xmin: number;
 }
 
@@ -160,6 +165,8 @@ export interface NuovaCommessa {
   titolo?: string | null;
   arrivoPrevisto?: string | null;
   consegnaPrevista?: string | null;
+  /** Ignorato se si apre da un preventivo: vale il suo. */
+  listinoId?: number | null;
 }
 
 export interface FaseRichiesta {
