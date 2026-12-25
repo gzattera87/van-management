@@ -89,6 +89,26 @@ export interface Preventivo {
   commessa?: string | null;
   listinoId: number | null;
   listino: string | null;
+  /** Invii per email, dal più recente. */
+  invii?: InvioPreventivo[];
+}
+
+export interface InvioPreventivo {
+  id: number;
+  inviatoIl: string;
+  destinatario: string;
+  oggetto: string;
+  inviatoDa: string | null;
+}
+
+/** Quello che la finestra di invio propone, prima di confermare. */
+export interface PropostaEmail {
+  destinatario: string;
+  oggetto: string;
+  testo: string;
+  /** Nome del file PDF. */
+  allegato: string;
+  postaConfigurata: boolean;
 }
 
 export interface PreventivoElenco {
@@ -236,6 +256,18 @@ export class PreventiviService {
   }
   duplica(id: number): Promise<Preventivo> {
     return this.post<Preventivo>(`/${id}/duplica`);
+  }
+
+  propostaEmail(id: number): Promise<PropostaEmail> {
+    return this.get<PropostaEmail>(this.url(`/${id}/email`));
+  }
+  spedisci(id: number, x: { destinatario: string; oggetto: string; testo: string }): Promise<InvioPreventivo> {
+    // 404 qui può voler dire che manca il PDF conservato: non è un problema di permessi.
+    return firstValueFrom(
+      this.http.post<InvioPreventivo>(this.url(`/${id}/email`), x, {
+        context: new HttpContext().set(IGNORA_404, true),
+      }),
+    );
   }
 
   async pdf(id: number): Promise<PdfPreventivo> {

@@ -21,7 +21,8 @@ env:
   # GCP_SERVICE_ACCOUNT, FIREBASE_PROJECT_ID, CORS_ORIGINS, R2_ENDPOINT, R2_BUCKET.
   # Segreti: NEON_DIRECT_CONNECTION (migrations, formato "Host=...;Database=...").
   # In Secret Manager: van-management-db-pooled (connection string pooled), van-management-bootstrap-email,
-  # van-management-r2-access-key-id, van-management-r2-secret-access-key.
+  # van-management-r2-access-key-id, van-management-r2-secret-access-key,
+  # van-management-chiave-posta (32 byte in base64: cifra le password di posta delle aziende).
 
 jobs:
   test:
@@ -76,4 +77,4 @@ jobs:
             --min-instances 0 --max-instances 2 \
             --cpu-boost \
             --set-env-vars "Firebase__ProjectId=${{ vars.FIREBASE_PROJECT_ID }},Cors__Origins__0=${{ vars.CORS_ORIGINS }},App__Url=${{ vars.CORS_ORIGINS }},Api__Url=$API_URL,Scheduler__Audience=$API_URL,Scheduler__ServiceAccount=van-management-scheduler@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com,Archivio__Provider=R2,Archivio__Endpoint=${{ vars.R2_ENDPOINT }},Archivio__Bucket=${{ vars.R2_BUCKET }}" \
-            --set-secrets "ConnectionStrings__Allestimenti=van-management-db-pooled:latest,Bootstrap__AdminEmail=van-management-bootstrap-email:latest,Archivio__AccessKeyId=van-management-r2-access-key-id:latest,Archivio__SecretAccessKey=van-management-r2-secret-access-key:latest"
+            --set-secrets "ConnectionStrings__Allestimenti=van-management-db-pooled:latest,Bootstrap__AdminEmail=van-management-bootstrap-email:latest,Archivio__AccessKeyId=van-management-r2-access-key-id:latest,Archivio__SecretAccessKey=van-management-r2-secret-access-key:latest,Posta__ChiaveCifratura=van-management-chiave-posta:latest"

@@ -22,6 +22,7 @@ public static partial class PreventiviEndpoints
         g.MapPost("/{id:int}/revisione", RevisioneAsync);
         g.MapPost("/{id:int}/duplica", DuplicaAsync);
         g.MapGet("/{id:int}/pdf", PdfAsync);
+        MapPosta(g);
     }
 
     private static IQueryable<Preventivo> AltreRevisioni(AllestimentiDbContext db, Preventivo x)

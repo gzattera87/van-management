@@ -236,8 +236,26 @@ Nomi allineati ai workflow in `.github/workflows/`.
 | `van-management-bootstrap-email` | email del primo amministratore e gestore della piattaforma |
 | `van-management-r2-access-key-id` | chiave del token R2 per l'app |
 | `van-management-r2-secret-access-key` | segreto del token R2 per l'app |
+| `van-management-chiave-posta` | chiave di 32 byte in base64 che cifra le password di posta (sotto) |
 
-Gli altri tre segreti si creano come quello del passo 10, con lo stesso permesso a `van-management-api`.
+**Chiave di cifratura della posta.** Va creata **prima** del merge che la usa, o il deploy fallisce. Si genera e si
+carica senza mostrarla:
+```powershell
+$byte = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($byte)
+$tmp = New-TemporaryFile
+Set-Content -Path $tmp -Value ([Convert]::ToBase64String($byte)) -NoNewline -Encoding ascii
+gcloud secrets create van-management-chiave-posta --replication-policy=user-managed --locations=$REGION --data-file=$($tmp.FullName)
+Remove-Item $tmp; Remove-Variable byte
+
+gcloud secrets add-iam-policy-binding van-management-chiave-posta `
+  --member="serviceAccount:$SA_API" --role="roles/secretmanager.secretAccessor"
+```
+Se la chiave si perde o si cambia, le aziende devono reinserire la password di posta nelle Impostazioni.
+In locale la chiave sta negli user-secrets del progetto API:
+`dotnet user-secrets set Posta:ChiaveCifratura <32 byte in base64> --project backend/src/Allestimenti.Api`.
+
+Gli altri segreti di R2 e l’email di bootstrap si creano come quello del passo 10, con lo stesso permesso a `van-management-api`.
 
 ## 12-bis. Archivio e backup: Cloudflare R2
 
