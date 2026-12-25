@@ -2,6 +2,7 @@ using System.Globalization;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Allestimenti.Infrastructure.Persistenza;
 
 namespace Allestimenti.Api.Funzionalita.Importazioni;
 
@@ -30,6 +31,7 @@ public static class MotoreImportazione
     /// </summary>
     public static AnteprimaDto<T> Stati<T>(ITracciato<T> t, IReadOnlyList<ElementoLetto<T>> elementi, HashSet<string> esistenti)
     {
+        t.Contesto([.. elementi.Select(e => e.Dati)]);
         var viste = new Dictionary<string, int>();
         var risultato = new List<ElementoAnteprima<T>>();
         foreach (var e in elementi)
@@ -96,6 +98,10 @@ public static class MotoreImportazione
             {
                 // Scrittura concorrente: la transazione si annulla alla dispose, nulla resta salvato.
                 return Esiti.Campo("elementi", t.ErroreUnicita);
+            }
+            catch (NumeratoreEsauritoException e)
+            {
+                return Esiti.Conflitto(e.Message);
             }
             catch (DbUpdateConcurrencyException)
             {

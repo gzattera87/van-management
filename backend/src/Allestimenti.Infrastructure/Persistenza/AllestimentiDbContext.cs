@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using Allestimenti.Domain;
 using Allestimenti.Domain.Contesto;
 using Allestimenti.Domain.Entita;
 
@@ -233,9 +234,17 @@ public class AllestimentiDbContext(
         // Nomi e codici unici senza distinguere le maiuscole e indici trigram di ricerca: SQL nella migration Articoli.
         b.Entity<CategoriaArticolo>(e =>
         {
-            e.ToTable("CategorieArticolo");
+            e.ToTable("CategorieArticolo", t =>
+            {
+                t.HasCheckConstraint("CK_CategorieArticolo_Prefisso", $"\"Prefisso\" ~ '{CodiceArticolo.Formato}'");
+                t.HasCheckConstraint("CK_CategorieArticolo_UltimoNumero",
+                    $"\"UltimoNumero\" BETWEEN 0 AND {CodiceArticolo.MassimoNumero}");
+            });
             e.Property(x => x.Id).UseIdentityByDefaultColumn();
             e.Property(x => x.Nome).HasMaxLength(60).IsRequired();
+            e.Property(x => x.Prefisso).HasMaxLength(CodiceArticolo.LunghezzaPrefisso).IsRequired();
+            e.Property(x => x.UltimoNumero).HasDefaultValue(0L);
+            e.HasIndex(x => new { x.AziendaId, x.Prefisso }, "UX_CategorieArticolo_Prefisso").IsUnique();
             e.HasAlternateKey(x => new { x.AziendaId, x.Id });
             e.HasOne<CategoriaArticolo>().WithMany()
                 .HasForeignKey(x => new { x.AziendaId, x.CategoriaPadreId }).HasPrincipalKey(c => new { c.AziendaId, c.Id })

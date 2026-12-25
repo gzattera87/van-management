@@ -228,24 +228,17 @@ public class SoggettiTests(PostgresFixture pg) : IAsyncLifetime
 
     // --- Fornitori degli articoli ---
 
-    private async Task<int> ArticoloAsync(HttpClient c, int azienda, string codice)
-    {
-        var r = await c.PostAsJsonAsync(Gestione(azienda, "articoli"), new
-        {
-            codice, descrizione = "Articolo " + codice, tipo = "Materiale",
-            unitaMisuraId = await _f.UnitaIdAsync(azienda, "pz"), prezzoListino = 100m, costo = 60m,
-        });
-        Assert.Equal(HttpStatusCode.Created, r.StatusCode);
-        return (await Leggi<ArticoloDto>(r)).Id;
-    }
+    private async Task<int> ArticoloAsync(HttpClient c, int azienda, int categoria, string descrizione)
+        => (await _f.ArticoloAsync(c, azienda, categoria, descrizione, 100m, 60m)).Id;
 
     [Fact]
     public async Task Un_solo_fornitore_preferito_ricerca_per_codice_e_costo_invariato()
     {
         var d = await _f.CreaDueAziendeAsync();
         var c = d.UfficioA();
-        var articolo = await ArticoloAsync(c, d.AziendaA, "BAT");
-        await ArticoloAsync(c, d.AziendaA, "ALTRO");
+        var categoria = (await c.CategoriaAsync(d.AziendaA, "Elettrico", "ELETTR")).Id;
+        var articolo = await ArticoloAsync(c, d.AziendaA, categoria, "Batteria");
+        await ArticoloAsync(c, d.AziendaA, categoria, "Altro");
         var nord = await CreaAsync(c, d.AziendaA, Azienda("Nord", stato: null, fornitore: true));
         var sud = await CreaAsync(c, d.AziendaA, Azienda("Sud", stato: null, fornitore: true));
         string Url(int soggetto) => Gestione(d.AziendaA, $"articoli/{articolo}/fornitori/{soggetto}");
@@ -270,7 +263,8 @@ public class SoggettiTests(PostgresFixture pg) : IAsyncLifetime
     {
         var d = await _f.CreaDueAziendeAsync();
         var c = d.UfficioA();
-        var articolo = await ArticoloAsync(c, d.AziendaA, "BAT");
+        var categoria = (await c.CategoriaAsync(d.AziendaA, "Elettrico", "ELETTR")).Id;
+        var articolo = await ArticoloAsync(c, d.AziendaA, categoria, "Batteria");
         var cliente = await CreaAsync(c, d.AziendaA, Azienda("Solo cliente"));
         var altrui = await CreaAsync(d.AdminB(), d.AziendaB, Azienda("Di B", stato: null, fornitore: true));
 

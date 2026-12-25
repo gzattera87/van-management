@@ -122,8 +122,8 @@ test('background: 2 minuti non bloccano, 10 sì; il modulo resta compilato', asy
   await apriMenu(page);
   await page.getByTestId('menu-articoli').click();
   await page.getByTestId('nuovo').click();
-  const codice = page.getByTestId('campo-codice').locator('input');
-  await codice.fill('ql');
+  const descrizione = page.getByTestId('campo-descrizione').locator('input');
+  await descrizione.fill('ql');
 
   await background(page, 2);
   await expect(blocco(page)).toHaveCount(0);
@@ -141,7 +141,7 @@ test('background: 2 minuti non bloccano, 10 sì; il modulo resta compilato', asy
   await autenticatore.verificaUtente(true);
   await page.getByTestId('blocco-sblocca').click();
   await expect(blocco(page)).toHaveCount(0);
-  await expect(codice).toHaveValue('ql');
+  await expect(descrizione).toHaveValue('ql');
 });
 
 test('dal blocco si può uscire; il nuovo accesso è libero', async ({ page }) => {

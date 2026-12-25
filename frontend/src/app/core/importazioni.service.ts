@@ -24,6 +24,8 @@ interface InfoAnagrafica {
   singolare: string;
   /** Le crea solo l'Amministratore, quindi solo lui le importa. */
   soloAmministratore?: boolean;
+  /** Cosa sapere prima di preparare il file. */
+  nota?: string;
 }
 
 export const ANAGRAFICHE: Record<Anagrafica, InfoAnagrafica> = {
@@ -38,10 +40,20 @@ export const ANAGRAFICHE: Record<Anagrafica, InfoAnagrafica> = {
     plurale: 'unità di misura importate',
     singolare: 'unità di misura importata',
   },
-  articoli: { titolo: 'articoli', plurale: 'articoli importati', singolare: 'articolo importato' },
+  articoli: {
+    titolo: 'articoli',
+    plurale: 'articoli importati',
+    singolare: 'articolo importato',
+    nota: "Il codice viene assegnato alla conferma: importa prima le categorie. Ricaricando lo stesso file gli articoli si creano un'altra volta.",
+  },
   clienti: { titolo: 'clienti', plurale: 'clienti importati', singolare: 'cliente importato' },
   fornitori: { titolo: 'fornitori', plurale: 'fornitori importati', singolare: 'fornitore importato' },
-  categorie: { titolo: 'categorie di articolo', plurale: 'categorie importate', singolare: 'categoria importata' },
+  categorie: {
+    titolo: 'categorie di articolo',
+    plurale: 'categorie importate',
+    singolare: 'categoria importata',
+    nota: "Ogni categoria e sottocategoria ha il suo prefisso, che diventa l'inizio del codice degli articoli.",
+  },
   'tipi-lavorazione': {
     titolo: 'tipi di lavorazione',
     plurale: 'tipi di lavorazione importati',

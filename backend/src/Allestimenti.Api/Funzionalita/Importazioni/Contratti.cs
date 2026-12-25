@@ -94,6 +94,10 @@ public interface ITracciato<TDati> : IModello
     string MotivoGiaPresente => MotoreImportazione.MotivoGiaPresente;
 
     List<ElementoLetto<TDati>> Costruisci(IReadOnlyList<RigaLetta> righe);
+    /// <summary>
+    /// Tutti gli elementi, prima di validarli uno per uno (in anteprima e in conferma): serve a chi deve cercare nel file.
+    /// </summary>
+    void Contesto(IReadOnlyList<TDati> elementi) { }
     /// <summary>Numeri di riga del file da cui viene l'elemento (il primo identifica l'elemento negli errori).</summary>
     int[] Righe(TDati dati);
     /// <summary>Errori delle regole dell'app (gli stessi validatori dei moduli), riga per riga.</summary>

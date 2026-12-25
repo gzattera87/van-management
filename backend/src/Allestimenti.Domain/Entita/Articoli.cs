@@ -16,6 +16,10 @@ public class CategoriaArticolo : IDiAzienda, IConAudit, IConAutore
     public int? CategoriaPadreId { get; set; }
     public short Ordine { get; set; }
     public bool Attivo { get; set; } = true;
+    /// <summary>Inizio dei codici degli articoli, unico per azienda anche tra le disattivate (vedi <see cref="CodiceArticolo"/>).</summary>
+    public string Prefisso { get; set; } = "";
+    /// <summary>Ultimo numero assegnato a un codice: oltre lo 0 il prefisso non cambia più.</summary>
+    public long UltimoNumero { get; set; }
     public int? CreatoDaId { get; set; }
     public int? ModificatoDaId { get; set; }
     public DateTimeOffset CreatoIl { get; set; }

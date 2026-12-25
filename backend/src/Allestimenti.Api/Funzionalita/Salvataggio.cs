@@ -28,7 +28,12 @@ public static class Salvataggio
     /// Salva; una scrittura concorrente (indice unico violato o riga cambiata nel frattempo) risponde 409. Null se è
     /// andata bene.
     /// </summary>
-    public static async Task<IResult?> SalvaOConflittoAsync(this AllestimentiDbContext db, string duplicato, CancellationToken ct)
+    public static Task<IResult?> SalvaOConflittoAsync(this AllestimentiDbContext db, string duplicato, CancellationToken ct)
+        => db.SalvaOConflittoAsync(_ => duplicato, ct);
+
+    /// <param name="duplicato">Il messaggio in base al nome dell'indice unico violato.</param>
+    public static async Task<IResult?> SalvaOConflittoAsync(this AllestimentiDbContext db, Func<string?, string> duplicato,
+        CancellationToken ct)
     {
         try
         {
@@ -39,9 +44,9 @@ public static class Salvataggio
         {
             return Esiti.Conflitto("I dati sono cambiati nel frattempo: ricarica e riprova");
         }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)
         {
-            return Esiti.Conflitto(duplicato);
+            return Esiti.Conflitto(duplicato(pg.ConstraintName));
         }
     }
 }

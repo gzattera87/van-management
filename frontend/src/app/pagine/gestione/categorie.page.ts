@@ -12,6 +12,7 @@ import {
   IonItem,
   IonLabel,
   IonList,
+  IonNote,
   IonSelect,
   IonSelectOption,
   IonText,
@@ -39,6 +40,7 @@ import { Scheda } from '../../shared/scheda';
     IonTitle,
     IonContent,
     IonList,
+    IonNote,
     IonItem,
     IonLabel,
     IonInput,
@@ -79,6 +81,7 @@ import { Scheda } from '../../shared/scheda';
         @for (c of albero(); track c.id) {
           <ion-item [class.figlia]="c.categoriaPadreId !== null" data-testid="categoria">
             <ion-label>{{ c.nome }}</ion-label>
+            <ion-note slot="end" data-testid="prefisso">{{ c.prefisso }}</ion-note>
             @if (c.attivo) {
               <ion-button slot="end" fill="clear" (click)="modifica(c)" data-testid="modifica">Modifica</ion-button>
               <ion-button slot="end" fill="clear" color="danger" (click)="elimina(c)">Elimina</ion-button>
@@ -106,6 +109,27 @@ import { Scheda } from '../../shared/scheda';
               data-testid="campo-nome"
             />
           </ion-item>
+          <ion-item>
+            <ion-input
+              label="Prefisso del codice articolo"
+              labelPlacement="floating"
+              name="prefisso"
+              maxlength="6"
+              autocapitalize="characters"
+              [ngModel]="form.prefisso"
+              (ionInput)="scriviPrefisso($event)"
+              [readonly]="bloccato()"
+              required
+              data-testid="campo-prefisso"
+            />
+          </ion-item>
+          @if (bloccato()) {
+            <ion-item>
+              <ion-note data-testid="prefisso-bloccato"
+                >Il prefisso è già in un codice articolo e non si può più cambiare.</ion-note
+              >
+            </ion-item>
+          }
           <ion-item>
             <ion-select
               label="Sotto la categoria"
@@ -150,6 +174,7 @@ export class CategoriePage extends Scheda implements ViewWillEnter {
   readonly superiori = computed(() =>
     this.categorie().filter((c) => c.categoriaPadreId === null && c.attivo && c.id !== this.inModifica()?.id),
   );
+  readonly bloccato = computed(() => this.inModifica()?.prefissoModificabile === false);
   form: CategoriaInput = vuota();
 
   ionViewWillEnter(): Promise<boolean> {
@@ -163,13 +188,20 @@ export class CategoriePage extends Scheda implements ViewWillEnter {
 
   modifica(c: CategoriaArticolo): void {
     this.inModifica.set(c);
-    const { nome, categoriaPadreId, ordine, attivo } = c;
-    this.form = { nome, categoriaPadreId, ordine, attivo };
+    const { nome, prefisso, categoriaPadreId, ordine, attivo } = c;
+    this.form = { nome, prefisso, categoriaPadreId, ordine, attivo };
   }
 
   annulla(): void {
     this.inModifica.set(null);
     this.form = vuota();
+  }
+
+  /** Maiuscolo già mentre si scrive, come lo salva il server. */
+  scriviPrefisso(evento: Event): void {
+    const campo = evento.target as HTMLIonInputElement;
+    this.form.prefisso = String(campo.value ?? '').toUpperCase();
+    campo.value = this.form.prefisso;
   }
 
   async salva(): Promise<void> {
@@ -194,9 +226,9 @@ export class CategoriePage extends Scheda implements ViewWillEnter {
   }
 
   async riattiva(c: CategoriaArticolo): Promise<void> {
-    const { nome, categoriaPadreId, ordine } = c;
+    const { nome, prefisso, categoriaPadreId, ordine } = c;
     const riuscito = await this.esegui(async () => {
-      await this.api.salvaCategoria({ nome, categoriaPadreId, ordine, attivo: true }, c.id);
+      await this.api.salvaCategoria({ nome, prefisso, categoriaPadreId, ordine, attivo: true }, c.id);
     });
     if (riuscito) await this.ricarica();
   }
@@ -207,5 +239,5 @@ export class CategoriePage extends Scheda implements ViewWillEnter {
 }
 
 function vuota(): CategoriaInput {
-  return { nome: '', categoriaPadreId: null, attivo: true };
+  return { nome: '', prefisso: '', categoriaPadreId: null, attivo: true };
 }

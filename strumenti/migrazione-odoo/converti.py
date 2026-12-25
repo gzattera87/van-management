@@ -34,13 +34,15 @@ COLONNE = {
     "name": ["name", "nome", "nome prodotto", "product name"],
     "is_company": ["is a company", "e un'azienda", "e una azienda"],
     "company_type": ["company type", "tipo azienda", "tipologia azienda"],
-    "parent_id": ["related company", "azienda collegata", "parent_id/id", "parent_id/name"],
-    "customer_rank": ["customer rank", "rango cliente", "classificazione cliente"],
-    "supplier_rank": ["supplier rank", "vendor rank", "rango fornitore", "classificazione fornitore"],
+    "parent_id": ["related company", "azienda correlata", "azienda collegata", "parent_id/id", "parent_id/name"],
+    "customer_rank": ["customer rank", "livello cliente", "rango cliente", "classificazione cliente"],
+    "supplier_rank": ["supplier rank", "livello venditore", "vendor rank", "rango fornitore",
+                      "classificazione fornitore"],
     "vat": ["tax id", "partita iva", "p. iva", "partita iva/codice fiscale"],
     "l10n_it_codice_fiscale": ["codice fiscale"],
-    "l10n_it_pa_index": ["destination code", "codice destinatario", "codice univoco", "codice sdi", "pa index"],
-    "l10n_it_pec_email": ["pec e-mail", "pec e-mail address", "pec", "indirizzo pec", "e-mail pec"],
+    "l10n_it_pa_index": ["destination code", "destination code (sdi)", "codice destinatario (sdi)",
+                         "codice destinatario", "codice univoco", "codice sdi", "pa index"],
+    "l10n_it_pec_email": ["pec e-mail", "pec e-mail address", "pec", "indirizzo pec", "e-mail pec", "pec destinatario"],
     "email": ["email", "e-mail"],
     "phone": ["phone", "telefono"],
     "mobile": ["mobile", "cellulare"],
@@ -48,23 +50,27 @@ COLONNE = {
     "street2": ["street2", "via 2", "via2", "indirizzo 2"],
     "zip": ["zip", "cap"],
     "city": ["city", "citta", "comune"],
-    "state_id": ["state", "provincia", "stato/provincia", "state_id/code", "state_id/name", "provincia/codice provincia"],
+    "state_id": ["state", "provincia", "stato/provincia", "state_id/code", "state_id/name",
+                 "provincia/codice provincia"],
     "country_id": ["country", "paese", "nazione", "country_id/code", "country_id/name", "paese/codice paese"],
     "comment": ["notes", "note"],
     "default_code": ["internal reference", "riferimento interno"],
-    "description_sale": ["sales description", "descrizione di vendita", "descrizione vendita"],
-    "type": ["product type", "tipo prodotto", "detailed_type"],
-    "is_storable": ["track inventory", "tieni traccia dell'inventario", "traccia inventario"],
-    "bom_count": ["# bill of material", "numero distinte base", "n. distinta base"],
+    "description_sale": ["sales description", "descrizione vendite", "descrizione di vendita", "descrizione vendita"],
+    "type": ["product type", "tipologia prodotto", "tipo prodotto", "detailed_type"],
+    "is_storable": ["track inventory", "traccia magazzino", "tieni traccia dell'inventario", "traccia inventario"],
+    "bom_count": ["# bill of material", "n. distinta base", "numero distinte base"],
     "categ_id": ["product category", "categoria prodotto", "categ_id/complete_name", "category", "categoria"],
     "uom_id": ["unit of measure", "unita di misura", "unit", "unita", "uom_id/name"],
-    "list_price": ["sales price", "prezzo di vendita", "prezzo vendita", "lst_price", "public price", "prezzo pubblico"],
+    "list_price": ["sales price", "prezzo di vendita", "prezzo vendita", "lst_price", "public price",
+                   "prezzo pubblico"],
     "standard_price": ["cost", "costo"],
-    "taxes_id": ["customer taxes", "sales taxes", "imposte cliente", "imposte di vendita", "imposte sulle vendite",
+    "taxes_id": ["customer taxes", "sales taxes", "imposte vendite", "imposte cliente", "imposte di vendita",
+                 "imposte sulle vendite",
                  "taxes_id/name"],
     "weight": ["weight", "peso"],
     "barcode": ["barcode", "codice a barre"],
-    "qty_available": ["quantity on hand", "quantita a disposizione", "quantita disponibile", "quantita in magazzino"],
+    "qty_available": ["quantity on hand", "quantita giacenza fisica", "quantita a disposizione",
+                      "quantita disponibile", "quantita in magazzino"],
     "product_template_variant_value_ids": ["variant values", "valori variante"],
 }
 
@@ -90,7 +96,7 @@ PAESI = {
     "CZ": "czech republic|repubblica ceca|czechia|cechia", "SK": "slovacchia|slovakia", "HU": "ungheria|hungary",
     "RO": "romania", "BG": "bulgaria", "PT": "portogallo|portugal", "SE": "svezia|sweden", "DK": "danimarca|denmark",
     "NO": "norvegia|norway", "FI": "finlandia|finland", "IE": "irlanda|ireland", "LU": "lussemburgo|luxembourg",
-    "SM": "san marino", "VA": "holy see (vatican city state)|citta del vaticano", "MC": "monaco|principato di monaco",
+    "SM": "san marino", "VA": "holy see (vatican city state)|citta del vaticano|santa sede (stato citta del vaticano)", "MC": "monaco|principato di monaco",
     "GR": "grecia|greece", "CN": "cina|china", "US": "united states|stati uniti", "TR": "turkiye|turchia|turkey",
     "LT": "lituania|lithuania", "LV": "lettonia|latvia", "EE": "estonia", "MT": "malta", "CY": "cipro|cyprus",
 }
@@ -157,14 +163,23 @@ def leggi(percorso, colonne_extra):
         else:
             ignorate.append(str(intestazione))
     righe, senza_nome = [], []
+    multipli = {"taxes_id", "product_template_variant_value_ids"} & set(posizioni)
     for n, r in enumerate(tabella[1:], start=2):
         d = {t: r[i] if i < len(r) else None for t, i in posizioni.items()}
-        # Odoo aggiunge righe quasi vuote sotto un record con più valori collegati: non sono record.
+        # Un record con più imposte o valori di variante continua su righe che hanno solo quelli: si riuniscono.
+        piene = [i for i, v in enumerate(r) if testo_di(v)]
+        if righe and piene and all(i in {posizioni[c] for c in multipli} for i in piene):
+            for c in multipli:
+                if testo_di(d[c]):
+                    righe[-1][c] = ", ".join(x for x in (testo_di(righe[-1][c]), testo_di(d[c])) if x)
+            continue
         if testo_di(d.get("name")):
             righe.append({**d, "_riga": n, "_file": percorso.name})
         elif any(testo_di(v) for v in r):
             senza_nome.append(n)
     print(f"  {percorso.name}: {len(righe)} record" + (f"; colonne ignorate: {', '.join(ignorate)}" if ignorate else ""))
+    if righe and len(righe) % 80 == 0:
+        print(f"    ATTENZIONE: {len(righe)} record sono pagine intere di Odoo (80 righe): controlla di averli selezionati tutti")
     if senza_nome:
         elenco = ", ".join(map(str, senza_nome[:10])) + ("..." if len(senza_nome) > 10 else "")
         print(f"    attenzione: {len(senza_nome)} righe senza nome saltate (righe {elenco})")
@@ -247,6 +262,7 @@ def _lettere(parola, nome):
 
 def dividi_nome(completo, cf):
     """(nome, cognome, certo): certo se il codice fiscale conferma la divisione."""
+    completo = re.sub(r"(?i)^(sig\.ra|sig\.na|sig\.|sig|signora|signor|dott\.ssa|dott\.|ing\.|geom\.|avv\.)\s+(?=\S)", "", completo)
     parole = completo.replace(",", " ").split()
     if len(parole) == 1:
         return None, parole[0], False
@@ -450,15 +466,15 @@ def converti_soggetti(gruppi, mappa, rap):
 
 # --- Articoli ---------------------------------------------------------------------------------------------------------
 
-COLONNE_ARTICOLI = ["Codice", "Descrizione", "Tipo", "Categoria", "Unità di misura", "Prezzo di listino", "Costo",
+COLONNE_CATEGORIE = ["Categoria", "Prefisso"]
+COLONNE_ARTICOLI = ["Descrizione", "Tipo", "Categoria", "Unità di misura", "Prezzo di listino", "Costo",
                     "Aliquota IVA", "Peso kg", "Codice a barre", "Gestito a magazzino", "Scorta minima", "Descrizione estesa"]
-COLONNE_GIACENZE = ["Codice", "Descrizione", "Giacenza attuale", "Quantità contata", "Costo unitario"]
 COLONNE_UNITA = ["Sigla", "Descrizione", "Decimali"]
 
 
 def categoria(testo, r, rap, avvisate):
     parti = [p.strip().replace("/", "-") for p in re.split(r"\s+/\s+", testo or "") if p.strip()]
-    if parti and norma(parti[0]) in ("all", "tutti", "tutte", "tutto"):
+    if parti and norma(parti[0]) in ("all", "tutti", "tutte", "tutto", "goods", "beni"):
         parti = parti[1:]
     if len(parti) > 2:
         if testo not in avvisate:
@@ -466,6 +482,37 @@ def categoria(testo, r, rap, avvisate):
             avvisate.add(testo)
         parti = [parti[0], parti[-1]]
     return " / ".join(p[:60].strip() for p in parti) or None
+
+
+def righe_categorie(articoli, prefissi):
+    """(Categoria, Prefisso) delle categorie usate dagli articoli, le superiori prima: ognuna ha la sua riga."""
+    percorsi = {}
+    for a in articoli:
+        parti = a[2].split(" / ")
+        for livelli in range(1, len(parti) + 1):
+            percorso = " / ".join(parti[:livelli])
+            percorsi.setdefault(percorso.lower(), percorso)
+    ordinati = sorted(percorsi.values(), key=lambda p: (p.count(" / "), norma(p)))
+
+    righe, mancanti, usati, errori = [], [], {}, []
+    for percorso in ordinati:
+        prefisso = str(prefissi.get(norma(percorso)) or "").strip().upper()
+        if not prefisso:
+            mancanti.append(percorso)
+        elif not re.fullmatch(r"[A-Z]{1,6}", prefisso):
+            errori.append(f"\"{percorso}\": il prefisso \"{prefisso}\" non ha da 1 a 6 lettere dalla A alla Z")
+        elif prefisso in usati:
+            errori.append(f"\"{percorso}\" e \"{usati[prefisso]}\" hanno lo stesso prefisso {prefisso}")
+        else:
+            usati[prefisso] = percorso
+            righe.append([percorso, prefisso])
+    if mancanti:
+        elenco = ",\n".join(f"    {json.dumps(p, ensure_ascii=False)}: \"\"" for p in mancanti)
+        errori.insert(0, "mancano i prefissi di queste categorie. Copiali in mappa.json, sezione prefissi, e scrivi "
+                         f"per ognuna da 1 a 6 lettere diverse:\n{elenco}")
+    if errori:
+        raise Interrotto("\n".join(errori))
+    return righe
 
 
 def aliquota(testo, r, mappa, rap):
@@ -485,8 +532,9 @@ def aliquota(testo, r, mappa, rap):
 
 
 def converti_articoli(righe, presenti, mappa, rap):
-    articoli, giacenze, unita_nuove = [], [], {}
-    visti, avvisate = set(), set()
+    articoli, unita_nuove = [], {}
+    avvisate = set()
+    predefinita = categoria(mappa["categoria_predefinita"], {"_file": "mappa.json", "_riga": None}, rap, avvisate)
     tavola = {norma(n): s for s, nomi in UNITA.items() for n in nomi} | mappa["unita"]
     for r in righe:
         grezzo = " ".join(testo_di(r["name"]).split())
@@ -497,24 +545,6 @@ def converti_articoli(righe, presenti, mappa, rap):
         if variante:
             valori = [x.split(": ", 1)[-1].strip() for x in variante.split(",")]
             grezzo += f" ({', '.join(valori)})"
-
-        if not codice:
-            esterno = testo_di(r.get("id")) or ""
-            m = re.search(r"_(\d+)_[0-9a-f]+$", esterno)
-            codice = "OD-" + (m[1] if m else hashlib.sha1((esterno or grezzo).encode()).hexdigest()[:8])
-            rap.verifica(r, f"Senza riferimento interno: codice assegnato {codice}")
-        if len(codice) > 30:
-            rap.escludi(r, f"Codice \"{codice}\" oltre 30 caratteri")
-            continue
-        if codice.lower() in visti:
-            base, n = codice, 2
-            while f"{base}-{n}".lower() in visti:
-                n += 1
-            codice = f"{base}-{n}"
-            if len(codice) > 30:
-                rap.escludi(r, f"Codice \"{base}\" ripetuto e troppo lungo per distinguerlo")
-                continue
-            rap.verifica(r, f"Codice \"{base}\" già usato da un altro articolo: diventa \"{codice}\"")
 
         prezzo, costo, peso = (numero(r.get(c)) for c in ("list_price", "standard_price", "weight"))
         if prezzo is None:
@@ -528,6 +558,11 @@ def converti_articoli(righe, presenti, mappa, rap):
 
         iva, utilizzabile = aliquota(testo_di(r.get("taxes_id")), r, mappa, rap)
         if not utilizzabile:
+            continue
+
+        nome_categoria = categoria(testo_di(r.get("categ_id")), r, rap, avvisate) or predefinita
+        if not nome_categoria:
+            rap.escludi(r, "Senza categoria: assegnala in Odoo oppure indica categoria_predefinita in mappa.json")
             continue
 
         nome_unita = testo_di(r.get("uom_id"))
@@ -561,28 +596,31 @@ def converti_articoli(righe, presenti, mappa, rap):
             estesa = "\n".join(x for x in (descrizione, estesa) if x)
             descrizione = descrizione[:200].strip()
             rap.verifica(r, "Descrizione oltre 200 caratteri: il testo completo è nella descrizione estesa")
-        if estesa and len(estesa) > 2000:
-            estesa = estesa[:2000]
+        # Il codice lo assegna l'app: il riferimento di Odoo resta qui, per ritrovare l'articolo.
+        riferimento = f"Riferimento Odoo: {codice}" if codice else None
+        spazio = 2000 - (len(riferimento) + 1 if riferimento else 0)
+        if estesa and len(estesa) > spazio:
+            estesa = estesa[:spazio]
             rap.verifica(r, "Descrizione estesa oltre 2000 caratteri: troncata")
+        estesa = "\n".join(x for x in (estesa, riferimento) if x) or None
         barre = testo_di(r.get("barcode"))
         if barre and len(barre) > 30:
             rap.verifica(r, f"Codice a barre \"{barre}\" oltre 30 caratteri: tolto")
             barre = None
 
-        visti.add(codice.lower())
         # Costo 0 in Odoo vuol dire "mai compilato"; nell'app vuoto e 0 sono cose diverse.
         costo = arrotonda(costo, 4) if costo else None
         peso = arrotonda(peso, 3) if peso else None
-        articoli.append([codice, descrizione, tipo, categoria(testo_di(r.get("categ_id")), r, rap, avvisate), sigla,
-                         arrotonda(prezzo, 2), costo, iva, peso or None, barre, "Sì" if gestito else "No", None, estesa])
+        articoli.append([descrizione, tipo, nome_categoria, sigla, arrotonda(prezzo, 2), costo, iva, peso or None, barre,
+                         "Sì" if gestito else "No", None, estesa])
         if quantita:
             if not gestito:
-                rap.verifica(r, f"Giacenza {quantita} non riportata: nell'app è {tipo}, non gestito a magazzino")
+                rap.verifica(r, f"Giacenza {quantita} in Odoo: nell'app è {tipo}, non gestito a magazzino")
             elif quantita < 0:
-                rap.verifica(r, f"Giacenza negativa in Odoo ({quantita}): non riportata")
+                rap.verifica(r, f"Giacenza negativa in Odoo ({quantita}): contala")
             else:
-                giacenze.append([codice, descrizione, None, arrotonda(quantita, 3), costo])
-    return articoli, giacenze, list(unita_nuove.values())
+                rap.verifica(r, f"Giacenza {quantita} in Odoo: registrala con il modello dell'app dopo l'importazione")
+    return articoli, list(unita_nuove.values())
 
 
 # --- Scrittura --------------------------------------------------------------------------------------------------------
@@ -629,8 +667,8 @@ def trova(cartella, nome):
 
 def carica_mappa(percorso):
     dati = json.loads(percorso.read_text(encoding="utf-8")) if percorso.exists() else {}
-    return {s: {norma(k): v for k, v in dati.get(s, {}).items()} for s in ("unita", "iva", "paesi")} | {
-        "colonne": dati.get("colonne", {})}
+    return {s: {norma(k): v for k, v in dati.get(s, {}).items()} for s in ("unita", "iva", "paesi", "prefissi")} | {
+        "colonne": dati.get("colonne", {}), "categoria_predefinita": dati.get("categoria_predefinita")}
 
 
 def richiedi(presenti, campi, file):
@@ -663,28 +701,28 @@ def esegui(dati, mappa_file):
         raise Interrotto(f"In {dati} non ci sono file clienti, fornitori, contatti o prodotti (.xlsx o .csv).")
 
     soggetti = converti_soggetti(gruppi, mappa, rap)
-    articoli, giacenze, unita = [], [], []
+    articoli, unita = [], []
     if file_prodotti:
         righe, presenti = leggi(file_prodotti, mappa["colonne"])
-        richiedi(presenti, ["name", "default_code", "list_price", "uom_id"], file_prodotti.name)
+        richiedi(presenti, ["name", "list_price", "uom_id"], file_prodotti.name)
         for c in ("taxes_id", "standard_price", "categ_id", "type", "qty_available"):
             if c not in presenti:
                 print(f"    attenzione: manca la colonna {c}")
-        articoli, giacenze, unita = converti_articoli(righe, presenti, mappa, rap)
+        articoli, unita = converti_articoli(righe, presenti, mappa, rap)
+    # Prima di scrivere: con un prefisso mancante non deve restare un giro a metà.
+    categorie = righe_categorie(articoli, mappa["prefissi"])
 
     pronti = dati / "pronti"
     pronti.mkdir(exist_ok=True)
     scrivi(pronti, "0-unita-misura", "Unità di misura", COLONNE_UNITA, unita, rap)
     scrivi(pronti, "1-clienti", "Clienti", COLONNE_SOGGETTI, soggetti["clienti"], rap)
     scrivi(pronti, "2-fornitori", "Fornitori", COLONNE_SOGGETTI, soggetti["fornitori"], rap)
-    scrivi(pronti, "3-articoli", "Articoli", COLONNE_ARTICOLI, articoli, rap)
-    scrivi(pronti, "4-giacenze", "Giacenze", COLONNE_GIACENZE, giacenze, rap)
+    scrivi(pronti, "3-categorie", "Categorie", COLONNE_CATEGORIE, categorie, rap)
+    scrivi(pronti, "4-articoli", "Articoli", COLONNE_ARTICOLI, articoli, rap)
 
-    valore = sum((g[3] * g[4] for g in giacenze if g[4]), Decimal(0))
     libro = openpyxl.Workbook()
     libro.active.title = "Riepilogo"
-    righe = [*rap.riepilogo, ("Righe escluse", len(rap.esclusi)), ("Avvisi da verificare", len(rap.verifiche)),
-             ("Valore delle giacenze a costo", arrotonda(valore, 2))]
+    righe = [*rap.riepilogo, ("Righe escluse", len(rap.esclusi)), ("Avvisi da verificare", len(rap.verifiche))]
     scrivi_foglio(libro.active, ["File", "Righe"], righe)
     intestazione = ["File Odoo", "Riga", "Nome", "Motivo"]
     scrivi_foglio(libro.create_sheet("Esclusi"), intestazione, rap.esclusi)
