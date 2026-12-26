@@ -22,4 +22,4 @@
 ## 4. Deploy e verifica
 
 - [x] 4.1 Creare il segreto `van-management-chiave-posta` in Secret Manager e aggiungerlo a `--set-secrets` in `.github/workflows/backend.yml`; documentarlo in `docs/setup-firebase-gcp.md`
-- [ ] 4.2 In locale, configurare Gmail con una password per le app (la inserisce l'utente), spedire la prova e un preventivo a un proprio indirizzo; verificare PDF e CCN
+- [x] 4.2 In locale, configurare Gmail con una password per le app (la inserisce l'utente), spedire la prova e un preventivo a un proprio indirizzo; verificare PDF e CCN
