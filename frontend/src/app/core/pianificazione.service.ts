@@ -55,7 +55,11 @@ export interface FaseDaPianificare extends RifFase {
 export interface Persona {
   id: number;
   nome: string;
+  collaboratore: boolean;
 }
+
+/** "Paolo Neri (collaboratore)". */
+export const etichettaPersona = (p: Persona): string => (p.collaboratore ? `${p.nome} (collaboratore)` : p.nome);
 
 export interface OccupazionePersona {
   dipendenteId: number;

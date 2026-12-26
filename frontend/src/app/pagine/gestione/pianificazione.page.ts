@@ -12,6 +12,7 @@ import {
   etichettaGiorno,
   etichettaLavoro,
   etichettaMese,
+  etichettaPersona,
   giorniMese,
   giorniSettimana,
   lunediDi,
@@ -180,7 +181,8 @@ export class PianificazionePage extends Scheda implements ViewWillEnter {
   }
 
   nomePersona(id: number): string {
-    return this.persone().find((p) => p.id === id)?.nome ?? '';
+    const persona = this.persone().find((p) => p.id === id);
+    return persona ? etichettaPersona(persona) : '';
   }
 
   lavorativo(data: string): boolean {

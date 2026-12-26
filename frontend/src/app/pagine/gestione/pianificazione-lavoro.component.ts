@@ -8,6 +8,7 @@ import { formatoMinuti } from '../../core/ore.service';
 import {
   PianificazioneService,
   etichettaLavoro,
+  etichettaPersona,
   type LavoroInput,
   type LavoroPianificato,
   type Persona,
@@ -78,7 +79,7 @@ export interface Bozza {
         >Persona
         <select [(ngModel)]="dipendenteId" data-testid="lavoro-persona">
           @for (p of persone(); track p.id) {
-            <option [ngValue]="p.id">{{ p.nome }}</option>
+            <option [ngValue]="p.id">{{ etichetta(p) }}</option>
           }
         </select></label
       >
@@ -111,6 +112,7 @@ export class PianificazioneLavoroComponent extends Scheda {
   readonly chiuso = output<boolean>();
 
   readonly titolo = etichettaLavoro;
+  readonly etichetta = etichettaPersona;
   readonly formato = formatoMinuti;
   readonly dipendenteId = signal<number | null>(null);
   data = '';

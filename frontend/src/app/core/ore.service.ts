@@ -19,6 +19,9 @@ export const ETICHETTA_ASSENZA: Record<TipoAssenza, string> = {
   Altro: 'Altro',
 };
 
+/** L'assenza di un collaboratore: è sempre di tipo Altro. */
+export const ETICHETTA_INDISPONIBILE = 'Indisponibile';
+
 export const ETICHETTA_PERIODO: Record<StatoPeriodo, string> = {
   Aperto: 'Aperto',
   InVerifica: 'In verifica',

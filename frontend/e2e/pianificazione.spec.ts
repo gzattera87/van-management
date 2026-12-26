@@ -76,7 +76,7 @@ async function prepara(page: Page) {
       return r.fulfill({
         json: {
           passoMinuti: 15,
-          persone: [{ id: 10, nome: 'Luca Verdi' }],
+          persone: [{ id: 10, nome: 'Luca Verdi', collaboratore: true }],
           giorni: [
             {
               data: oggi(),
@@ -168,6 +168,7 @@ test("Si pianifica un lavoro, l'Operatore lo vede in agenda e registra le ore", 
   await page.getByTestId('lavoro-data').fill(oggi());
   await page.getByTestId('lavoro-ore').fill('2');
   await page.getByTestId('lavoro-salva').click();
+  await expect(page.getByTestId('persona-10')).toContainText('Collaboratore');
   await expect(page.getByTestId(`cella-10-${oggi()}`).getByTestId('lavoro')).toContainText('Camper Rossi');
   await expect(page.getByTestId('fase-da-pianificare')).toHaveCount(0);
 

@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { AziendaCorrenteService } from './azienda-corrente.service';
 import { nomeDaContentDisposition, type FileScaricato } from './file';
-import type { Pagina } from './modelli';
+import type { Pagina, RapportoPersona } from './modelli';
 
 export type StatoVoce = 'DaFare' | 'Richiesta' | 'Presente' | 'NonApplicabile';
 export type EsitoCollaudo = 'Superato' | 'DaIntegrare' | 'Respinto';
@@ -126,6 +126,7 @@ export interface NomeDipendente {
   id: number;
   nome: string;
   cognome: string;
+  rapporto: RapportoPersona;
 }
 
 /** Fascicolo di collaudo, modelli e peso dell'allestimento dell'azienda corrente. */

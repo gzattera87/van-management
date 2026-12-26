@@ -1,6 +1,6 @@
 import { Component, inject, signal, type OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AlertController, IonButton, IonContent, IonText, type ViewWillEnter } from '@ionic/angular';
 
 import { messaggioErroreApi } from '../../core/errori';
@@ -82,7 +82,7 @@ const DIMENSIONE = 50;
         @if (d.ultimaImportazione) {
           <p data-testid="ultima-importazione">Ultima importazione: {{ dataOra(d.ultimaImportazione) }}</p>
         }
-        <label class="cerca">Cerca <input type="search" [(ngModel)]="q" (change)="vai(1)" /></label>
+        <label class="cerca">Cerca <input type="search" [(ngModel)]="q" (change)="vai(1)" data-testid="cerca" /></label>
         @if (d.elementi.length) {
           <table>
             <thead>
@@ -176,7 +176,8 @@ export class FattureFornitoriPage implements OnInit, ViewWillEnter {
   readonly giorno = dataIt;
   readonly dataOra = dataOraIt;
 
-  q = '';
+  /** Il riepilogo dei collaboratori apre la pagina già filtrata sul fornitore. */
+  q = inject(ActivatedRoute).snapshot.queryParamMap.get('q') ?? '';
   form = this.formVuoto();
   rate: { data: string; importo: string }[] = [];
 

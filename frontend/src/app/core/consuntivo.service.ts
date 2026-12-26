@@ -44,6 +44,8 @@ export interface Consuntivo {
   margine: number;
   minutiPrevisti: number;
   minuti: number;
+  /** Ore di collaboratori pagati a corpo su questa commessa: contano nelle ore, non nel costo. */
+  minutiACorpo: number;
   parziale: boolean;
   mancanze: string[];
   residuo: number;
@@ -70,12 +72,15 @@ export interface DatiCosto {
   importo: number | null;
   fornitoreId: number | null;
   riferimento: string | null;
+  /** Compenso a corpo del collaboratore: il fornitore lo mette il server. */
+  collaboratoreId: number | null;
 }
 
 export interface CostoEsterno extends DatiCosto {
   id: number;
   importo: number;
   fornitore: string | null;
+  collaboratore: string | null;
 }
 
 export interface RifCommessa {

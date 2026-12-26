@@ -1,6 +1,6 @@
 import { Component, inject, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IonButton, IonContent, type ViewWillEnter } from '@ionic/angular';
+import { IonButton, IonContent, IonSelect, IonSelectOption, type ViewWillEnter } from '@ionic/angular';
 
 import { AnagraficheService } from '../../core/anagrafiche.service';
 import { messaggioErroreApi } from '../../core/errori';
@@ -9,15 +9,34 @@ import { Colonna, ElencoComponent } from '../../shared/elenco/elenco.component';
 
 @Component({
   selector: 'app-dipendenti',
-  imports: [IonContent, IonButton, RouterLink, ElencoComponent],
+  imports: [IonContent, IonButton, IonSelect, IonSelectOption, RouterLink, ElencoComponent],
   template: `
     <ion-content class="ion-padding">
-      <h1>Dipendenti</h1>
-      <ion-button routerLink="/gestione/dipendenti/nuovo" data-testid="nuovo">Nuovo dipendente</ion-button>
+      <h1>Dipendenti e collaboratori</h1>
+      <ion-button routerLink="/gestione/dipendenti/nuovo" data-testid="nuovo">Nuova persona</ion-button>
       <ion-button fill="outline" routerLink="/gestione/importa/dipendenti" data-testid="importa-excel">
         Importa da Excel
       </ion-button>
-      <app-elenco [colonne]="colonne" [carica]="carica" [collegamento]="collegamento" (riattiva)="riattiva($event)" />
+      <app-elenco
+        #elenco
+        [colonne]="colonne"
+        [carica]="carica"
+        [collegamento]="collegamento"
+        [parametriExtra]="filtri"
+        (riattiva)="riattiva($event)"
+      >
+        <ion-select
+          aria-label="Rapporto"
+          interface="popover"
+          data-testid="filtro-rapporto"
+          [value]="elenco.query().filtri?.['rapporto'] ?? ''"
+          (ionChange)="elenco.filtra('rapporto', $event.detail.value)"
+        >
+          <ion-select-option value="">Tutti i rapporti</ion-select-option>
+          <ion-select-option value="Dipendente">Dipendenti</ion-select-option>
+          <ion-select-option value="Collaboratore">Collaboratori</ion-select-option>
+        </ion-select>
+      </app-elenco>
     </ion-content>
   `,
 })
@@ -25,11 +44,17 @@ export class DipendentiPage implements ViewWillEnter {
   private readonly api = inject(AnagraficheService);
   private readonly elenco = viewChild.required<ElencoComponent<Dipendente>>(ElencoComponent);
 
+  readonly filtri = ['rapporto'] as const;
   readonly colonne: Colonna<Dipendente>[] = [
     { chiave: 'cognome', titolo: 'Cognome', valore: (d) => d.cognome, ordinabile: true },
     { chiave: 'nome', titolo: 'Nome', valore: (d) => d.nome, ordinabile: true },
     { chiave: 'email', titolo: 'Email', valore: (d) => d.email, ordinabile: true },
     { chiave: 'ruolo', titolo: 'Ruolo', valore: (d) => d.ruolo, ordinabile: true },
+    {
+      chiave: 'rapporto',
+      titolo: 'Rapporto',
+      valore: (d) => (d.soggetto ? `${d.rapporto} · ${d.soggetto}` : d.rapporto),
+    },
     { chiave: 'accesso', titolo: 'Accesso', valore: (d) => (d.collegato ? 'Collegato' : 'Non collegato') },
   ];
   readonly carica = (q: QueryElenco) => this.api.dipendenti(q);

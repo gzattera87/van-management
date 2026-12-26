@@ -119,6 +119,11 @@ export const routes: Routes = [
         canActivate: [soloAmministratore],
         loadComponent: () => import('./pagine/gestione/dipendenti.page').then((m) => m.DipendentiPage),
       },
+      {
+        path: 'gestione/collaboratori',
+        canActivate: [soloAmministratore],
+        loadComponent: () => import('./pagine/gestione/collaboratori.page').then((m) => m.CollaboratoriPage),
+      },
       { path: 'gestione/dipendenti/nuovo', canActivate: [soloAmministratore], loadComponent: dipendente },
       { path: 'gestione/dipendenti/:id', canActivate: [soloAmministratore], loadComponent: dipendente },
       {

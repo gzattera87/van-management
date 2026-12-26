@@ -163,6 +163,7 @@ admin.MapGroup("/prospetto-ore").MapProspettoOre();
 admin.MapGroup("/aliquote-iva").MapAliquoteIva();
 admin.MapGroup("/modelli-fascicolo").MapModelliFascicolo();
 admin.MapStipendi();
+admin.MapGroup("/collaboratori").MapCollaboratori();
 admin.MapPrevisioneConStipendi();
 
 app.Run();

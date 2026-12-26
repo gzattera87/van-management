@@ -157,7 +157,19 @@ public class AllestimentiDbContext(
             // Sentinel 8 (il default): un valore diverso, anche 0, arriva sempre al database (e al suo check).
             e.Property(x => x.OreGiornata).HasPrecision(4, 2).HasDefaultValue(8m).HasSentinel(8m);
             e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
-            e.ToTable(t => t.HasCheckConstraint("CK_Dipendenti_OreGiornata", "\"OreGiornata\" > 0 AND \"OreGiornata\" <= 24"));
+            e.Property(x => x.Rapporto).HasConversion<short>().HasDefaultValue(RapportoPersona.Dipendente)
+                .HasSentinel(RapportoPersona.Dipendente);
+            // Non unico: un fornitore può mandare più persone.
+            e.HasOne(x => x.Soggetto).WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.SoggettoId }).HasPrincipalKey(s => new { s.AziendaId, s.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Dipendenti_OreGiornata", "\"OreGiornata\" > 0 AND \"OreGiornata\" <= 24");
+                t.HasCheckConstraint("CK_Dipendenti_Rapporto", "\"Rapporto\" IN (1, 2)");
+                t.HasCheckConstraint("CK_Dipendenti_Collaboratore",
+                    "(\"Rapporto\" = 2) = (\"SoggettoId\" IS NOT NULL) AND (\"Rapporto\" = 1 OR \"Ruolo\" = 2)");
+            });
         });
 
         b.Entity<CostoDipendente>(e =>
@@ -1099,6 +1111,8 @@ public class AllestimentiDbContext(
             {
                 t.HasCheckConstraint("CK_CostiCommessa_Tipo", "\"Tipo\" IN (1, 2, 3)");
                 t.HasCheckConstraint("CK_CostiCommessa_Importo", "\"Importo\" > 0");
+                t.HasCheckConstraint("CK_CostiCommessa_Collaboratore",
+                    "\"CollaboratoreId\" IS NULL OR (\"Tipo\" = 1 AND \"FornitoreId\" IS NOT NULL)");
             });
             e.Property(x => x.Id).UseIdentityByDefaultColumn();
             e.Property(x => x.Tipo).HasConversion<short>();
@@ -1112,7 +1126,11 @@ public class AllestimentiDbContext(
             e.HasOne<Soggetto>().WithMany()
                 .HasForeignKey(x => new { x.AziendaId, x.FornitoreId }).HasPrincipalKey(s => new { s.AziendaId, s.Id })
                 .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany()
+                .HasForeignKey(x => new { x.AziendaId, x.CollaboratoreId }).HasPrincipalKey(d => new { d.AziendaId, d.Id })
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.CommessaId);
+            e.HasIndex(x => new { x.AziendaId, x.CollaboratoreId }).HasFilter("\"CollaboratoreId\" IS NOT NULL");
         });
 
         b.Entity<ConsuntivoCommessa>(e =>

@@ -122,7 +122,7 @@ public class PermessiTests(PostgresFixture pg) : IAsyncLifetime
         var d = await _f.CreaDueAziendeAsync();
         var corpo = await (await d.UfficioA().GetAsync(Rotte.Azienda(d.AziendaA, "gestione/dipendenti/nomi"))).LeggiAsync<List<JsonElement>>();
         Assert.Equal(3, corpo.Count);
-        Assert.All(corpo, x => Assert.Equal(["id", "nome", "cognome"], x.EnumerateObject().Select(p => p.Name)));
+        Assert.All(corpo, x => Assert.Equal(["id", "nome", "cognome", "rapporto"], x.EnumerateObject().Select(p => p.Name)));
     }
 }
 

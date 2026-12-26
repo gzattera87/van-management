@@ -8,6 +8,8 @@ export interface AziendaMe {
   registraOre: boolean;
   /** Cambia quando cambia il logo; null se l'azienda non ne ha uno. */
   logoVersione: string | null;
+  /** Lavora a partita IVA: niente ferie o malattia, solo indisponibilità. */
+  collaboratore?: boolean;
 }
 
 export interface Me {
@@ -46,6 +48,9 @@ export interface Pagina<T> {
 
 // --- Dipendenti ---
 
+/** Come è pagata la persona: assunta, oppure a partita IVA e collegata a un fornitore. */
+export type RapportoPersona = 'Dipendente' | 'Collaboratore';
+
 export interface Dipendente {
   id: number;
   nome: string;
@@ -57,9 +62,16 @@ export interface Dipendente {
   /** Collegato a un account (ha già fatto accesso con quell'email). */
   collegato: boolean;
   oreGiornata: number;
+  rapporto: RapportoPersona;
+  /** Fornitore che fattura il lavoro del collaboratore. */
+  soggettoId: number | null;
+  soggetto: string | null;
 }
 
-export type DipendenteInput = Pick<Dipendente, 'nome' | 'cognome' | 'email' | 'ruolo' | 'registraOre' | 'oreGiornata'>;
+export type DipendenteInput = Pick<
+  Dipendente,
+  'nome' | 'cognome' | 'email' | 'ruolo' | 'registraOre' | 'oreGiornata' | 'rapporto' | 'soggettoId'
+>;
 
 /** Costo orario aziendale in vigore dalla data indicata. */
 export interface Costo {

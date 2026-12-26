@@ -8,13 +8,15 @@ using Allestimenti.Infrastructure.Persistenza;
 namespace Allestimenti.Api.Funzionalita;
 
 public record DipendenteDto(int Id, string Nome, string Cognome, string Email, RuoloDipendente Ruolo, bool RegistraOre,
-    bool Attivo, bool Collegato, decimal OreGiornata);
+    bool Attivo, bool Collegato, decimal OreGiornata, RapportoPersona Rapporto, int? SoggettoId, string? Soggetto);
 
+/// <param name="Rapporto">Assente: Dipendente in creazione, quello attuale in modifica (un'app non aggiornata non lo cambia).</param>
+/// <param name="SoggettoId">Il fornitore a cui è collegato un collaboratore; per un dipendente si ignora.</param>
 public record DipendenteRequest(string Nome, string Cognome, string Email, RuoloDipendente Ruolo, bool RegistraOre,
-    decimal OreGiornata = 8m);
+    decimal OreGiornata = 8m, RapportoPersona? Rapporto = null, int? SoggettoId = null);
 
 /// <summary>Solo il nome: è quanto vede l'Ufficio, senza email né costi.</summary>
-public record NomeDipendenteDto(int Id, string Nome, string Cognome);
+public record NomeDipendenteDto(int Id, string Nome, string Cognome, RapportoPersona Rapporto);
 
 public record CostoDto(int Id, DateOnly Dal, decimal CostoOrario);
 public record CostoRequest(DateOnly? Dal, decimal? CostoOrario);
@@ -27,6 +29,7 @@ public sealed class DipendenteValidator : AbstractValidator<DipendenteRequest>
         RuleFor(x => x.Cognome).NotEmpty().MaximumLength(60);
         RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(256);
         RuleFor(x => x.Ruolo).IsInEnum();
+        RuleFor(x => x.Rapporto).IsInEnum().WithMessage("Rapporto non valido");
         RuleFor(x => x.OreGiornata).GreaterThan(0m).LessThanOrEqualTo(24m).WithMessage("Tra 0 e 24 ore")
             .PrecisionScale(4, 2, true).WithMessage("Al massimo 2 decimali");
     }
@@ -57,15 +60,15 @@ public static class DipendentiEndpoints
 
     public static void MapDipendenti(this RouteGroupBuilder g)
     {
-        g.MapGet("/", ([AsParameters] ParametriElenco p, AllestimentiDbContext db, CancellationToken ct) =>
+        g.MapGet("/", ([AsParameters] ParametriElenco p, RapportoPersona? rapporto, AllestimentiDbContext db,
+            CancellationToken ct) =>
             db.Dipendenti.AsNoTracking()
-                .Where(d => !p.SoloAttivi || d.Attivo)
+                .Where(d => (!p.SoloAttivi || d.Attivo) && (rapporto == null || d.Rapporto == rapporto))
                 .Cerca(p.Q, d => d.Cognome + " " + d.Nome, d => d.Nome + " " + d.Cognome, d => d.Email)
                 .PaginaAsync(p, Ordinamenti, Dto, ct));
 
         g.MapGet("/{id:int}", async (int id, AllestimentiDbContext db, CancellationToken ct) =>
-            await db.Dipendenti.AsNoTracking().Where(d => d.Id == id).Select(Dto).FirstOrDefaultAsync(ct)
-                is { } d ? Results.Ok(d) : Results.NotFound());
+            await LeggiAsync(db, id, ct) is { } d ? Results.Ok(d) : Results.NotFound());
 
         g.MapPost("/", async (DipendenteRequest req, AllestimentiDbContext db, ContestoRichiesta ctx,
             CacheAccessi cache, CancellationToken ct) =>
@@ -74,12 +77,13 @@ public static class DipendentiEndpoints
             if (await db.Dipendenti.AnyAsync(d => d.Email == email, ct)) return Esiti.Conflitto(EmailDuplicata);
 
             var d = new Dipendente { Email = email, ModificatoDaId = ctx.DipendenteId };
+            if (await ApplicaRapportoAsync(d, req, db, ct) is { } errore) return errore;
             Applica(d, req);
             await CollegaAsync(d, db, ct);
             db.Dipendenti.Add(d);
             await db.SaveChangesAsync(ct);
             cache.InvalidaAzienda(ctx.AziendaId);
-            return Results.Created($"/api/v1/aziende/{ctx.AziendaId}/admin/dipendenti/{d.Id}", DtoDi(d));
+            return Results.Created($"/api/v1/aziende/{ctx.AziendaId}/admin/dipendenti/{d.Id}", await LeggiAsync(db, d.Id, ct));
         }).Valida<DipendenteRequest>();
 
         g.MapPut("/{id:int}", async (int id, DipendenteRequest req, AllestimentiDbContext db, ContestoRichiesta ctx,
@@ -95,6 +99,7 @@ public static class DipendentiEndpoints
             if (d is { Attivo: true, Ruolo: RuoloDipendente.Amministratore } && req.Ruolo != RuoloDipendente.Amministratore
                 && !await AltroAmministratoreAsync(db, id, ct))
                 return Esiti.Conflitto(UltimoAmministratore);
+            if (await ApplicaRapportoAsync(d, req, db, ct) is { } errore) return errore;
 
             Applica(d, req);
             if (cambioEmail)
@@ -108,7 +113,7 @@ public static class DipendentiEndpoints
             d.ModificatoDaId = ctx.DipendenteId;
             await db.SaveChangesAsync(ct);
             cache.InvalidaAzienda(ctx.AziendaId);
-            return Results.Ok(DtoDi(d));
+            return Results.Ok(await LeggiAsync(db, d.Id, ct));
         }).Valida<DipendenteRequest>();
 
         // Un dipendente non si cancella mai: la DELETE lo disattiva e lo storico resta.
@@ -124,7 +129,7 @@ public static class DipendentiEndpoints
     public static void MapNomiDipendenti(this RouteGroupBuilder g)
         => g.MapGet("/nomi", async (AllestimentiDbContext db, CancellationToken ct) =>
             await db.Dipendenti.AsNoTracking().Where(d => d.Attivo).OrderBy(d => d.Cognome).ThenBy(d => d.Nome)
-                .Select(d => new NomeDipendenteDto(d.Id, d.Nome, d.Cognome)).ToListAsync(ct));
+                .Select(d => new NomeDipendenteDto(d.Id, d.Nome, d.Cognome, d.Rapporto)).ToListAsync(ct));
 
     private static void MapCosti(RouteGroupBuilder g)
     {
@@ -161,8 +166,11 @@ public static class DipendentiEndpoints
 
     private static readonly System.Linq.Expressions.Expression<Func<Dipendente, DipendenteDto>> Dto = d =>
         new DipendenteDto(d.Id, d.Nome, d.Cognome, d.Email, d.Ruolo, d.RegistraOre,
-            d.Attivo, d.UtenteId != null, d.OreGiornata);
-    private static readonly Func<Dipendente, DipendenteDto> DtoDi = Dto.Compile();
+            d.Attivo, d.UtenteId != null, d.OreGiornata, d.Rapporto, d.SoggettoId,
+            d.Soggetto == null ? null : d.Soggetto.NomeCompleto);
+
+    private static Task<DipendenteDto?> LeggiAsync(AllestimentiDbContext db, int id, CancellationToken ct)
+        => db.Dipendenti.AsNoTracking().Where(d => d.Id == id).Select(Dto).FirstOrDefaultAsync(ct);
 
     internal static void Applica(Dipendente d, DipendenteRequest req)
     {
@@ -171,6 +179,54 @@ public static class DipendentiEndpoints
         d.Ruolo = req.Ruolo;
         d.RegistraOre = req.RegistraOre;
         d.OreGiornata = req.OreGiornata;
+    }
+
+    /// <summary>
+    /// Rapporto e fornitore collegato, che l'importazione non ha. Stipendi e prospetto leggono il rapporto attuale:
+    /// cambiarlo è solo una correzione, finché non altera dati già consolidati.
+    /// </summary>
+    private static async Task<IResult?> ApplicaRapportoAsync(Dipendente d, DipendenteRequest req, AllestimentiDbContext db,
+        CancellationToken ct)
+    {
+        var rapporto = req.Rapporto ?? d.Rapporto;
+        int? soggettoId = null;
+        if (rapporto == RapportoPersona.Collaboratore)
+        {
+            if (req.Ruolo != RuoloDipendente.Operatore)
+                return Esiti.Campo("ruolo", "Un collaboratore ha sempre il ruolo Operatore");
+            // Senza il rapporto la richiesta viene da un'app che non conosce neanche il fornitore: resta quello che c'è.
+            soggettoId = req.SoggettoId ?? (req.Rapporto is null ? d.SoggettoId : null);
+            if (soggettoId is null) return Esiti.Campo("soggettoId", "Indica il fornitore che fattura per il collaboratore");
+            // Un fornitore disattivato resta sulle persone che lo hanno già.
+            if (soggettoId != d.SoggettoId
+                && !await db.Soggetti.AnyAsync(s => s.Id == soggettoId && s.Fornitore && s.Attivo, ct))
+                return Esiti.Campo("soggettoId", "Fornitore non valido");
+        }
+        if (d.Id != 0 && rapporto != d.Rapporto && await MotivoRapportoBloccatoAsync(db, d.Id, rapporto, ct) is { } motivo)
+            return Esiti.Conflitto(motivo);
+        d.Rapporto = rapporto;
+        d.SoggettoId = soggettoId;
+        return null;
+    }
+
+    private static async Task<string?> MotivoRapportoBloccatoAsync(AllestimentiDbContext db, int id, RapportoPersona nuovo,
+        CancellationToken ct)
+    {
+        const string Inizio = "Il rapporto non si può cambiare: ";
+        if (await db.CompensiMensili.AnyAsync(c => c.DipendenteId == id, ct)) return Inizio + "la persona ha compensi mensili";
+        var chiusi = db.PeriodiMensili.Where(p => p.Stato == StatoPeriodo.Chiuso);
+        if (await db.RegistrazioniOre.AnyAsync(r => r.DipendenteId == id
+                && chiusi.Any(p => p.Anno == r.Data.Year && p.Mese == r.Data.Month), ct))
+            return Inizio + "la persona ha ore in un mese chiuso";
+        if (await db.Assenze.AnyAsync(a => a.DipendenteId == id
+                && chiusi.Any(p => p.Anno == a.Data.Year && p.Mese == a.Data.Month), ct))
+            return Inizio + "la persona ha assenze in un mese chiuso";
+        if (nuovo == RapportoPersona.Collaboratore
+            && await db.Assenze.AnyAsync(a => a.DipendenteId == id && a.Tipo != TipoAssenza.Altro, ct))
+            return Inizio + "ci sono ferie, permessi, malattia o infortunio. Elimina prima quelle assenze o cambiale in Altro";
+        if (nuovo == RapportoPersona.Dipendente && await db.CostiCommessa.AnyAsync(c => c.CollaboratoreId == id, ct))
+            return Inizio + "la persona ha compensi a corpo su una commessa";
+        return null;
     }
 
     private static async Task<IResult> ImpostaAttivoAsync(int id, bool attivo, AllestimentiDbContext db,

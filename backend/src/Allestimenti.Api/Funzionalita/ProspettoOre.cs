@@ -18,10 +18,12 @@ public record RigaProspettoDto(int Id, string Nome, decimal OreGiornata, List<Ce
 /// <summary>
 /// Prospetto ore del mese: una riga per dipendente e una cella per giorno, con i totali per riga
 /// (<see cref="RigaProspettoDto.Totali"/>), per colonna (<see cref="TotaliGiorni"/>) e del mese (<see cref="Totali"/>).
-/// <see cref="Provvisorio"/> se il mese non è chiuso.
+/// <see cref="Provvisorio"/> se il mese non è chiuso. I <see cref="Collaboratori"/> sono a parte: non entrano nei totali né
+/// nel file per il consulente.
 /// </summary>
 public record ProspettoOreDto(int Anno, int Mese, bool Provvisorio, List<GiornoProspettoDto> Giorni,
-    List<RigaProspettoDto> Dipendenti, List<TotaliOreDto> TotaliGiorni, TotaliOreDto Totali);
+    List<RigaProspettoDto> Dipendenti, List<TotaliOreDto> TotaliGiorni, TotaliOreDto Totali,
+    List<RigaProspettoDto> Collaboratori);
 
 /// <summary>
 /// Costruisce il prospetto dell'azienda corrente (query filtrate): ore lavorate dalle registrazioni, ore di assenza per
@@ -46,7 +48,7 @@ public sealed class ProspettoOreBuilder(AllestimentiDbContext db)
         var dipendenti = await db.Dipendenti.AsNoTracking()
             .Where(d => (d.Attivo && d.RegistraOre) || conDati.Contains(d.Id))
             .OrderBy(d => d.Cognome).ThenBy(d => d.Nome).ThenBy(d => d.Id)
-            .Select(d => new { d.Id, Nome = d.Nome + " " + d.Cognome, d.OreGiornata }).ToListAsync(ct);
+            .Select(d => new { d.Id, Nome = d.Nome + " " + d.Cognome, d.OreGiornata, d.Rapporto }).ToListAsync(ct);
         var ore = dipendenti.ToDictionary(d => d.Id, d => d.OreGiornata);
 
         var assenze = elencoAssenze.GroupBy(x => (x.DipendenteId, x.Data))
@@ -57,15 +59,16 @@ public sealed class ProspettoOreBuilder(AllestimentiDbContext db)
         var giorni = new List<GiornoProspettoDto>();
         for (var d = dal; d <= al; d = d.AddDays(1)) giorni.Add(new(d, FestivitaItaliane.ELavorativo(d)));
 
-        var righe = dipendenti.Select(p =>
+        List<RigaProspettoDto> Righe(RapportoPersona rapporto) => [.. dipendenti.Where(p => p.Rapporto == rapporto).Select(p =>
         {
             var celle = giorni.Select(g => new CellaOreDto(g.Data, lavorati.GetValueOrDefault((p.Id, g.Data)),
                 assenze.GetValueOrDefault((p.Id, g.Data)) ?? [])).ToList();
             return new RigaProspettoDto(p.Id, p.Nome, p.OreGiornata, celle, Totali(celle));
-        }).ToList();
+        })];
+        var righe = Righe(RapportoPersona.Dipendente);
         var totaliGiorni = giorni.Select((_, n) => Totali(righe.Select(r => r.Celle[n]))).ToList();
         return new ProspettoOreDto(anno, mese, stato != StatoPeriodo.Chiuso, giorni, righe, totaliGiorni,
-            Totali(righe.SelectMany(r => r.Celle)));
+            Totali(righe.SelectMany(r => r.Celle)), Righe(RapportoPersona.Collaboratore));
     }
 
     private static TotaliOreDto Totali(IEnumerable<CellaOreDto> celle)
@@ -80,7 +83,7 @@ public sealed class ProspettoOreBuilder(AllestimentiDbContext db)
 
 /// <summary>
 /// Excel per il consulente del lavoro: un foglio per l'intero mese, un blocco di righe per dipendente (ore lavorate, una
-/// riga per tipo di assenza presente, totale) e una colonna per giorno. Solo ore, in centesimi d'ora: nessun importo.
+/// riga per tipo di assenza presente, totale) e una colonna per giorno. Senza i collaboratori. Solo ore, in centesimi d'ora: nessun importo.
 /// </summary>
 public static class ProspettoOreExcel
 {
