@@ -25,6 +25,9 @@ export interface VoceScadenza {
   sollecitataIl: string | null;
   inSerie: boolean;
   note: string | null;
+  /** Modalità prevista, dalla fattura o dal fornitore. */
+  modalita: string | null;
+  metodoProposto: Metodo;
 }
 
 export interface ElencoScadenze {
@@ -81,6 +84,7 @@ export interface FiltroScadenze {
   q?: string;
   soggettoId?: number;
   commessaId?: number;
+  modalitaId?: number;
   pagina?: number;
   dimensione?: number;
 }
@@ -130,6 +134,8 @@ export interface AnteprimaFattura {
   iva: number;
   totale: number;
   scadenze: { data: string; importo: number }[];
+  /** Il file non le indica: vengono dalla condizione di pagamento del fornitore. */
+  scadenzeCalcolate: boolean;
   ordini: { id: number; numero: string; totale: number }[];
 }
 

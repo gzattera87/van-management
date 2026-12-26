@@ -15,7 +15,8 @@ public record ScadenzaLetta(DateOnly Data, decimal Importo);
 
 /// <summary>Importi e scadenze come nel file, sempre positivi per una nota di credito (TD04).</summary>
 public record FatturaLetta(FornitoreLetto Fornitore, string? DestinatarioPartitaIva, string TipoDocumento, string Numero,
-    DateOnly Data, decimal Imponibile, decimal Iva, decimal Totale, IReadOnlyList<ScadenzaLetta> Scadenze);
+    DateOnly Data, decimal Imponibile, decimal Iva, decimal Totale, IReadOnlyList<ScadenzaLetta> Scadenze,
+    bool ScadenzeDalFile);
 
 /// <summary>Un file da leggere: quello caricato o una voce dello zip. Con un errore non ha contenuto.</summary>
 public record FileRicevuto(string Nome, byte[] Contenuto, string? Errore = null);
@@ -122,6 +123,8 @@ public static class LettoreFatturaPa
             : Segno(Limitato(Importo(generali, "ImportoTotaleDocumento")));
 
         var scadenze = new List<ScadenzaLetta>();
+        // Vero se il file indica almeno una data: altrimenti le scadenze sono inventate alla data del documento.
+        var dalFile = false;
         foreach (var d in corpo.Elements("DatiPagamento").Elements("DettaglioPagamento"))
         {
             var importo = Segno(Limitato(Importo(d, "ImportoPagamento")));
@@ -130,11 +133,12 @@ public static class LettoreFatturaPa
             if (scade is null && Data(Testo(d, "DataRiferimentoTerminiPagamento")) is { } riferimento
                 && int.TryParse(Testo(d, "GiorniTerminiPagamento"), NumberStyles.None, Inv, out var giorni) && giorni <= 999)
                 scade = riferimento.AddDays(giorni);
+            dalFile |= scade is not null;
             scadenze.Add(new ScadenzaLetta(scade ?? data, importo));
         }
         if (scadenze.Count == 0 && totale != 0) scadenze.Add(new ScadenzaLetta(data, totale));
         return new FatturaLetta(fornitore, destinatario, tipo, numero, data, imponibile, iva, totale,
-            [.. scadenze.OrderBy(s => s.Data)]);
+            [.. scadenze.OrderBy(s => s.Data)], dalFile);
     }
 
     /// <summary>Il contenuto di un p7m, senza verificare la firma: l'ha già fatto lo SdI.</summary>

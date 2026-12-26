@@ -707,10 +707,10 @@ public class FattureTests(PostgresFixture pg) : IAsyncLifetime
         var ok = await admin.PutAsJsonAsync(Imp(), new
         {
             ragioneSociale = "Rossi Srl", regimeFiscale = "RF01", reaUfficio = "mi", reaNumero = "123456", capitaleSociale = 10000,
-            socioUnico = true, prefissoFattura = "FT", giorniPagamento = 60,
+            socioUnico = true, prefissoFattura = "FT",
         });
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
         var dto = await Leggi<ImpostazioniDto>(ok);
-        Assert.Equal(("MI", "FT", (short)60), (dto.ReaUfficio, dto.PrefissoFattura, dto.GiorniPagamento!.Value));
+        Assert.Equal(("MI", "FT"), (dto.ReaUfficio, dto.PrefissoFattura));
     }
 }

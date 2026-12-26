@@ -6,6 +6,7 @@ import { IonBadge, IonButton, IonContent, IonText, type ViewWillEnter } from '@i
 import { messaggioErroreApi } from '../../core/errori';
 import { scaricaFile } from '../../core/file';
 import { dataIt, euro, numero, oggiIso } from '../../core/formati';
+import { PagamentiService, type ModalitaPagamento } from '../../core/pagamenti.service';
 import { PreventiviService } from '../../core/preventivi.service';
 import {
   ScadenzarioService,
@@ -80,6 +81,15 @@ const DIMENSIONE = 50;
               </select>
             </label>
           }
+          <label>
+            Modalità
+            <select [(ngModel)]="modalitaId" (change)="daCapo()" data-testid="filtro-modalita">
+              <option [ngValue]="null">Tutte</option>
+              @for (m of modalita(); track m.id) {
+                <option [ngValue]="m.id">{{ m.nome }}{{ m.attivo ? '' : ' (disattivata)' }}</option>
+              }
+            </select>
+          </label>
           <ion-button size="small" fill="outline" (click)="nuova.set(!nuova())" data-testid="nuova-scadenza"
             >Nuova scadenza</ion-button
           >
@@ -141,6 +151,9 @@ const DIMENSIONE = 50;
                       <strong>{{ s.soggetto ?? s.descrizione }}</strong>
                       @if (s.soggetto) {
                         <span>{{ s.descrizione }}</span>
+                      }
+                      @if (s.modalita) {
+                        <small data-testid="modalita">{{ s.modalita }}</small>
                       }
                       @if (s.sollecitataIl) {
                         <small>Sollecitata il {{ giorno(s.sollecitataIl) }}</small>
@@ -263,6 +276,9 @@ export class ScadenzarioPage implements OnInit, ViewWillEnter {
   private readonly api = inject(ScadenzarioService);
   private readonly soggetti = inject(SoggettiService);
   private readonly preventivi = inject(PreventiviService);
+  private readonly pagamenti = inject(PagamentiService);
+  readonly modalita = signal<ModalitaPagamento[]>([]);
+  modalitaId: number | null = null;
 
   readonly viste: [Vista, string][] = [
     ['incassare', 'Da incassare'],
@@ -299,6 +315,15 @@ export class ScadenzarioPage implements OnInit, ViewWillEnter {
 
   ngOnInit(): void {
     void this.carica();
+    void this.caricaModalita();
+  }
+
+  private async caricaModalita(): Promise<void> {
+    try {
+      this.modalita.set(await this.pagamenti.tutteLeModalita());
+    } catch (e) {
+      this.errore.set(messaggioErroreApi(e));
+    }
   }
 
   ionViewWillEnter(): void {
@@ -337,6 +362,7 @@ export class ScadenzarioPage implements OnInit, ViewWillEnter {
       filtro.verso = vista === 'incassare' ? 'Incasso' : 'Pagamento';
       filtro.stato = this.stato;
     }
+    if (this.modalitaId !== null) filtro.modalitaId = this.modalitaId;
     const richiesta = ++this.richiesta;
     this.errore.set('');
     try {

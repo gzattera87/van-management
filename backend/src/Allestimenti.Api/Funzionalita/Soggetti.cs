@@ -23,7 +23,8 @@ public static class SoggettiEndpoints
     private static SoggettoDto Dto(Soggetto x) => new(x.Id, x.Forma, x.StatoCliente, x.Fornitore, x.Denominazione, x.Nome,
         x.Cognome, x.NomeCompleto, x.PartitaIva, x.IdPaese, x.CodiceFiscale, x.CodiceSdi, x.Pec, x.Email, x.Telefono,
         x.Via, x.Cap, x.Comune, x.Provincia, x.ConsegnaDiversa, x.ConsegnaVia, x.ConsegnaCap, x.ConsegnaComune,
-        x.ConsegnaProvincia, x.Origine, x.ProssimoContatto, x.Note, x.Attivo, x.ListinoId);
+        x.ConsegnaProvincia, x.Origine, x.ProssimoContatto, x.Note, x.Attivo, x.ListinoId, x.CondizioneVenditaId,
+        x.ModalitaVenditaId, x.CondizioneAcquistoId, x.ModalitaAcquistoId);
 
     public static void MapSoggetti(this RouteGroupBuilder g)
     {
@@ -46,7 +47,8 @@ public static class SoggettiEndpoints
                     x.Denominazione, x.Nome, x.Cognome, x.NomeCompleto, x.PartitaIva, x.IdPaese, x.CodiceFiscale,
                     x.CodiceSdi, x.Pec, x.Email, x.Telefono, x.Via, x.Cap, x.Comune, x.Provincia, x.ConsegnaDiversa,
                     x.ConsegnaVia, x.ConsegnaCap, x.ConsegnaComune, x.ConsegnaProvincia, x.Origine, x.ProssimoContatto,
-                    x.Note, x.Attivo, x.ListinoId), ct);
+                    x.Note, x.Attivo, x.ListinoId, x.CondizioneVenditaId, x.ModalitaVenditaId, x.CondizioneAcquistoId,
+                    x.ModalitaAcquistoId), ct);
         });
 
         g.MapGet("/simili", SimiliAsync);
@@ -117,6 +119,18 @@ public static class SoggettiEndpoints
 
         if (await db.VerificaListinoAsync(req.ListinoId, x.ListinoId, ct) is { } errore) return errore;
 
+        // Le vendite valgono per clienti e potenziali, gli acquisti per i fornitori: il resto non si conserva.
+        var cliente = req.StatoCliente is not null;
+        int? condizioneVendita = cliente ? req.CondizioneVenditaId : null, modalitaVendita = cliente ? req.ModalitaVenditaId : null,
+            condizioneAcquisto = req.Fornitore ? req.CondizioneAcquistoId : null,
+            modalitaAcquisto = req.Fornitore ? req.ModalitaAcquistoId : null;
+        var erroreScelta =
+            (await PagamentoProposto.CondizioneAsync(db, condizioneVendita, x.CondizioneVenditaId, "condizioneVenditaId", ct)).Errore
+            ?? (await PagamentoProposto.ModalitaAsync(db, modalitaVendita, x.ModalitaVenditaId, "modalitaVenditaId", ct)).Errore
+            ?? (await PagamentoProposto.CondizioneAsync(db, condizioneAcquisto, x.CondizioneAcquistoId, "condizioneAcquistoId", ct)).Errore
+            ?? (await PagamentoProposto.ModalitaAsync(db, modalitaAcquisto, x.ModalitaAcquistoId, "modalitaAcquistoId", ct)).Errore;
+        if (erroreScelta is not null) return erroreScelta;
+
         if (x.Fornitore && !req.Fornitore
             && await db.Dipendenti.Where(d => d.SoggettoId == x.Id).OrderBy(d => d.Cognome).ThenBy(d => d.Nome)
                 .Select(d => d.Nome + " " + d.Cognome).ToListAsync(ct) is { Count: > 0 } collaboratori)
@@ -125,6 +139,10 @@ public static class SoggettiEndpoints
         Applica(x, req);
         // Fuori da Applica: l'importazione non ha il listino e non deve toglierlo.
         x.ListinoId = req.ListinoId;
+        x.CondizioneVenditaId = condizioneVendita;
+        x.ModalitaVenditaId = modalitaVendita;
+        x.CondizioneAcquistoId = condizioneAcquisto;
+        x.ModalitaAcquistoId = modalitaAcquisto;
         x.Firma(ctx, nuovo);
         if (nuovo) db.Soggetti.Add(x);
         if (await db.SalvaOConflittoAsync(Duplicato, ct) is { } conflitto) return conflitto;

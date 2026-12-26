@@ -15,6 +15,8 @@ import {
 import { ATTESA_RIPROVA, ATTESA_SALVATAGGIO, SalvataggioAutomatico } from './salvataggio-automatico';
 
 const testata: Testata = {
+  condizionePagamentoId: null,
+  modalitaPagamentoId: null,
   listinoId: null,
   soggettoId: 1,
   veicoloId: null,

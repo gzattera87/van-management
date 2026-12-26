@@ -5,17 +5,27 @@ import { IonButton, IonContent, IonText } from '@ionic/angular';
 
 import { messaggioErroreApi } from '../../core/errori';
 import { ListiniService } from '../../core/listini.service';
+import { PagamentiService, proposto } from '../../core/pagamenti.service';
 import { PreventiviService } from '../../core/preventivi.service';
 import { SoggettiService } from '../../core/soggetti.service';
 import { VeicoliService, type Veicolo } from '../../core/veicoli.service';
 import { CampoRicercaComponent, type Voce } from '../../shared/campo-ricerca/campo-ricerca.component';
 import { SceltaListinoComponent } from '../../shared/scelta-listino.component';
+import { SceltaPagamentoComponent } from '../../shared/scelta-pagamento.component';
 import { Scheda } from '../../shared/scheda';
 
 /** Primo passo: cliente e oggetto. Le righe si scrivono nell'editor. */
 @Component({
   selector: 'app-preventivo-nuovo',
-  imports: [FormsModule, IonContent, IonButton, IonText, CampoRicercaComponent, SceltaListinoComponent],
+  imports: [
+    FormsModule,
+    IonContent,
+    IonButton,
+    IonText,
+    CampoRicercaComponent,
+    SceltaListinoComponent,
+    SceltaPagamentoComponent,
+  ],
   template: `
     <ion-content class="ion-padding">
       <h1>{{ rapido() ? 'Nuovo preventivo rapido' : 'Nuovo preventivo' }}</h1>
@@ -49,6 +59,13 @@ import { Scheda } from '../../shared/scheda';
           </select>
         </label>
         <app-scelta-listino [valore]="listinoId()" (cambiato)="scegliListino($event)" />
+        <app-scelta-pagamento
+          vuoto="Proposta automatica"
+          [condizioneId]="condizioneId()"
+          [modalitaId]="modalitaId()"
+          (condizioneCambiata)="scegliCondizione($event)"
+          (modalitaCambiata)="scegliModalita($event)"
+        />
         <label class="riga">
           <input type="checkbox" name="rapido" [ngModel]="rapido()" (ngModelChange)="rapido.set($event)" />
           Rapido, senza sezioni
@@ -85,6 +102,7 @@ export class PreventivoNuovoPage extends Scheda implements OnInit {
   private readonly api = inject(PreventiviService);
   private readonly soggetti = inject(SoggettiService);
   private readonly listini = inject(ListiniService);
+  private readonly pagamenti = inject(PagamentiService);
   private readonly apiVeicoli = inject(VeicoliService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -97,6 +115,10 @@ export class PreventivoNuovoPage extends Scheda implements OnInit {
   private caricamento: Promise<unknown> = Promise.resolve();
   private creando = false;
   private sceltoAMano = false;
+  readonly condizioneId = signal<number | null>(null);
+  readonly modalitaId = signal<number | null>(null);
+  private condizioneAMano = false;
+  private modalitaAMano = false;
   oggetto = '';
   veicoloId: number | null = null;
 
@@ -131,9 +153,14 @@ export class PreventivoNuovoPage extends Scheda implements OnInit {
     this.veicoli.set([]);
     this.listinoId.set(null);
     this.sceltoAMano = false;
+    this.condizioneId.set(null);
+    this.modalitaId.set(null);
+    this.condizioneAMano = false;
+    this.modalitaAMano = false;
     if (!v) return;
     this.caricamento = Promise.all([
       this.proponiListino(v.id),
+      this.proponiPagamento(v.id),
       this.esegui(async () => this.veicoli.set(await this.apiVeicoli.delSoggetto(v.id))),
     ]);
     await this.caricamento;
@@ -142,6 +169,31 @@ export class PreventivoNuovoPage extends Scheda implements OnInit {
   scegliListino(listinoId: number | null): void {
     this.sceltoAMano = true;
     this.listinoId.set(listinoId);
+  }
+
+  scegliCondizione(id: number | null): void {
+    this.condizioneAMano = true;
+    this.condizioneId.set(id);
+  }
+
+  scegliModalita(id: number | null): void {
+    this.modalitaAMano = true;
+    this.modalitaId.set(id);
+  }
+
+  private async proponiPagamento(soggettoId: number): Promise<void> {
+    try {
+      const [s, condizioni, modalita] = await Promise.all([
+        this.soggetti.soggetto(soggettoId),
+        this.pagamenti.tutteLeCondizioni(),
+        this.pagamenti.tutteLeModalita(),
+      ]);
+      if (this.cliente()?.id !== soggettoId) return;
+      if (!this.condizioneAMano) this.condizioneId.set(proposto(condizioni, s.condizioneVenditaId));
+      if (!this.modalitaAMano) this.modalitaId.set(proposto(modalita, s.modalitaVenditaId));
+    } catch (e) {
+      this.errore.set(messaggioErroreApi(e));
+    }
   }
 
   private async proponiListino(soggettoId: number): Promise<void> {
@@ -178,6 +230,8 @@ export class PreventivoNuovoPage extends Scheda implements OnInit {
         noteInterne: null,
         sezioni: [],
         listinoId: this.listinoId(),
+        condizionePagamentoId: this.condizioneId(),
+        modalitaPagamentoId: this.modalitaId(),
       });
       await this.router.navigate(['/gestione/preventivi', p.id], { replaceUrl: true });
     });

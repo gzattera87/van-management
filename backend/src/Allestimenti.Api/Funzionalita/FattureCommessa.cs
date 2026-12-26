@@ -52,7 +52,7 @@ public static class FattureCommessaEndpoints
         if (proposta.RigheSenzaAliquota > 0) return Esiti.Conflitto("Manca l'aliquota IVA predefinita");
 
         var oggi = await db.OggiAsync(azienda.Id, clock, ct);
-        var f = NuovaFattura(x, TipoFattura.Fattura, oggi, $"Intervento: {x.Titolo}", "MP05");
+        var f = await NuovaFatturaAsync(db, x, TipoFattura.Fattura, oggi, $"Intervento: {x.Titolo}", ct);
         f.Righe.AddRange(proposta.Righe);
         FattureEndpoints.Ricalcola(f);
         f.Firma(ctx, true);
@@ -145,12 +145,20 @@ public static class FattureCommessaEndpoints
             [.. residuo.Select(q => new QuotaIvaDto(q.Percentuale, q.Natura, q.Imponibile))], rate, elenco, motivo is null, motivo));
     }
 
-    private static Fattura NuovaFattura(Commessa x, TipoFattura tipo, DateOnly oggi, string causale, string modalita)
-        => new()
+    private static async Task<Fattura> NuovaFatturaAsync(AllestimentiDbContext db, Commessa x, TipoFattura tipo, DateOnly oggi,
+        string causale, CancellationToken ct)
+    {
+        var f = new Fattura
         {
             Tipo = tipo, SoggettoId = x.SoggettoId, CommessaId = x.Id, Data = oggi, Anno = (short)oggi.Year,
-            Causale = causale.Length > 200 ? causale[..200] : causale, ModalitaPagamento = modalita, ListinoId = x.ListinoId,
+            Causale = causale.Length > 200 ? causale[..200] : causale, ListinoId = x.ListinoId,
         };
+        // L'accordo del preventivo accettato vale più di quello, magari cambiato, del cliente.
+        var (condizione, modalita) = await PagamentoProposto.VenditaAsync(db, x.SoggettoId, x.PreventivoId, ct);
+        PagamentoProposto.Imposta(f, condizione);
+        PagamentoProposto.Imposta(f, modalita);
+        return f;
+    }
 
     private static async Task<IResult> AccontoAsync(int id, AccontoFatturaRequest req, AllestimentiDbContext db, ContestoRichiesta ctx,
         IAziendaCorrente azienda, TimeProvider clock, CancellationToken ct)
@@ -178,8 +186,7 @@ public static class FattureCommessaEndpoints
 
         var quote = CalcolatoreFattura.RipartisciAcconto(commessa, importo);
         var oggi = await db.OggiAsync(azienda.Id, clock, ct);
-        var a = await db.Aziende.AsNoTracking().FirstAsync(z => z.Id == azienda.Id, ct);
-        var f = NuovaFattura(x, TipoFattura.Acconto, oggi, $"Acconto: {x.Titolo}", "MP05");
+        var f = await NuovaFatturaAsync(db, x, TipoFattura.Acconto, oggi, $"Acconto: {x.Titolo}", ct);
         var aliquote = lavori.Righe.Where(r => r.Tipo == TipoRigaFattura.Normale).GroupBy(r => (r.PercentualeIva, r.NaturaIva))
             .ToDictionary(g => g.Key, g => g.First());
         short ordine = 0;
@@ -193,7 +200,7 @@ public static class FattureCommessaEndpoints
                 RiferimentoNormativo = modello.RiferimentoNormativo, Ordine = ordine++,
             });
         }
-        _ = a;
+
         FattureEndpoints.Ricalcola(f);
         f.Firma(ctx, true);
         db.Fatture.Add(f);
@@ -219,7 +226,7 @@ public static class FattureCommessaEndpoints
 
         var lavori = await LavoriAsync(db, x, ct);
         var oggi = await db.OggiAsync(azienda.Id, clock, ct);
-        var f = NuovaFattura(x, TipoFattura.Fattura, oggi, $"Saldo: {x.Titolo}", "MP05");
+        var f = await NuovaFatturaAsync(db, x, TipoFattura.Fattura, oggi, $"Saldo: {x.Titolo}", ct);
         short ordine = 0;
         foreach (var r in lavori.Righe)
         {

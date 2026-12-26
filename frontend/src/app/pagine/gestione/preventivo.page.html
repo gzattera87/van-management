@@ -249,8 +249,15 @@
 
       <div class="fondo">
         <div class="testi">
+          <app-scelta-pagamento
+            [condizioneId]="t.condizionePagamentoId"
+            [modalitaId]="t.modalitaPagamentoId"
+            [disabilitato]="!bozza()"
+            (condizioneCambiata)="t.condizionePagamentoId = $event; modificato()"
+            (modalitaCambiata)="t.modalitaPagamentoId = $event; modificato()"
+          />
           <label>
-            Condizioni di pagamento
+            Altri accordi sul pagamento
             <textarea
               rows="2"
               maxlength="2000"

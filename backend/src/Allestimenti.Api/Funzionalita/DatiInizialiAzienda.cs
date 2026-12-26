@@ -7,7 +7,7 @@ using Allestimenti.Infrastructure.Persistenza;
 namespace Allestimenti.Api.Funzionalita;
 
 /// <summary>
-/// Unità di misura, aliquote IVA, lavorazioni e modelli di fascicolo iniziali di ogni nuova azienda. Idempotente: non tocca un catalogo già
+/// Unità di misura, aliquote IVA, lavorazioni, modelli di fascicolo, condizioni e modalità di pagamento iniziali di ogni nuova azienda. Idempotente: non tocca un catalogo già
 /// popolato.
 /// </summary>
 public sealed class DatiInizialiAzienda(AllestimentiDbContext db) : IDatiInizialiAzienda
@@ -58,8 +58,37 @@ public sealed class DatiInizialiAzienda(AllestimentiDbContext db) : IDatiInizial
             })],
         })];
 
+    public static List<CondizionePagamento> NuoveCondizioni(int aziendaId) =>
+        [.. PagamentiIniziali.Condizioni.Select(c => new CondizionePagamento
+        {
+            AziendaId = aziendaId, Nome = c.Nome, Predefinita = c.Nome == PagamentiIniziali.CondizionePredefinita,
+            Rate = [.. c.Rate.Select((r, i) => new RataCondizione
+            {
+                Percentuale = r.Percentuale, Giorni = r.Giorni, FineMese = r.FineMese, GiorniDopo = r.GiorniDopo,
+                Ordine = (short)i,
+            })],
+        })];
+
+    public static List<ModalitaPagamento> NuoveModalita(int aziendaId) =>
+        [.. PagamentiIniziali.Modalita.Select((m, i) => new ModalitaPagamento
+        {
+            AziendaId = aziendaId, Nome = m.Nome, Codice = m.Codice, Predefinita = i == 0,
+        })];
+
     public async Task CreaAsync(int aziendaId, CancellationToken ct)
     {
+        if (!await db.CondizioniPagamento.IgnoreQueryFilters().AnyAsync(x => x.AziendaId == aziendaId, ct))
+        {
+            db.CondizioniPagamento.AddRange(NuoveCondizioni(aziendaId));
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (!await db.ModalitaPagamento.IgnoreQueryFilters().AnyAsync(x => x.AziendaId == aziendaId, ct))
+        {
+            db.ModalitaPagamento.AddRange(NuoveModalita(aziendaId));
+            await db.SaveChangesAsync(ct);
+        }
+
         if (!await db.ModelliFascicolo.IgnoreQueryFilters().AnyAsync(x => x.AziendaId == aziendaId, ct))
         {
             db.ModelliFascicolo.AddRange(NuoviModelliFascicolo(aziendaId));

@@ -49,6 +49,18 @@ export class ConfigurazionePage {
       descrizione: 'Percentuali, nature e aliquota predefinita',
     },
     {
+      percorso: '/gestione/condizioni-pagamento',
+      testid: 'condizioni-pagamento',
+      titolo: 'Condizioni di pagamento',
+      descrizione: 'Rate e scadenze di fatture emesse e ricevute',
+    },
+    {
+      percorso: '/gestione/modalita-pagamento',
+      testid: 'modalita-pagamento',
+      titolo: 'Modalità di pagamento',
+      descrizione: 'Bonifico, contanti, Ri.Ba. e il loro codice nella fattura elettronica',
+    },
+    {
       percorso: '/gestione/modelli-fascicolo',
       testid: 'modelli-fascicolo',
       titolo: 'Modelli di fascicolo',

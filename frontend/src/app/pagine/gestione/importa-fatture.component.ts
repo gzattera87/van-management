@@ -64,6 +64,9 @@ interface Riga extends AnteprimaFattura {
                 @for (s of r.scadenze; track $index) {
                   <span>{{ giorno(s.data) }} {{ euro(s.importo) }}{{ $last ? '' : ', ' }}</span>
                 }
+                @if (r.scadenzeCalcolate) {
+                  <em data-testid="scadenze-calcolate">(calcolate dalla condizione del fornitore)</em>
+                }
               </p>
             }
             <small>{{ r.file }}</small>

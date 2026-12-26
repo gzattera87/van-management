@@ -29,6 +29,7 @@ import {
   type SoggettoSimile,
 } from '../../core/soggetti.service';
 import { SceltaListinoComponent } from '../../shared/scelta-listino.component';
+import { SceltaPagamentoComponent } from '../../shared/scelta-pagamento.component';
 import { Scheda } from '../../shared/scheda';
 import { SoggettiSimiliComponent } from '../../shared/soggetti-simili.component';
 
@@ -61,6 +62,7 @@ import { VeicoliSoggettoComponent } from './veicoli-soggetto.component';
     IonButton,
     IonText,
     SceltaListinoComponent,
+    SceltaPagamentoComponent,
     SoggettiSimiliComponent,
     ContattiSoggettoComponent,
     DiarioSoggettoComponent,
@@ -70,6 +72,12 @@ import { VeicoliSoggettoComponent } from './veicoli-soggetto.component';
     PreventiviCollegatiComponent,
     CommesseCollegateComponent,
   ],
+  styles: `
+    fieldset {
+      max-width: 520px;
+      margin: 12px 0;
+    }
+  `,
   template: `
     <ion-header>
       <ion-toolbar>
@@ -311,6 +319,35 @@ import { VeicoliSoggettoComponent } from './veicoli-soggetto.component';
               <ion-item><ion-toggle name="attivo" [(ngModel)]="f.attivo">Attivo</ion-toggle></ion-item>
             }
           </ion-list>
+
+          @if (f.statoCliente) {
+            <fieldset data-testid="pagamento-vendita">
+              <legend>Vendita</legend>
+              <app-scelta-pagamento
+                prefisso="vendita-"
+                vuoto="Predefinita dell’azienda"
+                [annullabile]="true"
+                [condizioneId]="f.condizioneVenditaId"
+                [modalitaId]="f.modalitaVenditaId"
+                (condizioneCambiata)="f.condizioneVenditaId = $event"
+                (modalitaCambiata)="f.modalitaVenditaId = $event"
+              />
+            </fieldset>
+          }
+          @if (f.fornitore) {
+            <fieldset data-testid="pagamento-acquisto">
+              <legend>Acquisto</legend>
+              <app-scelta-pagamento
+                prefisso="acquisto-"
+                vuoto="Nessuna"
+                [annullabile]="true"
+                [condizioneId]="f.condizioneAcquistoId"
+                [modalitaId]="f.modalitaAcquistoId"
+                (condizioneCambiata)="f.condizioneAcquistoId = $event"
+                (modalitaCambiata)="f.modalitaAcquistoId = $event"
+              />
+            </fieldset>
+          }
 
           @if (simili().length) {
             <app-soggetti-simili [simili]="simili()" (prosegui)="salva(f, true)" />

@@ -300,6 +300,23 @@ public static partial class PreventiviEndpoints
             sezioni.Add(sezione);
         }
 
+        var (condizione, erroreCondizione) = await PagamentoProposto.CondizioneAsync(db, req.CondizionePagamentoId,
+            x.CondizionePagamentoId, "condizionePagamentoId", ct);
+        if (erroreCondizione is not null) return erroreCondizione;
+        var (modalita, erroreModalita) = await PagamentoProposto.ModalitaAsync(db, req.ModalitaPagamentoId,
+            x.ModalitaPagamentoId, "modalitaPagamentoId", ct);
+        if (erroreModalita is not null) return erroreModalita;
+        // Alla creazione ciò che manca si propone; in modifica resta quello che c'è.
+        if (x.Id == 0)
+        {
+            var proposta = await PagamentoProposto.VenditaAsync(db, req.SoggettoId,
+                commessa?.PreventivoId, ct);
+            condizione ??= proposta.Condizione;
+            modalita ??= proposta.Modalita;
+        }
+        if (condizione is not null) PagamentoProposto.Imposta(x, condizione);
+        if (modalita is not null) PagamentoProposto.Imposta(x, modalita);
+
         x.SoggettoId = req.SoggettoId;
         x.ListinoId = req.ListinoId;
         x.VeicoloId = req.VeicoloId;
@@ -396,7 +413,8 @@ public static partial class PreventiviEndpoints
                     ])),
             ],
             revisioni, x.CommessaId, commessa is null ? null : $"{commessa.Numero}/{commessa.Anno}",
-            x.ListinoId, await db.NomeListinoAsync(x.ListinoId, ct), await InviiAsync(db, id, ct));
+            x.ListinoId, await db.NomeListinoAsync(x.ListinoId, ct), await InviiAsync(db, id, ct),
+            x.CondizionePagamentoId, x.CondizioneDescrizione, x.ModalitaPagamentoId, x.ModalitaNome);
     }
 
     private static void Ordina(List<SezionePreventivo> sezioni)

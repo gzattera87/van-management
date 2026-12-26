@@ -18,6 +18,8 @@ const listinoVendita = (): Promise<Type<unknown>> =>
   import('./pagine/gestione/listino-vendita.page').then((m) => m.ListinoVenditaPage);
 const lavorazione = () => import('./pagine/gestione/tipo-lavorazione.page').then((m) => m.TipoLavorazionePage);
 const aliquota = () => import('./pagine/gestione/aliquota-iva.page').then((m) => m.AliquotaIvaPage);
+const condizione = () => import('./pagine/gestione/condizione-pagamento.page').then((m) => m.CondizionePagamentoPage);
+const modalita = () => import('./pagine/gestione/scheda-modalita.page').then((m) => m.SchedaModalitaPage);
 const unita = () => import('./pagine/gestione/unita.page').then((m) => m.UnitaPage);
 const soggetto = () => import('./pagine/gestione/soggetto.page').then((m) => m.SoggettoPage);
 const veicolo = () => import('./pagine/gestione/veicolo.page').then((m) => m.VeicoloPage);
@@ -224,6 +226,21 @@ export const routes: Routes = [
       },
       { path: 'gestione/aliquote-iva/nuova', canActivate: [soloAmministratore], loadComponent: aliquota },
       { path: 'gestione/aliquote-iva/:id', canActivate: [soloGestione], loadComponent: aliquota },
+      {
+        path: 'gestione/condizioni-pagamento',
+        canActivate: [soloGestione],
+        loadComponent: () =>
+          import('./pagine/gestione/condizioni-pagamento.page').then((m) => m.CondizioniPagamentoPage),
+      },
+      { path: 'gestione/condizioni-pagamento/nuova', canActivate: [soloAmministratore], loadComponent: condizione },
+      { path: 'gestione/condizioni-pagamento/:id', canActivate: [soloGestione], loadComponent: condizione },
+      {
+        path: 'gestione/modalita-pagamento',
+        canActivate: [soloGestione],
+        loadComponent: () => import('./pagine/gestione/modalita-pagamento.page').then((m) => m.ModalitaPagamentoPage),
+      },
+      { path: 'gestione/modalita-pagamento/nuova', canActivate: [soloAmministratore], loadComponent: modalita },
+      { path: 'gestione/modalita-pagamento/:id', canActivate: [soloGestione], loadComponent: modalita },
       {
         path: 'gestione/importa/:anagrafica',
         canActivate: [importazionePermessa],

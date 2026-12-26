@@ -177,6 +177,7 @@ export class ScadenzaPannelloComponent implements OnInit {
       const d = await this.api.scheda(this.scadenzaId());
       const s = d.scadenza;
       this.scheda.set(d);
+      this.metodo = s.metodoProposto;
       this.importo = String(s.residuo).replace('.', ',');
       this.descrizione = s.descrizione;
       this.scadeIl = s.data;

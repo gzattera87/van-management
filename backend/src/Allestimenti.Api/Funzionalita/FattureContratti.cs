@@ -1,4 +1,5 @@
 using FluentValidation;
+using Allestimenti.Domain;
 using Allestimenti.Domain.Entita;
 
 namespace Allestimenti.Api.Funzionalita;
@@ -31,7 +32,9 @@ public record FatturaDto(int Id, TipoFattura Tipo, StatoFattura Stato, short Ann
     DateTimeOffset? EmessaIl, DateOnly? CaricataIl, string? MotivoScarto, bool Modificabile, bool RigheModificabili,
     IReadOnlyList<RigaFatturaDto> Righe, IReadOnlyList<ScadenzaDto> Scadenze,
     IReadOnlyList<FatturaCollegataDto> NoteCredito, FatturaCollegataDto? Origine, IReadOnlyList<FatturaCollegataDto> Acconti,
-    uint Xmin, int? ListinoId, string? Listino, bool ListinoModificabile);
+    uint Xmin, int? ListinoId, string? Listino, bool ListinoModificabile, int? CondizionePagamentoId,
+    string? CondizioneDescrizione, int? ModalitaPagamentoId, string? ModalitaNome,
+    IReadOnlyList<ScadenzaCalcolata> ScadenzeProposte);
 
 public record CessionarioDto(FormaSoggetto Forma, string? Denominazione, string? Nome, string? Cognome, string IdPaese,
     string? PartitaIva, string? CodiceFiscale, string? CodiceSdi, string? Pec, string? Via, string? Cap, string? Comune,
@@ -45,8 +48,8 @@ public record RigaFatturaRequest(TipoRigaFattura Tipo = TipoRigaFattura.Normale,
 /// <param name="SoggettoId">Solo per le fatture libere.</param>
 /// <param name="Righe">Solo per le fatture libere: nelle altre le righe derivano dalla commessa.</param>
 public record FatturaRequest(int? SoggettoId = null, DateOnly? Data = null, string? Causale = null, string? Note = null,
-    string? ModalitaPagamento = null, bool BolloVirtuale = false, List<RigaFatturaRequest>? Righe = null, uint Xmin = 0,
-    int? ListinoId = null, bool RicalcolaPrezzi = false);
+    bool BolloVirtuale = false, List<RigaFatturaRequest>? Righe = null, uint Xmin = 0, int? ListinoId = null,
+    bool RicalcolaPrezzi = false, int? CondizionePagamentoId = null, int? ModalitaPagamentoId = null);
 
 public record AccontoFatturaRequest(int? RataId = null, decimal? Importo = null);
 
@@ -61,7 +64,7 @@ public sealed class FatturaConsuntivoValidator : AbstractValidator<FatturaConsun
 
 public record ScadenzaRequest(DateOnly Data, decimal Importo);
 
-/// <param name="Scadenze">Senza: una sola scadenza per l'intero totale, dopo i giorni di pagamento predefiniti.</param>
+/// <param name="Scadenze">Senza: quelle calcolate dalla condizione di pagamento della fattura.</param>
 public record EmettiRequest(List<ScadenzaRequest>? Scadenze = null, uint? Xmin = null);
 
 public record CaricataRequest(DateOnly? Data = null);
@@ -73,15 +76,14 @@ public record NotaCreditoRequest(List<RigaFatturaRequest>? Righe = null, string?
 
 public sealed class FatturaValidator : AbstractValidator<FatturaRequest>
 {
-    public static readonly string[] Modalita = ["MP01", "MP05", "MP08", "MP12"];
+
     public const int MassimoRighe = 200;
 
     public FatturaValidator()
     {
         RuleFor(x => x.Causale).MaximumLength(200);
         RuleFor(x => x.Note).MaximumLength(2000);
-        RuleFor(x => x.ModalitaPagamento).Must(m => Modalita.Contains(m))
-            .When(x => x.ModalitaPagamento is not null).WithMessage("Valori ammessi: " + string.Join(", ", Modalita));
+
         RuleFor(x => x.Righe).Must(r => r!.Count <= MassimoRighe).When(x => x.Righe is not null)
             .WithMessage($"Al massimo {MassimoRighe} righe");
         RuleForEach(x => x.Righe).SetValidator(new RigaFatturaValidator());

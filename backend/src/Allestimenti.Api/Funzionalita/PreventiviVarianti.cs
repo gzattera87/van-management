@@ -22,6 +22,10 @@ public static partial class PreventiviEndpoints
             Oggetto = titolo.Length > 200 ? titolo[..200] : titolo, Data = oggi, ValidoFino = oggi.AddDays(GiorniValidita),
         };
         Ricalcola(x);
+        // La variante segue l'accordo del preventivo principale.
+        var (condizione, modalita) = await PagamentoProposto.VenditaAsync(db, commessa.SoggettoId, commessa.PreventivoId, ct);
+        PagamentoProposto.Imposta(x, condizione);
+        PagamentoProposto.Imposta(x, modalita);
         x.Firma(ctx, true);
 
         await using var transazione = await db.Database.BeginTransactionAsync(ct);

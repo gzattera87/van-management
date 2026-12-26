@@ -41,6 +41,12 @@ export interface SoggettoInput {
   attivo: boolean;
   /** Listino di vendita proposto nei suoi nuovi documenti; null = prezzo base. */
   listinoId: number | null;
+  /** Pagamento abituale come cliente; null = predefiniti dell'azienda. */
+  condizioneVenditaId: number | null;
+  modalitaVenditaId: number | null;
+  /** Pagamento abituale come fornitore. */
+  condizioneAcquistoId: number | null;
+  modalitaAcquistoId: number | null;
 }
 
 export interface Soggetto extends SoggettoInput {
@@ -103,6 +109,10 @@ export type FornitoreArticoloInput = Pick<
 export function soggettoVuoto(statoCliente: StatoCliente | null, fornitore = false): SoggettoInput {
   return {
     listinoId: null,
+    condizioneVenditaId: null,
+    modalitaVenditaId: null,
+    condizioneAcquistoId: null,
+    modalitaAcquistoId: null,
     forma: fornitore ? 'Azienda' : 'Privato',
     statoCliente,
     fornitore,

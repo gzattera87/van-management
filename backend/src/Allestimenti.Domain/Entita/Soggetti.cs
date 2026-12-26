@@ -11,6 +11,12 @@ public class Soggetto : IDiAzienda, IConAudit, IConAutore
 {
     /// <summary>Listino di vendita; null = prezzo base.</summary>
     public int? ListinoId { get; set; }
+    /// <summary>Accordo abituale quando è cliente.</summary>
+    public int? CondizioneVenditaId { get; set; }
+    public int? ModalitaVenditaId { get; set; }
+    /// <summary>Accordo abituale quando è fornitore.</summary>
+    public int? CondizioneAcquistoId { get; set; }
+    public int? ModalitaAcquistoId { get; set; }
     public const string Italia = "IT";
 
     public int Id { get; set; }

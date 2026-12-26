@@ -24,13 +24,6 @@ export const ETICHETTA_STATO_FATTURA: Record<StatoFattura, string> = {
   Scartata: 'Scartata',
 };
 
-export const MODALITA_PAGAMENTO: Record<string, string> = {
-  MP05: 'Bonifico',
-  MP01: 'Contanti',
-  MP08: 'Carta di pagamento',
-  MP12: 'RiBa',
-};
-
 export interface FatturaElenco {
   id: number;
   tipo: TipoFattura;
@@ -130,7 +123,12 @@ export interface Fattura {
   fatturaOrigineId: number | null;
   causale: string | null;
   note: string | null;
+  /** Codice della fattura elettronica, copiato dalla modalità. */
   modalitaPagamento: string;
+  condizionePagamentoId: number | null;
+  condizioneDescrizione: string | null;
+  modalitaPagamentoId: number | null;
+  modalitaNome: string | null;
   bolloVirtuale: boolean;
   bolloSuggerito: boolean;
   imponibile: number;
@@ -149,6 +147,8 @@ export interface Fattura {
   listinoModificabile: boolean;
   righe: RigaFattura[];
   scadenze: Scadenza[];
+  /** Solo nelle bozze: le calcola il server dalla condizione, a ogni lettura. */
+  scadenzeProposte: { data: string; importo: number }[];
   noteCredito: FatturaCollegata[];
   origine: FatturaCollegata | null;
   acconti: FatturaCollegata[];
@@ -173,7 +173,9 @@ export interface DatiFattura {
   data: string | null;
   causale: string | null;
   note: string | null;
-  modalitaPagamento: string;
+  /** null = in creazione vale la proposta del server, in modifica resta il valore attuale. */
+  condizionePagamentoId: number | null;
+  modalitaPagamentoId: number | null;
   bolloVirtuale: boolean;
   righe: RigaRichiesta[] | null;
   listinoId: number | null;

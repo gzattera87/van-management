@@ -74,7 +74,12 @@ const DIMENSIONE = 50;
           <ion-button type="button" size="small" fill="clear" (click)="aggiungiRata()">Aggiungi scadenza</ion-button>
           <ion-button type="submit" size="small" data-testid="salva">Salva</ion-button>
         </form>
-        <p><small>Senza scadenze ne nasce una sola, alla data della fattura.</small></p>
+        <p>
+          <small
+            >Senza scadenze valgono quelle della condizione di pagamento del fornitore; se non ne ha, una sola alla data
+            della fattura.</small
+          >
+        </p>
       }
 
       <h2>Registrate</h2>

@@ -35,7 +35,13 @@ public class Preventivo : IDiAzienda, IConAudit, IConAutore
     public DateOnly Data { get; set; }
     public DateOnly ValidoFino { get; set; }
     public decimal ScontoPercento { get; set; }
+    /// <summary>Testo libero: altri accordi sul pagamento.</summary>
     public string? CondizioniPagamento { get; set; }
+    public int? CondizionePagamentoId { get; set; }
+    public int? ModalitaPagamentoId { get; set; }
+    /// <summary>Copiati dalla condizione e dalla modalità scelte.</summary>
+    public string? CondizioneDescrizione { get; set; }
+    public string? ModalitaNome { get; set; }
     public string? Note { get; set; }
     /// <summary>Mai nel PDF.</summary>
     public string? NoteInterne { get; set; }

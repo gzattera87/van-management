@@ -66,7 +66,7 @@ public static partial class FattureEndpoints
 
         Ricalcola(f);
         if (f.Totale <= 0 && f.Tipo != TipoFattura.NotaCredito) return Esiti.Campo("righe", "Il totale deve essere positivo");
-        var scadenze = ScadenzeDa(f, a, req?.Scadenze, out var erroreScadenze);
+        var scadenze = ScadenzeDa(f, await ScadenzeProposteAsync(db, f, ct), req?.Scadenze, out var erroreScadenze);
         if (erroreScadenze is not null) return erroreScadenze;
 
         // Il numero resta bloccato nella transazione: se un passo fallisce non è consumato.
@@ -156,8 +156,9 @@ public static partial class FattureEndpoints
         foreach (var chiave in chiavi) await CommesseEndpoints.ProvaEliminaAsync(archivio, chiave, log, ct);
     }
 
-    /// <summary>Le scadenze della fattura: quelle richieste (la cui somma è il totale) o una sola a fine termine.</summary>
-    private static List<Scadenza> ScadenzeDa(Fattura f, Azienda a, List<ScadenzaRequest>? richieste, out IResult? errore)
+    /// <summary>Le scadenze della fattura: quelle richieste (la cui somma è il totale) o quelle della condizione.</summary>
+    private static List<Scadenza> ScadenzeDa(Fattura f, List<ScadenzaCalcolata> proposte, List<ScadenzaRequest>? richieste,
+        out IResult? errore)
     {
         errore = null;
         var nome = f.Tipo == TipoFattura.NotaCredito ? "Nota di credito" : "Fattura";
@@ -165,8 +166,8 @@ public static partial class FattureEndpoints
             return [new Scadenza { Verso = VersoScadenza.Incasso, FatturaId = f.Id, SoggettoId = f.SoggettoId, Data = f.Data,
                 Importo = -f.Totale, Descrizione = nome }];
         if (richieste is not { Count: > 0 })
-            return [new Scadenza { Verso = VersoScadenza.Incasso, FatturaId = f.Id, SoggettoId = f.SoggettoId,
-                Data = f.Data.AddDays(a.GiorniPagamento), Importo = f.Totale, Descrizione = nome }];
+            return [.. proposte.Select(s => new Scadenza { Verso = VersoScadenza.Incasso, FatturaId = f.Id,
+                SoggettoId = f.SoggettoId, Data = s.Data, Importo = s.Importo, Descrizione = nome })];
         if (richieste.Any(s => s.Importo <= 0) || richieste.Sum(s => s.Importo) != f.Totale)
             errore = Esiti.Campo("scadenze", $"Le scadenze devono sommare al totale della fattura ({f.Totale:0.00} €)");
         return [.. richieste.OrderBy(s => s.Data).Select(s => new Scadenza { Verso = VersoScadenza.Incasso, FatturaId = f.Id,
@@ -214,7 +215,8 @@ public static partial class FattureEndpoints
                 righe.Where(r => r.PercentualeIva == q.Percentuale && r.NaturaIva == q.Natura).Select(r => r.RiferimentoNormativo)
                     .FirstOrDefault(x => x is not null), q.Imponibile, q.Iva))],
             riepilogo.Imponibile, riepilogo.Iva, riepilogo.Totale,
-            [.. scadenze.Where(s => s.Importo > 0).Select(s => new ScadenzaPdf(s.Data, s.Importo))], f.ModalitaPagamento,
+            [.. scadenze.Where(s => s.Importo > 0).Select(s => new ScadenzaPdf(s.Data, s.Importo))],
+            f.ModalitaNome ?? CodiciPagamento.Tutti.FirstOrDefault(c => c.Codice == f.ModalitaPagamento).Descrizione,
             a.Iban, f.BolloVirtuale, f.Note, a.NotePiePagina);
     }
 
@@ -252,6 +254,9 @@ public static partial class FattureEndpoints
             return Esiti.Conflitto("Una fattura emessa o caricata non si corregge: emetti una nota di credito");
         if (f.Stato != StatoFattura.Scartata) return Esiti.Conflitto("Questa fattura è già una bozza");
         f.Stato = StatoFattura.Bozza;
+        // Emessa prima delle condizioni di pagamento: tornando bozza prende la predefinita.
+        if (f.Tipo != TipoFattura.NotaCredito && f.CondizionePagamentoId is null)
+            PagamentoProposto.Imposta(f, await db.CondizioniPagamento.AsNoTracking().FirstOrDefaultAsync(c => c.Predefinita, ct));
         // Gli incassi registrati non si perdono: vanno tolti a mano e registrati di nuovo dopo la riemissione.
         if (await db.Pagamenti.AnyAsync(p => db.Scadenze.Any(s => s.Id == p.ScadenzaId && s.FatturaId == id), ct))
             return Esiti.Conflitto("Sulla fattura ci sono incassi registrati: eliminali dallo scadenzario e registrali dopo la nuova emissione");
@@ -294,6 +299,7 @@ public static partial class FattureEndpoints
         {
             Tipo = TipoFattura.NotaCredito, SoggettoId = origine.SoggettoId, CommessaId = origine.CommessaId,
             FatturaOrigineId = origine.Id, Data = oggi < origine.Data ? origine.Data : oggi, ModalitaPagamento = origine.ModalitaPagamento,
+            ModalitaPagamentoId = origine.ModalitaPagamentoId, ModalitaNome = origine.ModalitaNome,
             BolloVirtuale = origine.BolloVirtuale, ListinoId = origine.ListinoId,
             Causale = Pulito(req?.Causale) ?? $"Storno della fattura {origine.NumeroStampato} del {origine.Data:dd/MM/yyyy}",
         };
