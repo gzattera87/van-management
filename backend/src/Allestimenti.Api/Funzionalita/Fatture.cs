@@ -126,7 +126,19 @@ public static partial class FattureEndpoints
                 r.ScontoPercento, r.AliquotaIvaId, r.PercentualeIva, r.NaturaIva, r.RiferimentoNormativo, r.Importo,
                 r.FatturaAccontoId, r.ArticoloId))],
             scadenze, note, origine, acconti, letto.Xmin, f.ListinoId, await db.NomeListinoAsync(f.ListinoId, ct),
-            righeModificabili);
+            righeModificabili, f.CondizionePagamentoId, f.CondizioneDescrizione, f.ModalitaPagamentoId, f.ModalitaNome,
+            f.Stato == StatoFattura.Bozza ? await ScadenzeProposteAsync(db, f, ct) : []);
+    }
+
+    /// <summary>Le scadenze che nascerebbero emettendo ora: calcolate a ogni lettura, mai salvate. Le note di credito non ne hanno.</summary>
+    internal static async Task<List<ScadenzaCalcolata>> ScadenzeProposteAsync(AllestimentiDbContext db, Fattura f, CancellationToken ct)
+    {
+        if (f.Tipo == TipoFattura.NotaCredito || f.Totale <= 0) return [];
+        var condizione = await db.CondizioniPagamento.AsNoTracking().Include(c => c.Rate)
+            .FirstOrDefaultAsync(c => c.Id == f.CondizionePagamentoId, ct);
+        return condizione is null
+            ? [new ScadenzaCalcolata(f.Data, f.Totale)]
+            : CalcolatoreScadenze.Calcola(f.Data, f.Totale, condizione.RateOrdinate());
     }
 
     /// <summary>Bozza libera, o a consuntivo: di una commessa senza preventivo, le cui righe non derivano da nulla.</summary>
@@ -169,8 +181,12 @@ public static partial class FattureEndpoints
         var f = new Fattura
         {
             Tipo = TipoFattura.Fattura, SoggettoId = sid, Data = req.Data ?? oggi, Causale = Pulito(req.Causale), Note = Pulito(req.Note),
-            ModalitaPagamento = req.ModalitaPagamento ?? "MP05", BolloVirtuale = req.BolloVirtuale, ListinoId = req.ListinoId,
+            BolloVirtuale = req.BolloVirtuale, ListinoId = req.ListinoId,
         };
+        var proposta = await PagamentoProposto.VenditaAsync(db, sid, null, ct);
+        PagamentoProposto.Imposta(f, proposta.Condizione);
+        PagamentoProposto.Imposta(f, proposta.Modalita);
+        if (await ApplicaPagamentoAsync(f, req, db, ct) is { } scelta) return scelta;
         f.Anno = (short)f.Data.Year;
         if (await ApplicaRigheAsync(f, req.Righe, db, ct, req.RicalcolaPrezzi) is { } errore) return errore;
         Ricalcola(f);
@@ -192,7 +208,7 @@ public static partial class FattureEndpoints
         if (req.Data is { } data && x.Numero is null) { x.Data = data; x.Anno = (short)data.Year; }
         x.Causale = Pulito(req.Causale);
         x.Note = Pulito(req.Note);
-        if (req.ModalitaPagamento is { } modalita) x.ModalitaPagamento = modalita;
+        if (await ApplicaPagamentoAsync(x, req, db, ct) is { } scelta) return scelta;
         x.BolloVirtuale = req.BolloVirtuale;
         if (await RigheModificabiliAsync(db, x, ct))
         {
@@ -225,6 +241,25 @@ public static partial class FattureEndpoints
         voce.Property(p => p.ModificatoIl).IsModified = true;
         if (await db.SalvaOConflittoAsync(Cambiata, ct) is { } conflitto) return conflitto;
         return Results.Ok(await SchedaAsync(db, id, ct));
+    }
+
+    /// <summary>Condizione e modalità scelte nella richiesta; ciò che non è indicato resta com'è.</summary>
+    private static async Task<IResult?> ApplicaPagamentoAsync(Fattura f, FatturaRequest req, AllestimentiDbContext db,
+        CancellationToken ct)
+    {
+        // Una nota di credito non ha rate.
+        if (f.Tipo != TipoFattura.NotaCredito)
+        {
+            var (condizione, errore) = await PagamentoProposto.CondizioneAsync(db, req.CondizionePagamentoId,
+                f.CondizionePagamentoId, "condizionePagamentoId", ct);
+            if (errore is not null) return errore;
+            if (condizione is not null) PagamentoProposto.Imposta(f, condizione);
+        }
+        var (modalita, erroreModalita) = await PagamentoProposto.ModalitaAsync(db, req.ModalitaPagamentoId,
+            f.ModalitaPagamentoId, "modalitaPagamentoId", ct);
+        if (erroreModalita is not null) return erroreModalita;
+        if (modalita is not null) PagamentoProposto.Imposta(f, modalita);
+        return null;
     }
 
     /// <summary>Sostituisce le righe con quelle richieste, calcolando importi e copiando le aliquote. Null se va bene.</summary>

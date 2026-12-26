@@ -145,7 +145,6 @@ export interface Impostazioni {
   socioUnico?: boolean | null;
   inLiquidazione?: boolean;
   prefissoFattura?: string | null;
-  giorniPagamento?: number | null;
 }
 
 export interface StatoBackup {

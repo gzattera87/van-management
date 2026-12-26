@@ -16,7 +16,7 @@ public record ImpostazioniDto(string RagioneSociale, string? PartitaIva, string?
     string? FusoOrario = null,
     // Fattura elettronica. Il regime null in scrittura = invariato.
     string? RegimeFiscale = null, string? ReaUfficio = null, string? ReaNumero = null, decimal? CapitaleSociale = null,
-    bool? SocioUnico = null, bool InLiquidazione = false, string? PrefissoFattura = null, short? GiorniPagamento = null,
+    bool? SocioUnico = null, bool InLiquidazione = false, string? PrefissoFattura = null,
     // Pianificazione: posti null = nessun controllo; orario null in scrittura = invariato.
     short? PostiOfficina = null, TimeOnly? OrarioPromemoria = null);
 
@@ -54,8 +54,7 @@ public sealed class ImpostazioniValidator : AbstractValidator<ImpostazioniDto>
         RuleFor(x => x.CapitaleSociale).Importo(12, 2);
         RuleFor(x => x.PrefissoFattura).MaximumLength(6).WithMessage("Il prefisso ha al massimo 6 caratteri")
             .Matches(@"^[A-Za-z0-9 _.\-]*$").WithMessage("Il prefisso ammette lettere, cifre, spazio, punto e trattino");
-        RuleFor(x => x.GiorniPagamento).InclusiveBetween((short)0, (short)365).When(x => x.GiorniPagamento is not null)
-            .WithMessage("Tra 0 e 365 giorni");
+
         RuleFor(x => x.PostiOfficina).InclusiveBetween((short)1, (short)200).When(x => x.PostiOfficina is not null)
             .WithMessage("Tra 1 e 200 veicoli");
         // Il servizio che invia i promemoria passa tra le 8 e le 19.
@@ -136,7 +135,7 @@ public static class ImpostazioniEndpoints
             a.SocioUnico = req.SocioUnico;
             a.InLiquidazione = req.InLiquidazione;
             a.PrefissoFattura = Pulito(req.PrefissoFattura);
-            if (req.GiorniPagamento is { } giorni) a.GiorniPagamento = giorni;
+
             a.PostiOfficina = req.PostiOfficina;
             if (req.OrarioPromemoria is { } orario) a.OrarioPromemoria = orario;
             await db.SaveChangesAsync(ct);
@@ -193,7 +192,7 @@ public static class ImpostazioniEndpoints
     private static ImpostazioniDto Dto(Azienda a) => new(a.RagioneSociale, a.PartitaIva, a.CodiceFiscale, a.SedeVia,
         a.SedeCap, a.SedeComune, a.SedeProvincia, a.Telefono, a.Email, a.Pec, a.Iban, a.NotePiePagina,
         a.ArrotondamentoMinuti, a.OreGiornata, a.FusoOrario, a.RegimeFiscale, a.ReaUfficio, a.ReaNumero, a.CapitaleSociale,
-        a.SocioUnico, a.InLiquidazione, a.PrefissoFattura, a.GiorniPagamento, a.PostiOfficina, a.OrarioPromemoria);
+        a.SocioUnico, a.InLiquidazione, a.PrefissoFattura, a.PostiOfficina, a.OrarioPromemoria);
 }
 
 // --- Logo: lo legge ogni dipendente dell'azienda (si carica e si rimuove dalle impostazioni) ---

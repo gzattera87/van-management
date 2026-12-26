@@ -22,6 +22,8 @@ public class AllestimentiDbContext(
     public DbSet<LogoAzienda> LoghiAzienda => Set<LogoAzienda>();
     public DbSet<CategoriaArticolo> CategorieArticolo => Set<CategoriaArticolo>();
     public DbSet<AliquotaIva> AliquoteIva => Set<AliquotaIva>();
+    public DbSet<CondizionePagamento> CondizioniPagamento => Set<CondizionePagamento>();
+    public DbSet<ModalitaPagamento> ModalitaPagamento => Set<ModalitaPagamento>();
     public DbSet<TipoLavorazione> TipiLavorazione => Set<TipoLavorazione>();
     public DbSet<Articolo> Articoli => Set<Articolo>();
     public DbSet<Soggetto> Soggetti => Set<Soggetto>();
@@ -123,14 +125,14 @@ public class AllestimentiDbContext(
             e.Property(x => x.ReaNumero).HasMaxLength(20);
             e.Property(x => x.CapitaleSociale).HasPrecision(12, 2);
             e.Property(x => x.PrefissoFattura).HasMaxLength(6);
-            e.Property(x => x.GiorniPagamento).HasDefaultValue((short)30);
+
             e.Property(x => x.OrarioPromemoria).HasDefaultValue(Azienda.OrarioPromemoriaPredefinito)
                 .HasSentinel(Azienda.OrarioPromemoriaPredefinito);
             e.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Aziende_ArrotondamentoMinuti", "\"ArrotondamentoMinuti\" IN (5, 10, 15, 30)");
                 t.HasCheckConstraint("CK_Aziende_OreGiornata", "\"OreGiornata\" > 0 AND \"OreGiornata\" <= 24");
-                t.HasCheckConstraint("CK_Aziende_GiorniPagamento", "\"GiorniPagamento\" BETWEEN 0 AND 365");
+
                 t.HasCheckConstraint("CK_Aziende_PostiOfficina", "\"PostiOfficina\" IS NULL OR \"PostiOfficina\" > 0");
             });
         });
@@ -931,6 +933,7 @@ public class AllestimentiDbContext(
             typeof(ArticoloFornitore), typeof(Veicolo), typeof(DistintaBase), typeof(Preventivo), typeof(Commessa), typeof(FotoCommessa), typeof(Fattura),
             typeof(MovimentoMagazzino), typeof(CostoCommessa), typeof(OrdineFornitore), typeof(ArrivoMerce),
             typeof(Scadenza), typeof(FatturaFornitore), typeof(CompensoMensile), typeof(ModelloFascicolo), typeof(Fascicolo),
+            typeof(CondizionePagamento), typeof(ModalitaPagamento),
         })
         {
             b.Entity(clr).HasOne(typeof(Azienda)).WithMany().HasForeignKey(nameof(IDiAzienda.AziendaId))
@@ -1253,6 +1256,8 @@ public class AllestimentiDbContext(
             e.HasIndex(x => x.ArticoloId);
         });
 
+        ConfiguraPagamenti(b);
+
         b.Entity<Soggetto>().HasOne<ListinoVendita>().WithMany()
             .HasForeignKey(x => new { x.AziendaId, x.ListinoId }).HasPrincipalKey(l => new { l.AziendaId, l.Id })
             .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
@@ -1320,6 +1325,82 @@ public class AllestimentiDbContext(
             }
         }
     }
+
+    /// <summary>Condizioni e modalità di pagamento, con i riferimenti da soggetti e documenti.</summary>
+    private static void ConfiguraPagamenti(ModelBuilder b)
+    {
+        b.Entity<CondizionePagamento>(e =>
+        {
+            e.ToTable("CondizioniPagamento", t => t.HasCheckConstraint("CK_CondizioniPagamento_Predefinita",
+                "NOT \"Predefinita\" OR \"Attivo\""));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Nome).HasMaxLength(60).IsRequired();
+            e.Property(x => x.Descrizione).HasMaxLength(200);
+            e.Property(x => x.Attivo).HasDefaultValue(true).HasSentinel(true);
+            e.Property<uint>(Xmin).IsRowVersion();
+            e.Ignore(x => x.Testo);
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasIndex(x => new { x.AziendaId, x.Nome }).IsUnique();
+            e.HasIndex(x => x.AziendaId, "UX_CondizioniPagamento_Predefinita").IsUnique().HasFilter("\"Predefinita\"");
+        });
+
+        // Rate: righe figlie, l'azienda è quella della condizione.
+        b.Entity<RataCondizione>(e =>
+        {
+            e.ToTable("RateCondizione", t =>
+            {
+                t.HasCheckConstraint("CK_RateCondizione_Percentuale", "\"Percentuale\" > 0 AND \"Percentuale\" <= 100");
+                t.HasCheckConstraint("CK_RateCondizione_Giorni", "\"Giorni\" BETWEEN 0 AND 365");
+                t.HasCheckConstraint("CK_RateCondizione_GiorniDopo",
+                    "\"GiorniDopo\" BETWEEN 0 AND 31 AND (\"GiorniDopo\" = 0 OR \"FineMese\")");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Percentuale).HasPrecision(5, 2);
+            e.Property(x => x.GiorniDopo).HasDefaultValue((short)0);
+            e.HasOne<CondizionePagamento>().WithMany(c => c.Rate).HasForeignKey(x => x.CondizioneId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.CondizioneId);
+        });
+
+        b.Entity<ModalitaPagamento>(e =>
+        {
+            e.ToTable("ModalitaPagamento", t =>
+            {
+                t.HasCheckConstraint("CK_ModalitaPagamento_Codice", "\"Codice\" ~ '^MP(0[1-9]|1[0-9]|2[0-3])$'");
+                t.HasCheckConstraint("CK_ModalitaPagamento_Predefinita", "NOT \"Predefinita\" OR \"Attivo\"");
+            });
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Nome).HasMaxLength(60).IsRequired();
+            e.Property(x => x.Codice).HasMaxLength(4).IsRequired();
+            e.Property(x => x.Attivo).HasDefaultValue(true).HasSentinel(true);
+            e.Property<uint>(Xmin).IsRowVersion();
+            e.HasAlternateKey(x => new { x.AziendaId, x.Id });
+            e.HasIndex(x => new { x.AziendaId, x.Nome }).IsUnique();
+            e.HasIndex(x => x.AziendaId, "UX_ModalitaPagamento_Predefinita").IsUnique().HasFilter("\"Predefinita\"");
+        });
+
+        RiferimentoCondizione<Soggetto>(b, "AziendaId", nameof(Soggetto.CondizioneVenditaId));
+        RiferimentoCondizione<Soggetto>(b, "AziendaId", nameof(Soggetto.CondizioneAcquistoId));
+        RiferimentoModalita<Soggetto>(b, "AziendaId", nameof(Soggetto.ModalitaVenditaId));
+        RiferimentoModalita<Soggetto>(b, "AziendaId", nameof(Soggetto.ModalitaAcquistoId));
+        RiferimentoCondizione<Preventivo>(b, "AziendaId", nameof(Preventivo.CondizionePagamentoId));
+        RiferimentoModalita<Preventivo>(b, "AziendaId", nameof(Preventivo.ModalitaPagamentoId));
+        RiferimentoCondizione<Fattura>(b, "AziendaId", nameof(Fattura.CondizionePagamentoId));
+        RiferimentoModalita<Fattura>(b, "AziendaId", nameof(Fattura.ModalitaPagamentoId));
+
+        b.Entity<Preventivo>().Property(x => x.CondizioneDescrizione).HasMaxLength(200);
+        b.Entity<Preventivo>().Property(x => x.ModalitaNome).HasMaxLength(60);
+        b.Entity<Fattura>().Property(x => x.CondizioneDescrizione).HasMaxLength(200);
+        b.Entity<Fattura>().Property(x => x.ModalitaNome).HasMaxLength(60);
+    }
+
+    private static void RiferimentoCondizione<T>(ModelBuilder b, string azienda, string colonna) where T : class
+        => b.Entity<T>().HasOne<CondizionePagamento>().WithMany().HasForeignKey(azienda, colonna)
+            .HasPrincipalKey(x => new { x.AziendaId, x.Id }).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+
+    private static void RiferimentoModalita<T>(ModelBuilder b, string azienda, string colonna) where T : class
+        => b.Entity<T>().HasOne<ModalitaPagamento>().WithMany().HasForeignKey(azienda, colonna)
+            .HasPrincipalKey(x => new { x.AziendaId, x.Id }).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {

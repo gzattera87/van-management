@@ -20,7 +20,7 @@ public record SezionePreventivoRequest(List<RigaPreventivoRequest> Righe, int? I
 public record PreventivoRequest(int SoggettoId, string Oggetto, int? VeicoloId = null, DateOnly? Data = null,
     DateOnly? ValidoFino = null, bool Rapido = false, decimal ScontoPercento = 0, string? CondizioniPagamento = null,
     string? Note = null, string? NoteInterne = null, List<SezionePreventivoRequest>? Sezioni = null, uint Xmin = 0,
-    int? ListinoId = null, bool RicalcolaPrezzi = false);
+    int? ListinoId = null, bool RicalcolaPrezzi = false, int? CondizionePagamentoId = null, int? ModalitaPagamentoId = null);
 
 /// <param name="ConfermaScaduto">Serve per accettare un preventivo inviato con la validità passata.</param>
 public record AccettaRequest(DateOnly? Data = null, List<int>? SezioniSelezionate = null, bool ConfermaScaduto = false);
@@ -46,7 +46,8 @@ public record PreventivoDto(int Id, short Anno, int Numero, short Revisione, Sta
     decimal Margine, bool CostoParziale, List<RiepilogoIva> Riepilogo, DateTimeOffset? InviatoIl, DateOnly? DecisoIl,
     string? MotivoRifiuto, uint Xmin, List<SezionePreventivoDto> Sezioni, List<RevisioneDto> Revisioni,
     int? CommessaId = null, string? Commessa = null, int? ListinoId = null, string? Listino = null,
-    List<InvioPreventivoDto>? Invii = null);
+    List<InvioPreventivoDto>? Invii = null, int? CondizionePagamentoId = null, string? CondizioneDescrizione = null,
+    int? ModalitaPagamentoId = null, string? ModalitaNome = null);
 
 public record PreventivoElencoDto(int Id, short Anno, int Numero, short Revisione, StatoPreventivo Stato, bool Scaduto,
     bool Rapido, DateOnly Data, DateOnly ValidoFino, int SoggettoId, string Soggetto, string? Veicolo, string Oggetto,

@@ -48,8 +48,6 @@ public class Azienda : IConAudit
     public bool InLiquidazione { get; set; }
     /// <summary>Premesso al numero nel documento, per esempio "FT".</summary>
     public string? PrefissoFattura { get; set; }
-    /// <summary>Giorni di pagamento predefiniti dalla data della fattura.</summary>
-    public short GiorniPagamento { get; set; } = 30;
 
     public DateTimeOffset CreatoIl { get; set; }
     public DateTimeOffset ModificatoIl { get; set; }

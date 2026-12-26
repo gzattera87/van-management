@@ -18,6 +18,14 @@ public sealed class VerificaUtilizzo(AllestimentiDbContext db) : IVerificaUtiliz
         TipoAnagrafica.AliquotaIva => await db.Articoli.AnyAsync(x => x.AliquotaIvaId == id, ct)
             || await db.TipiLavorazione.AnyAsync(x => x.AliquotaIvaId == id, ct)
             || await RighePreventivo.AnyAsync(r => r.AliquotaIvaId == id, ct),
+        TipoAnagrafica.CondizionePagamento => await db.Soggetti
+                .AnyAsync(x => x.CondizioneVenditaId == id || x.CondizioneAcquistoId == id, ct)
+            || await db.Preventivi.AnyAsync(x => x.CondizionePagamentoId == id, ct)
+            || await db.Fatture.AnyAsync(x => x.CondizionePagamentoId == id, ct),
+        TipoAnagrafica.ModalitaPagamento => await db.Soggetti
+                .AnyAsync(x => x.ModalitaVenditaId == id || x.ModalitaAcquistoId == id, ct)
+            || await db.Preventivi.AnyAsync(x => x.ModalitaPagamentoId == id, ct)
+            || await db.Fatture.AnyAsync(x => x.ModalitaPagamentoId == id, ct),
         TipoAnagrafica.Soggetto => await db.Veicoli.AnyAsync(x => x.ProprietarioId == id, ct)
             || await db.ProprietaVeicoli.AnyAsync(x => x.SoggettoId == id, ct)
             || await db.Preventivi.AnyAsync(x => x.SoggettoId == id, ct)

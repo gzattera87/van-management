@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Allestimenti.Api.Funzionalita.Importazioni;
+using Allestimenti.Domain;
 using Allestimenti.Domain.Archivio;
 using Allestimenti.Domain.Contesto;
 using Allestimenti.Domain.Entita;
@@ -31,7 +32,8 @@ public record OrdineCollegabileDto(int Id, string Numero, decimal Totale);
 
 public record FatturaAnteprimaDto(string Chiave, string File, StatoElemento Stato, List<string> Errori, int? FornitoreId,
     string? Fornitore, bool NuovoFornitore, string? PartitaIva, string? TipoDocumento, string? Numero, DateOnly? Data,
-    decimal Imponibile, decimal Iva, decimal Totale, List<ScadenzaLetta> Scadenze, List<OrdineCollegabileDto> Ordini);
+    decimal Imponibile, decimal Iva, decimal Totale, List<ScadenzaLetta> Scadenze, List<OrdineCollegabileDto> Ordini,
+    bool ScadenzeCalcolate);
 
 /// <summary>Cosa fare di un elemento dell'anteprima; senza una scelta si registra senza ordine.</summary>
 public record SceltaImportazione(string Chiave, int? OrdineId = null, bool Escludi = false);
@@ -138,6 +140,21 @@ public static class FattureFornitoreEndpoints
         })];
     }
 
+    /// <summary>
+    /// Le scadenze dalla condizione di acquisto del fornitore, per chi non le ha indicate. Null se non si applica: nota
+    /// di credito, fornitore senza condizione attiva. La predefinita dell'azienda non vale: è un accordo con i clienti.
+    /// </summary>
+    private static async Task<List<ScadenzaLetta>?> DallaCondizioneAsync(AllestimentiDbContext db, int? condizioneId,
+        string tipoDocumento, DateOnly data, decimal totale, CancellationToken ct)
+    {
+        if (condizioneId is null || tipoDocumento == FatturaFornitore.NotaCredito || totale <= 0) return null;
+        var condizione = await db.CondizioniPagamento.AsNoTracking().Include(c => c.Rate)
+            .FirstOrDefaultAsync(c => c.Id == condizioneId && c.Attivo, ct);
+        return condizione is null ? null
+            : [.. CalcolatoreScadenze.Calcola(data, totale, condizione.RateOrdinate())
+                .Select(s => new ScadenzaLetta(s.Data, s.Importo))];
+    }
+
     private static async Task<bool> OrdineValidoAsync(AllestimentiDbContext db, int ordineId, int fornitoreId, CancellationToken ct)
         => await db.OrdiniFornitore.AnyAsync(o => o.Id == ordineId && o.FornitoreId == fornitoreId
             && (o.Stato == StatoOrdine.Inviato || o.Stato == StatoOrdine.Chiuso), ct);
@@ -166,9 +183,11 @@ public static class FattureFornitoreEndpoints
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         db.FattureFornitore.Add(f);
         if (await db.SalvaOConflittoAsync(Duplicata, ct) is { } conflitto) return conflitto;
+        var condizioneId = await db.Soggetti.Where(s => s.Id == f.FornitoreId).Select(s => s.CondizioneAcquistoId).FirstAsync(ct);
         var righe = req.Scadenze is { Count: > 0 }
             ? req.Scadenze.Select(s => new ScadenzaLetta(s.Data, s.Importo))
-            : [new ScadenzaLetta(req.Data, totale)];
+            : await DallaCondizioneAsync(db, condizioneId, f.TipoDocumento, f.Data, totale, ct)
+                ?? [new ScadenzaLetta(req.Data, totale)];
         db.Scadenze.AddRange(Scadenze(f, righe, ctx));
         if (await db.SalvaOConflittoAsync(Duplicata, ct) is { } conflitto2) return conflitto2;
         await tx.CommitAsync(ct);
@@ -280,13 +299,19 @@ public static class FattureFornitoreEndpoints
         var ordini = await db.OrdiniFornitore.AsNoTracking()
             .Where(o => fornitori.Contains(o.FornitoreId) && (o.Stato == StatoOrdine.Inviato || o.Stato == StatoOrdine.Chiuso))
             .OrderByDescending(o => o.Data).ToListAsync(ct);
+        var calcolate = new Dictionary<string, List<ScadenzaLetta>>();
+        foreach (var e in elementi)
+            if (e.Stato == StatoElemento.Valido && e.Fattura is { ScadenzeDalFile: false } l
+                && await DallaCondizioneAsync(db, e.Fornitore?.CondizioneAcquistoId, l.TipoDocumento, l.Data, l.Totale, ct) is { } s)
+                calcolate[e.Chiave] = s;
         return Results.Ok(elementi.Select(e => new FatturaAnteprimaDto(e.Chiave, e.File.Nome, e.Stato, e.Errori, e.Fornitore?.Id,
             e.Fattura is null ? null : e.Fornitore?.NomeCompleto ?? Nome(e.Fattura.Fornitore),
             e.Stato == StatoElemento.Valido && e.Fornitore is null, e.Fattura?.Fornitore.PartitaIva, e.Fattura?.TipoDocumento,
             e.Fattura?.Numero, e.Fattura?.Data, e.Fattura?.Imponibile ?? 0, e.Fattura?.Iva ?? 0, e.Fattura?.Totale ?? 0,
-            [.. e.Fattura?.Scadenze ?? []],
+            [.. calcolate.GetValueOrDefault(e.Chiave) ?? e.Fattura?.Scadenze ?? []],
             [.. ordini.Where(o => o.FornitoreId == e.Fornitore?.Id)
-                .Select(o => new OrdineCollegabileDto(o.Id, $"{o.Numero}/{o.Anno}", o.Totale))])));
+                .Select(o => new OrdineCollegabileDto(o.Id, $"{o.Numero}/{o.Anno}", o.Totale))],
+            calcolate.ContainsKey(e.Chiave))));
     }
 
     private static string? Taglia(string? testo, int lunghezza)
@@ -375,7 +400,9 @@ public static class FattureFornitoreEndpoints
             f.Firma(ctx, true);
             db.FattureFornitore.Add(f);
             await db.SaveChangesAsync(ct);
-            db.Scadenze.AddRange(Scadenze(f, letta.Scadenze, ctx));
+            var righe = letta.ScadenzeDalFile ? null : await DallaCondizioneAsync(db, fornitore.CondizioneAcquistoId,
+                letta.TipoDocumento, letta.Data, letta.Totale, ct);
+            db.Scadenze.AddRange(Scadenze(f, righe ?? letta.Scadenze, ctx));
             await db.SaveChangesAsync(ct);
             using (var contenuto = new MemoryStream(e.File.Contenuto))
                 await archivio.SalvaAsync(chiave, contenuto, "application/octet-stream", ct);

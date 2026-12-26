@@ -1,11 +1,13 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import {
   AlertController,
   IonButton,
   IonContent,
   IonInput,
   IonItem,
+  IonLabel,
   IonList,
   IonListHeader,
   IonNote,
@@ -89,6 +91,8 @@ const SEZIONI: { titolo: string; campi: Campo[] }[] = [
     IonList,
     IonListHeader,
     IonItem,
+    IonLabel,
+    RouterLink,
     IonInput,
     IonTextarea,
     IonSelect,
@@ -331,17 +335,8 @@ const SEZIONI: { titolo: string; campi: Campo[] }[] = [
               data-testid="campo-prefisso"
             />
           </ion-item>
-          <ion-item>
-            <ion-input
-              label="Giorni di pagamento predefiniti"
-              labelPlacement="floating"
-              name="giorniPagamento"
-              type="number"
-              min="0"
-              max="365"
-              [(ngModel)]="f.giorniPagamento"
-              data-testid="campo-giorni-pagamento"
-            />
+          <ion-item button routerLink="/gestione/condizioni-pagamento" data-testid="vai-condizioni-pagamento">
+            <ion-label>Termini di pagamento: condizioni di pagamento</ion-label>
           </ion-item>
         </ion-list>
         @if (errore()) {
@@ -496,7 +491,6 @@ export class ImpostazioniPage implements ViewWillEnter {
       dati.reaNumero = dati.reaNumero?.trim() || null;
       dati.prefissoFattura = dati.prefissoFattura?.trim() || null;
       dati.capitaleSociale = numero(dati.capitaleSociale);
-      dati.giorniPagamento = numero(dati.giorniPagamento);
       dati.ragioneSociale = dati.ragioneSociale.trim();
       dati.postiOfficina = numero(dati.postiOfficina);
       dati.orarioPromemoria = dati.orarioPromemoria || null;

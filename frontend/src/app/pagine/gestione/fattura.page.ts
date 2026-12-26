@@ -9,7 +9,6 @@ import {
   ETICHETTA_STATO_FATTURA,
   ETICHETTA_TIPO_FATTURA,
   FattureService,
-  MODALITA_PAGAMENTO,
   problemiEmissione,
   type DatiFattura,
   type DocumentoFattura,
@@ -24,6 +23,7 @@ import { PreventiviService } from '../../core/preventivi.service';
 import { SoggettiService } from '../../core/soggetti.service';
 import { CampoRicercaComponent, type Voce } from '../../shared/campo-ricerca/campo-ricerca.component';
 import { chiediRicalcolo, SceltaListinoComponent } from '../../shared/scelta-listino.component';
+import { SceltaPagamentoComponent } from '../../shared/scelta-pagamento.component';
 import { Scheda } from '../../shared/scheda';
 
 interface RigaForm {
@@ -46,6 +46,8 @@ const RIGA_VUOTA = (aliquotaIvaId: number | null): RigaForm => ({
   aliquotaIvaId,
 });
 
+const base = (f: Fattura) => `${f.totale}|${f.data}|${f.condizionePagamentoId}`;
+
 /** Scheda di una fattura: bozza modificabile (libera o da commessa) oppure documento emesso. */
 @Component({
   selector: 'app-fattura',
@@ -58,6 +60,7 @@ const RIGA_VUOTA = (aliquotaIvaId: number | null): RigaForm => ({
     IonText,
     CampoRicercaComponent,
     SceltaListinoComponent,
+    SceltaPagamentoComponent,
   ],
   template: `
     <ion-content class="ion-padding">
@@ -142,14 +145,16 @@ const RIGA_VUOTA = (aliquotaIvaId: number | null): RigaForm => ({
               [disabilitato]="!listinoModificabile()"
               (cambiato)="cambiaListino($event)"
             />
-            <label class="campo">
-              Pagamento
-              <select [(ngModel)]="dati.modalitaPagamento" [disabled]="!modificabile()" data-testid="pagamento">
-                @for (m of modalita; track m[0]) {
-                  <option [value]="m[0]">{{ m[1] }}</option>
-                }
-              </select>
-            </label>
+            <app-scelta-pagamento
+              class="campo"
+              [vuoto]="nuova() ? 'Proposta automatica' : 'Nessuna'"
+              [soloModalita]="f()?.tipo === 'NotaCredito'"
+              [condizioneId]="dati.condizionePagamentoId"
+              [modalitaId]="dati.modalitaPagamentoId"
+              [disabilitato]="!modificabile()"
+              (condizioneCambiata)="dati.condizionePagamentoId = $event"
+              (modalitaCambiata)="dati.modalitaPagamentoId = $event"
+            />
             <label class="campo largo">
               Causale
               <input maxlength="200" [(ngModel)]="causale" [disabled]="!modificabile()" data-testid="causale" />
@@ -308,6 +313,49 @@ const RIGA_VUOTA = (aliquotaIvaId: number | null): RigaForm => ({
               </tr>
             </tbody>
           </table>
+          @if (avvisoScadenze()) {
+            <ion-text color="warning"
+              ><p role="alert" data-testid="scadenze-scartate">{{ avvisoScadenze() }}</p></ion-text
+            >
+          }
+          @if (f.stato === 'Bozza' && f.scadenzeProposte.length) {
+            <h2>Scadenze proposte</h2>
+            @if (scadenzeAMano(); as rate) {
+              @for (s of rate; track s; let i = $index) {
+                <p class="rata" data-testid="rata-manuale">
+                  <input type="date" aria-label="Data scadenza" [(ngModel)]="s.data" data-testid="rata-data" />
+                  <input
+                    inputmode="decimal"
+                    aria-label="Importo"
+                    size="10"
+                    [(ngModel)]="s.importo"
+                    data-testid="rata-importo"
+                  />
+                  @if (rate.length > 1) {
+                    <button type="button" (click)="togliScadenza(i)">Togli</button>
+                  }
+                </p>
+              }
+              @if (scarto() !== 0) {
+                <ion-text color="danger"
+                  ><p data-testid="somma-errata">
+                    Le scadenze non sommano al totale: differenza {{ euro(scarto()) }}.
+                  </p></ion-text
+                >
+              }
+              <ion-button fill="outline" size="small" (click)="aggiungiScadenza()">Aggiungi scadenza</ion-button>
+              <ion-button fill="clear" size="small" (click)="scadenzeAMano.set(null)" data-testid="scadenze-calcolate"
+                >Torna alle calcolate</ion-button
+              >
+            } @else {
+              @for (s of f.scadenzeProposte; track $index) {
+                <p data-testid="scadenza-proposta">{{ dataIt(s.data) }}: {{ euro(s.importo) }}</p>
+              }
+              <ion-button fill="outline" size="small" (click)="modificaScadenze()" data-testid="modifica-scadenze"
+                >Modifica scadenze</ion-button
+              >
+            }
+          }
           @if (f.scadenze.length) {
             <h2>Scadenze di incasso</h2>
             @for (s of f.scadenze; track s.id) {
@@ -456,12 +504,19 @@ export class FatturaPage extends Scheda implements OnInit, ViewWillEnter {
   /** Da mandare al prossimo salvataggio: l'utente ha chiesto i prezzi del nuovo listino. */
   private ricalcola = false;
 
+  /** Le scadenze riscritte a mano, da mandare all'emissione; null = le calcola il server. */
+  readonly scadenzeAMano = signal<{ data: string; importo: string }[] | null>(null);
+  readonly avvisoScadenze = signal('');
+  /** Totale, data e condizione su cui le scadenze sono state riscritte. */
+  private baseScadenze = '';
+
   dati: DatiFattura = {
     soggettoId: null,
     data: oggiIso(),
     causale: null,
     note: null,
-    modalitaPagamento: 'MP05',
+    condizionePagamentoId: null,
+    modalitaPagamentoId: null,
     bolloVirtuale: false,
     righe: null,
     listinoId: null,
@@ -472,7 +527,7 @@ export class FatturaPage extends Scheda implements OnInit, ViewWillEnter {
 
   readonly tipi = ETICHETTA_TIPO_FATTURA;
   readonly stati = ETICHETTA_STATO_FATTURA;
-  readonly modalita = Object.entries(MODALITA_PAGAMENTO);
+
   readonly dataIt = dataIt;
   readonly euro = euro;
   readonly cercaCliente = async (q: string): Promise<Voce[]> =>
@@ -561,7 +616,8 @@ export class FatturaPage extends Scheda implements OnInit, ViewWillEnter {
       data: f.data,
       causale: f.causale,
       note: f.note,
-      modalitaPagamento: f.modalitaPagamento,
+      condizionePagamentoId: f.condizionePagamentoId,
+      modalitaPagamentoId: f.modalitaPagamentoId,
       bolloVirtuale: f.bolloVirtuale,
       righe: null,
       listinoId: f.listinoId,
@@ -584,6 +640,42 @@ export class FatturaPage extends Scheda implements OnInit, ViewWillEnter {
           }))
         : [],
     );
+    this.controllaScadenze(f);
+  }
+
+  private controllaScadenze(f: Fattura): void {
+    if (f.stato !== 'Bozza') this.avvisoScadenze.set('');
+    if (this.scadenzeAMano() === null) return;
+    if (f.stato !== 'Bozza') this.scadenzeAMano.set(null);
+    else if (base(f) !== this.baseScadenze) {
+      this.scadenzeAMano.set(null);
+      this.avvisoScadenze.set(
+        'Totale, data o condizione sono cambiati: le scadenze modificate a mano sono state scartate.',
+      );
+    }
+  }
+
+  modificaScadenze(): void {
+    const f = this.f()!;
+    this.baseScadenze = base(f);
+    this.avvisoScadenze.set('');
+    this.scadenzeAMano.set(f.scadenzeProposte.map((s) => ({ data: s.data, importo: String(s.importo) })));
+  }
+
+  aggiungiScadenza(): void {
+    const resto = Math.max(0, this.scarto());
+    this.scadenzeAMano.update((r) => [...r!, { data: r!.at(-1)?.data ?? '', importo: String(resto) }]);
+  }
+
+  togliScadenza(i: number): void {
+    this.scadenzeAMano.update((r) => r!.filter((_, k) => k !== i));
+  }
+
+  /** Quanto manca al totale (negativo se avanza), in centesimi interi per non sbagliare di virgola. */
+  scarto(): number {
+    const centesimi = (v: unknown) => Math.round((numero(v) ?? 0) * 100);
+    const somma = (this.scadenzeAMano() ?? []).reduce((s, r) => s + centesimi(r.importo), 0);
+    return (centesimi(this.f()!.totale) - somma) / 100;
   }
 
   aggiungiRiga(): void {
@@ -641,14 +733,28 @@ export class FatturaPage extends Scheda implements OnInit, ViewWillEnter {
 
   async emetti(): Promise<void> {
     this.problemi.set(null);
+    const aMano = this.scadenzeAMano() !== null;
     // Si salva prima, così l'emissione parte dai dati a video.
     if (this.righeModificabili() || this.dati.xmin !== this.f()!.xmin || this.modificata()) {
       if (!(await this.esegui(async () => this.mostra(await this.api.salva(this.f()!.id, this.richiesta()))))) return;
     }
+    // Scadenze scartate dal salvataggio: prima di emettere si guardano quelle nuove.
+    const scadenze = this.scadenzeAMano();
+    if (aMano && scadenze === null) return;
+    if (scadenze && (this.scarto() !== 0 || scadenze.some((s) => !s.data))) {
+      this.errore.set('Le scadenze devono avere una data e sommare al totale');
+      return;
+    }
     try {
       this.errore.set('');
       this.inCorso.set(true);
-      this.mostra(await this.api.emetti(this.f()!.id, this.f()!.xmin));
+      this.mostra(
+        await this.api.emetti(
+          this.f()!.id,
+          this.f()!.xmin,
+          scadenze?.map((s) => ({ data: s.data, importo: numero(s.importo) ?? 0 })),
+        ),
+      );
       await this.avvisa('Fattura emessa: carica il file sul portale');
     } catch (e) {
       const p = problemiEmissione(e);
@@ -666,7 +772,8 @@ export class FatturaPage extends Scheda implements OnInit, ViewWillEnter {
       (this.causale.trim() || null) !== f.causale ||
       (this.note.trim() || null) !== f.note ||
       this.dati.data !== f.data ||
-      this.dati.modalitaPagamento !== f.modalitaPagamento ||
+      this.dati.condizionePagamentoId !== f.condizionePagamentoId ||
+      this.dati.modalitaPagamentoId !== f.modalitaPagamentoId ||
       this.dati.bolloVirtuale !== f.bolloVirtuale
     );
   }

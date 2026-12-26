@@ -49,7 +49,12 @@ public sealed class GeneratorePdfQuestPdf : IGeneratorePdf
                 foreach (var opzione in d.Opzioni) col.Item().Element(c => Sezione(c, opzione, false));
             }
 
-            Paragrafo(col, "Condizioni di pagamento", d.CondizioniPagamento);
+            // Condizione, modalità e altri accordi scritti a mano; un preventivo vecchio ha solo questi ultimi.
+            var pagamento = string.Join("\n", new[]
+            {
+                d.CondizioneDescrizione, d.ModalitaNome is null ? null : $"Modalità: {d.ModalitaNome}", d.CondizioniPagamento,
+            }.Where(t => !string.IsNullOrWhiteSpace(t)));
+            Paragrafo(col, "Condizioni di pagamento", pagamento.Length == 0 ? null : pagamento);
             Paragrafo(col, "Note", d.Note);
             Paragrafo(col, "IBAN", d.Iban);
 

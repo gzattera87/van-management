@@ -34,7 +34,12 @@ public class Fattura : IDiAzienda, IConAudit, IConAutore
     public string? Causale { get; set; }
     /// <summary>Solo nel PDF.</summary>
     public string? Note { get; set; }
+    /// <summary>Codice MPxx copiato dalla modalità: è quello dell'XML.</summary>
     public string ModalitaPagamento { get; set; } = "MP05";
+    public int? CondizionePagamentoId { get; set; }
+    public int? ModalitaPagamentoId { get; set; }
+    public string? CondizioneDescrizione { get; set; }
+    public string? ModalitaNome { get; set; }
     public bool BolloVirtuale { get; set; }
     /// <summary>Sempre positivi, anche per una nota di credito.</summary>
     public decimal Imponibile { get; set; }

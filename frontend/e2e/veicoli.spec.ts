@@ -77,6 +77,7 @@ test('Dalla scheda cliente si crea un veicolo e se ne registra il passaggio di p
     }
     return r.fulfill({ status: 404 });
   });
+  await page.route(/\/gestione\/(condizioni|modalita)-pagamento(\?|$)/, (r) => r.fulfill({ json: { elementi: [], totale: 0 } }));
   await page.route(/\/gestione\/listini(\?|$)/, (r) => r.fulfill({ json: { elementi: [], totale: 0 } }));
   await page.route(/\/gestione\/preventivi(\?|$)/, (r) => r.fulfill({ json: [] }));
 
@@ -145,6 +146,7 @@ test('Dall’elenco si crea un veicolo scegliendo il proprietario; la targa dopp
     if (percorso === 'veicoli') return r.fulfill({ json: { elementi: [esistente], totale: 1 } });
     return r.fulfill({ status: 404 });
   });
+  await page.route(/\/gestione\/(condizioni|modalita)-pagamento(\?|$)/, (r) => r.fulfill({ json: { elementi: [], totale: 0 } }));
   await page.route(/\/gestione\/listini(\?|$)/, (r) => r.fulfill({ json: { elementi: [], totale: 0 } }));
   await page.route(/\/gestione\/preventivi(\?|$)/, (r) => r.fulfill({ json: [] }));
 

@@ -25,6 +25,7 @@ import { IonButton, IonContent, IonText, type ViewWillEnter, type ViewWillLeave 
 import { dataIt, euro } from '../../core/formati';
 import { ListiniService } from '../../core/listini.service';
 import type { TipoLavorazione } from '../../core/modelli';
+import { PagamentiService, proposto } from '../../core/pagamenti.service';
 import { etichettaNumero, PreventiviService, type Aliquota, type Preventivo } from '../../core/preventivi.service';
 import {
   fotografa,
@@ -45,6 +46,7 @@ import { SoggettiService } from '../../core/soggetti.service';
 import { VeicoliService, type Veicolo } from '../../core/veicoli.service';
 import { CampoRicercaComponent, type Voce } from '../../shared/campo-ricerca/campo-ricerca.component';
 import { chiediRicalcolo, SceltaListinoComponent } from '../../shared/scelta-listino.component';
+import { SceltaPagamentoComponent } from '../../shared/scelta-pagamento.component';
 import { PesoAllestimentoComponent } from '../../shared/peso-allestimento.component';
 import { Scheda } from '../../shared/scheda';
 
@@ -72,6 +74,7 @@ const SEQUENZA = ['quantita', 'prezzo', 'sconto'];
     CampoRicercaComponent,
     PreventivoAzioniComponent,
     SceltaListinoComponent,
+    SceltaPagamentoComponent,
     PesoAllestimentoComponent,
   ],
   templateUrl: './preventivo.page.html',
@@ -83,6 +86,7 @@ export class PreventivoPage extends Scheda implements OnInit, ViewWillEnter, Vie
   private readonly apiVeicoli = inject(VeicoliService);
   private readonly soggetti = inject(SoggettiService);
   private readonly listini = inject(ListiniService);
+  private readonly pagamenti = inject(PagamentiService);
   /** Da mandare al prossimo salvataggio: l'utente ha chiesto i prezzi del nuovo listino. */
   private ricalcola = false;
   /** Vero dopo che si è lasciata la pagina: al primo ingresso legge già ngOnInit. */
@@ -215,9 +219,22 @@ export class PreventivoPage extends Scheda implements OnInit, ViewWillEnter, Vie
     this.modificato();
     await this.esegui(async () => {
       await this.caricaVeicoli(v.id);
-      // Si propone il listino del nuovo cliente.
-      await this.cambiaListino(await this.listini.proposto((await this.soggetti.soggetto(v.id)).listinoId));
+      // Si propongono il listino e il pagamento del nuovo cliente.
+      const s = await this.soggetti.soggetto(v.id);
+      await this.proponiPagamento(s.condizioneVenditaId, s.modalitaVenditaId);
+      await this.cambiaListino(await this.listini.proposto(s.listinoId));
     });
+  }
+
+  private async proponiPagamento(condizione: number | null, modalita: number | null): Promise<void> {
+    const [condizioni, tutte] = await Promise.all([
+      this.pagamenti.tutteLeCondizioni(),
+      this.pagamenti.tutteLeModalita(),
+    ]);
+    const t = this.testata()!;
+    t.condizionePagamentoId = proposto(condizioni, condizione);
+    t.modalitaPagamentoId = proposto(tutte, modalita);
+    this.modificato();
   }
 
   /** Se ci sono righe da articolo chiede se ricalcolarne i prezzi; altrimenti vale per le righe che si aggiungono. */

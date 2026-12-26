@@ -177,6 +177,7 @@ async function simula(page: Page, salvataggi: Corpo[], conflitto = false, stato 
     }
     return r.fulfill({ status: 404 });
   });
+  await page.route(/\/gestione\/(condizioni|modalita)-pagamento(\?|$)/, (r) => r.fulfill({ json: { elementi: [], totale: 0 } }));
   await page.route(/\/gestione\/listini(\?|$)/, (r) => r.fulfill({ json: { elementi: [], totale: 0 } }));
 }
 

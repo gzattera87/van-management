@@ -54,6 +54,8 @@ export interface Testata {
   note: string;
   noteInterne: string;
   listinoId: number | null;
+  condizionePagamentoId: number | null;
+  modalitaPagamentoId: number | null;
 }
 
 let contatore = 0;
@@ -141,6 +143,8 @@ export function testataDa(p: Preventivo): Testata {
     note: p.note ?? '',
     noteInterne: p.noteInterne ?? '',
     listinoId: p.listinoId,
+    condizionePagamentoId: p.condizionePagamentoId,
+    modalitaPagamentoId: p.modalitaPagamentoId,
   };
 }
 
@@ -166,6 +170,8 @@ export function richiesta(
     note: testo(t.note),
     noteInterne: testo(t.noteInterne),
     listinoId: t.listinoId,
+    condizionePagamentoId: t.condizionePagamentoId,
+    modalitaPagamentoId: t.modalitaPagamentoId,
     ...(ricalcolaPrezzi ? { ricalcolaPrezzi } : {}),
     sezioni: piene.map((s) => ({
       id: s.id,

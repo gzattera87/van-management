@@ -51,19 +51,43 @@ public static class ScadenzarioEndpoints
     {
         var ids = viste.Select(v => v.S.SoggettoId).OfType<int>().Distinct().ToList();
         var nomi = await db.Soggetti.Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.NomeCompleto, ct);
+        // La modalità prevista: quella della fattura emessa, o quella di acquisto che il fornitore ha oggi.
+        var fatture = viste.Select(v => v.S.FatturaId).OfType<int>().Distinct().ToList();
+        var daFattura = await db.Fatture.Where(f => fatture.Contains(f.Id))
+            .ToDictionaryAsync(f => f.Id, f => new { Nome = f.ModalitaNome, Codice = f.ModalitaPagamento }, ct);
+        var fornitori = viste.Where(v => v.S.FatturaFornitoreId != null).Select(v => v.S.SoggettoId).OfType<int>().Distinct().ToList();
+        var daFornitore = await (from s in db.Soggetti
+                                 join m in db.ModalitaPagamento on s.ModalitaAcquistoId equals m.Id
+                                 where fornitori.Contains(s.Id)
+                                 select new { s.Id, m.Nome, m.Codice }).ToDictionaryAsync(x => x.Id, ct);
         return [.. viste.Select(v =>
         {
             var s = v.S;
             var residuo = s.Importo - v.Pagato;
+            string? modalita = null, codice = null;
+            if (s.FatturaId is { } fid && daFattura.TryGetValue(fid, out var f)) (modalita, codice) = (f.Nome, f.Codice);
+            else if (s.FatturaFornitoreId is not null && s.SoggettoId is { } sid && daFornitore.TryGetValue(sid, out var m))
+                (modalita, codice) = (m.Nome, m.Codice);
             return new ScadenzaElencoDto(s.Id, s.Verso, s.Data, s.Descrizione, s.SoggettoId,
                 s.SoggettoId is { } id ? nomi.GetValueOrDefault(id) : null, s.FatturaId, s.FatturaFornitoreId, s.Importo,
-                v.Pagato, residuo, residuo != 0 && s.Data < oggi, s.SollecitataIl, s.SerieId is not null, s.Note);
+                v.Pagato, residuo, residuo != 0 && s.Data < oggi, s.SollecitataIl, s.SerieId is not null, s.Note, modalita,
+                MetodoDa(codice));
         })];
     }
 
+    /// <summary>Il metodo da proporre registrando il pagamento; senza modalità, il bonifico.</summary>
+    private static MetodoPagamento MetodoDa(string? codice) => codice switch
+    {
+        null or "MP05" => MetodoPagamento.Bonifico,
+        "MP01" => MetodoPagamento.Contanti,
+        "MP08" => MetodoPagamento.Carta,
+        _ => MetodoPagamento.Altro,
+    };
+
     private static async Task<IResult> ElencoAsync([AsParameters] ParametriElenco p, [FromQuery] string? verso,
         [FromQuery] string? stato, [FromQuery] DateOnly? dal, [FromQuery] DateOnly? al, [FromQuery] int? soggettoId,
-        [FromQuery] int? commessaId, AllestimentiDbContext db, IAziendaCorrente azienda, TimeProvider clock, CancellationToken ct)
+        [FromQuery] int? commessaId, [FromQuery] int? modalitaId, AllestimentiDbContext db, IAziendaCorrente azienda,
+        TimeProvider clock, CancellationToken ct)
     {
         var oggi = await db.OggiAsync(azienda.Id, clock, ct);
         var q = db.Scadenze.AsNoTracking();
@@ -77,6 +101,10 @@ public static class ScadenzarioEndpoints
         if (soggettoId is { } soggetto) q = q.Where(x => x.SoggettoId == soggetto);
         if (commessaId is { } commessa)
             q = q.Where(x => db.Fatture.Any(f => f.Id == x.FatturaId && f.CommessaId == commessa));
+        if (modalitaId is { } modalita)
+            q = q.Where(x => db.Fatture.Any(f => f.Id == x.FatturaId && f.ModalitaPagamentoId == modalita)
+                || x.FatturaFornitoreId != null
+                    && db.Soggetti.Any(s => s.Id == x.SoggettoId && s.ModalitaAcquistoId == modalita));
         q = q.CercaOAnche(p.Q,
             modello => x => db.Soggetti.Any(s => s.Id == x.SoggettoId && EF.Functions.ILike(
                 AllestimentiDbContext.SenzaAccenti(s.NomeCompleto), AllestimentiDbContext.SenzaAccenti(modello), @"\")),

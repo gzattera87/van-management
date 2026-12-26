@@ -5,7 +5,7 @@ namespace Allestimenti.Api.Funzionalita;
 
 public record ScadenzaElencoDto(int Id, VersoScadenza Verso, DateOnly Data, string Descrizione, int? SoggettoId,
     string? Soggetto, int? FatturaId, int? FatturaFornitoreId, decimal Importo, decimal Pagato, decimal Residuo,
-    bool Scaduta, DateOnly? SollecitataIl, bool InSerie, string? Note);
+    bool Scaduta, DateOnly? SollecitataIl, bool InSerie, string? Note, string? Modalita, MetodoPagamento MetodoProposto);
 
 /// <param name="TotaleResiduo">Di tutte le scadenze filtrate, non solo della pagina; le note di credito in meno.</param>
 public record ScadenzeElencoRisposta(List<ScadenzaElencoDto> Elementi, int Totale, decimal TotaleResiduo, decimal TotaleScaduto);

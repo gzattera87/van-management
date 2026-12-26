@@ -165,6 +165,8 @@ public static partial class PreventiviEndpoints
             ListinoId = x.ListinoId,
             ValidoFino = oggi.AddDays(GiorniValidita), ScontoPercento = x.ScontoPercento,
             CondizioniPagamento = x.CondizioniPagamento, Note = x.Note, NoteInterne = x.NoteInterne,
+            CondizionePagamentoId = x.CondizionePagamentoId, CondizioneDescrizione = x.CondizioneDescrizione,
+            ModalitaPagamentoId = x.ModalitaPagamentoId, ModalitaNome = x.ModalitaNome,
             Sezioni =
             [
                 .. x.Sezioni.OrderBy(s => s.Ordine).Select(s => new SezionePreventivo
@@ -185,6 +187,13 @@ public static partial class PreventiviEndpoints
                 }),
             ],
         };
+        // Un'origine nata prima di condizioni e modalità: la copia le riceve come un preventivo nuovo.
+        if (nuovo.CondizionePagamentoId is null || nuovo.ModalitaPagamentoId is null)
+        {
+            var (condizione, modalita) = await PagamentoProposto.VenditaAsync(db, x.SoggettoId, null, ct);
+            if (nuovo.CondizionePagamentoId is null) PagamentoProposto.Imposta(nuovo, condizione);
+            if (nuovo.ModalitaPagamentoId is null) PagamentoProposto.Imposta(nuovo, modalita);
+        }
         // Stessi valori, ma con le opzioni di nuovo da scegliere: i totali si rifanno.
         Ricalcola(nuovo);
         nuovo.Firma(ctx, true);
@@ -288,7 +297,8 @@ public static partial class PreventiviEndpoints
             totali.Riepilogo.Sum(r => r.Lordo), x.ScontoPercento,
             [.. totali.Riepilogo.Select(r => new IvaPdf(r.Percentuale, r.Natura,
                 riferimentoPerIva.GetValueOrDefault((r.Percentuale, r.Natura)), r.Imponibile, r.Iva))],
-            totali.Imponibile, totali.Iva, totali.Totale, x.CondizioniPagamento, x.Note, a.Iban, a.NotePiePagina, commessa);
+            totali.Imponibile, totali.Iva, totali.Totale, x.CondizioniPagamento, x.Note, a.Iban, a.NotePiePagina, commessa,
+            x.CondizioneDescrizione, x.ModalitaNome);
     }
 
     /// <summary>I materiali delle distinte di cui il PDF deve elencare il contenuto, per una unità di assieme.</summary>

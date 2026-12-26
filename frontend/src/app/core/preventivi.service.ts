@@ -66,7 +66,12 @@ export interface Preventivo {
   data: string;
   validoFino: string;
   scontoPercento: number;
+  /** Altri accordi sul pagamento, a testo libero. */
   condizioniPagamento: string | null;
+  condizionePagamentoId: number | null;
+  condizioneDescrizione: string | null;
+  modalitaPagamentoId: number | null;
+  modalitaNome: string | null;
   note: string | null;
   noteInterne: string | null;
   imponibile: number;
@@ -156,6 +161,9 @@ export interface PreventivoRichiesta {
   note: string | null;
   noteInterne: string | null;
   listinoId: number | null;
+  /** null = in creazione vale la proposta del server, in modifica resta il valore attuale. */
+  condizionePagamentoId: number | null;
+  modalitaPagamentoId: number | null;
   /** Le righe da articolo prendono il prezzo del listino, ignorando quello inviato. */
   ricalcolaPrezzi?: boolean;
   sezioni: {

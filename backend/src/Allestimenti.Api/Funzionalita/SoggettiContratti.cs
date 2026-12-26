@@ -8,7 +8,8 @@ public record SoggettoDto(int Id, FormaSoggetto Forma, StatoCliente? StatoClient
     string? Nome, string? Cognome, string NomeCompleto, string? PartitaIva, string IdPaese, string? CodiceFiscale,
     string? CodiceSdi, string? Pec, string? Email, string? Telefono, string? Via, string? Cap, string? Comune,
     string? Provincia, bool ConsegnaDiversa, string? ConsegnaVia, string? ConsegnaCap, string? ConsegnaComune,
-    string? ConsegnaProvincia, string? Origine, DateOnly? ProssimoContatto, string? Note, bool Attivo, int? ListinoId);
+    string? ConsegnaProvincia, string? Origine, DateOnly? ProssimoContatto, string? Note, bool Attivo, int? ListinoId,
+    int? CondizioneVenditaId, int? ModalitaVenditaId, int? CondizioneAcquistoId, int? ModalitaAcquistoId);
 
 public record SoggettoRequest(FormaSoggetto Forma, StatoCliente? StatoCliente, bool Fornitore, string? Denominazione = null,
     string? Nome = null, string? Cognome = null, string? PartitaIva = null, string? IdPaese = null,
@@ -16,7 +17,8 @@ public record SoggettoRequest(FormaSoggetto Forma, StatoCliente? StatoCliente, b
     string? Telefono = null, string? Via = null, string? Cap = null, string? Comune = null, string? Provincia = null,
     bool ConsegnaDiversa = false, string? ConsegnaVia = null, string? ConsegnaCap = null, string? ConsegnaComune = null,
     string? ConsegnaProvincia = null, string? Origine = null, DateOnly? ProssimoContatto = null, string? Note = null,
-    bool? Attivo = null, int? ListinoId = null)
+    bool? Attivo = null, int? ListinoId = null, int? CondizioneVenditaId = null, int? ModalitaVenditaId = null,
+    int? CondizioneAcquistoId = null, int? ModalitaAcquistoId = null)
 {
     public string Paese => string.IsNullOrWhiteSpace(IdPaese) ? Soggetto.Italia : IdPaese.Trim().ToUpperInvariant();
 

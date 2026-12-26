@@ -10,6 +10,8 @@ public enum TipoAnagrafica
     Soggetto,
     Veicolo,
     ListinoVendita,
+    CondizionePagamento,
+    ModalitaPagamento,
 }
 
 /// <summary>

@@ -24,7 +24,8 @@ public record DocumentoPreventivo(IntestazionePdf Azienda, string Numero, DateOn
     bool Bozza, bool Rapido, string Destinatario, IReadOnlyList<string> RigheDestinatario, string? Veicolo,
     string Oggetto, IReadOnlyList<SezionePdf> Sezioni, IReadOnlyList<SezionePdf> Opzioni, decimal Lordo,
     decimal ScontoPercento, IReadOnlyList<IvaPdf> Riepilogo, decimal Imponibile, decimal Iva, decimal Totale,
-    string? CondizioniPagamento, string? Note, string? Iban, string? PiePagina, string? Commessa = null);
+    string? CondizioniPagamento, string? Note, string? Iban, string? PiePagina, string? Commessa = null,
+    string? CondizioneDescrizione = null, string? ModalitaNome = null);
 
 /// <param name="Importo">Imponibile della riga: niente costi né margine.</param>
 public record RigaConfermaPdf(string Descrizione, string? Unita, decimal Quantita, decimal Importo);
