@@ -93,8 +93,9 @@ export class PreventivoNuovoPage extends Scheda implements OnInit {
   readonly veicoli = signal<Veicolo[]>([]);
   readonly rapido = signal(false);
   readonly listinoId = signal<number | null>(null);
-  /** La proposta del listino del cliente: si aspetta prima di creare. */
-  private proposta = Promise.resolve();
+  /** Veicoli e listino del cliente scelto: si aspettano prima di creare. */
+  private caricamento: Promise<unknown> = Promise.resolve();
+  private creando = false;
   private sceltoAMano = false;
   oggetto = '';
   veicoloId: number | null = null;
@@ -131,9 +132,11 @@ export class PreventivoNuovoPage extends Scheda implements OnInit {
     this.listinoId.set(null);
     this.sceltoAMano = false;
     if (!v) return;
-    this.proposta = this.proponiListino(v.id);
-    await this.esegui(async () => this.veicoli.set(await this.apiVeicoli.delSoggetto(v.id)));
-    await this.proposta;
+    this.caricamento = Promise.all([
+      this.proponiListino(v.id),
+      this.esegui(async () => this.veicoli.set(await this.apiVeicoli.delSoggetto(v.id))),
+    ]);
+    await this.caricamento;
   }
 
   scegliListino(listinoId: number | null): void {
@@ -151,14 +154,17 @@ export class PreventivoNuovoPage extends Scheda implements OnInit {
   }
 
   async crea(): Promise<void> {
+    // Un secondo Invio non crea un doppione.
+    if (this.creando) return;
     const cliente = this.cliente();
     if (!cliente || !this.oggetto.trim()) {
       this.errore.set('Scegli il cliente e indica l’oggetto');
       return;
     }
-    if (this.inCorso()) return;
+    this.creando = true;
+    // Invio premuto mentre il cliente si sta ancora caricando: si aspetta, non si ignora.
+    await this.caricamento;
     await this.esegui(async () => {
-      await this.proposta;
       const p = await this.api.crea({
         soggettoId: cliente.id,
         oggetto: this.oggetto.trim(),
@@ -175,5 +181,6 @@ export class PreventivoNuovoPage extends Scheda implements OnInit {
       });
       await this.router.navigate(['/gestione/preventivi', p.id], { replaceUrl: true });
     });
+    this.creando = false;
   }
 }
