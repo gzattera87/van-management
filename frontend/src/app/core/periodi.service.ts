@@ -47,11 +47,20 @@ interface TotaliOre {
   minutiTotali: number;
 }
 
+interface RigaProspetto {
+  id: number;
+  nome: string;
+  oreGiornata: number;
+  totali: TotaliOre;
+}
+
 export interface Prospetto {
   anno: number;
   mese: number;
   provvisorio: boolean;
-  dipendenti: { id: number; nome: string; oreGiornata: number; totali: TotaliOre }[];
+  dipendenti: RigaProspetto[];
+  /** Fuori dai totali e dall'Excel. */
+  collaboratori: RigaProspetto[];
   totali: TotaliOre;
 }
 

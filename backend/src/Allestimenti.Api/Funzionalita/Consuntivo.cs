@@ -13,12 +13,13 @@ public record LavorazioneScostamentoDto(int? TipoLavorazioneId, string Nome, int
     decimal CostoPrevisto, decimal Costo);
 
 /// <param name="Stima">La manodopera è a costi standard: la vista di Gestione, mai il costo reale.</param>
+/// <param name="MinutiACorpo">Quanti dei minuti effettivi sono compresi nel compenso a corpo di un collaboratore: non costano.</param>
 /// <param name="MarginePrevisto">Null senza preventivo: non c'è un budget con cui confrontare.</param>
 public record ConsuntivoDto(int CommessaId, bool Stima, TipoCommessa Tipo, StatoCommessa Stato, bool ConPreventivo,
     decimal Ricavo, OrigineRicavo OrigineRicavo, CostiDto Previsto, CostiDto Effettivo, decimal? MarginePrevisto,
     decimal Margine, int MinutiPrevisti, int Minuti, bool Parziale, IReadOnlyList<string> Mancanze, decimal Residuo,
     bool Chiuso, DateTimeOffset? ChiusoIl, string? ChiusoDa, string? MotivoRiapertura,
-    IReadOnlyList<ScostamentoArticolo> Articoli, IReadOnlyList<LavorazioneScostamentoDto> Lavorazioni);
+    IReadOnlyList<ScostamentoArticolo> Articoli, IReadOnlyList<LavorazioneScostamentoDto> Lavorazioni, int MinutiACorpo);
 
 /// <param name="Conferma">Serve se il consuntivo è parziale o restano importi da fatturare.</param>
 public record ChiudiConsuntivoRequest(bool Conferma = false);
@@ -84,7 +85,8 @@ public static class ConsuntivoEndpoints
                         l.TipoLavorazioneId is { } t ? caricatore.Lavorazioni[t].Nome : "Senza lavorazione",
                         l.MinutiPrevisti, l.Minuti, l.CostoPrevisto, l.Costo))
                     .OrderBy(l => l.TipoLavorazioneId is null).ThenBy(l => l.Nome),
-            ]);
+            ],
+            d.MinutiACorpo);
     }
 
     private static CostiDto Dto(CostiConsuntivo c) => new(c.Manodopera, c.Materiali, c.Altro, c.Totale);

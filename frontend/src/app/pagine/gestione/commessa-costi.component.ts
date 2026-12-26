@@ -9,6 +9,7 @@ import {
   type DatiCosto,
   type TipoCosto,
 } from '../../core/consuntivo.service';
+import { FascicoloService, type NomeDipendente } from '../../core/fascicolo.service';
 import { dataIt, euro, numero, oggiIso } from '../../core/formati';
 import { SoggettiService } from '../../core/soggetti.service';
 import { CampoRicercaComponent, type Voce } from '../../shared/campo-ricerca/campo-ricerca.component';
@@ -21,6 +22,7 @@ const VUOTO = (): DatiCosto => ({
   importo: null,
   fornitoreId: null,
   riferimento: null,
+  collaboratoreId: null,
 });
 
 /** Lavorazioni di terzi, acquisti diretti e altri costi della commessa, IVA esclusa. */
@@ -50,7 +52,7 @@ const VUOTO = (): DatiCosto => ({
             <tr data-testid="costo">
               <td>{{ dataIt(c.data) }}</td>
               <td>
-                {{ c.descrizione }} <small>{{ tipi[c.tipo] }}{{ c.riferimento ? ' · ' + c.riferimento : '' }}</small>
+                {{ c.descrizione }} <small>{{ dettagli(c) }}</small>
               </td>
               <td>{{ c.fornitore ?? '' }}</td>
               <td class="num">{{ euro(c.importo) }}</td>
@@ -106,8 +108,24 @@ const VUOTO = (): DatiCosto => ({
           Riferimento (fattura, DDT)
           <input name="riferimento" maxlength="60" [(ngModel)]="f.riferimento" />
         </label>
+        @if (f.tipo === 'LavorazioneEsterna' && collaboratori().length) {
+          <label class="largo">
+            Compenso a corpo di (facoltativo)
+            <select name="collaboratore" [(ngModel)]="f.collaboratoreId" data-testid="costo-collaboratore">
+              <option [ngValue]="null">Nessuno</option>
+              @for (p of collaboratori(); track p.id) {
+                <option [ngValue]="p.id">{{ p.nome }}</option>
+              }
+            </select>
+          </label>
+        }
         <div class="largo">
-          @if (f.fornitoreId) {
+          @if (aCorpo(f)) {
+            <p data-testid="avviso-a-corpo">
+              Le ore di questa persona sulla commessa non genereranno altro costo: vale l'importo pattuito. Il fornitore
+              è quello a cui è collegata.
+            </p>
+          } @else if (f.fornitoreId) {
             <span>Fornitore: {{ fornitore() }}</span>
             <ion-button fill="clear" size="small" (click)="scegli(null)">Cambia</ion-button>
           } @else {
@@ -155,6 +173,7 @@ const VUOTO = (): DatiCosto => ({
 export class CommessaCostiComponent extends Scheda {
   private readonly api = inject(ConsuntivoService);
   private readonly soggetti = inject(SoggettiService);
+  private readonly fascicolo = inject(FascicoloService);
 
   readonly commessaId = input.required<number>();
   /** Consuntivo chiuso. */
@@ -164,6 +183,9 @@ export class CommessaCostiComponent extends Scheda {
   readonly costi = signal<CostoEsterno[]>([]);
   readonly form = signal<DatiCosto | null>(null);
   readonly fornitore = signal('');
+  /** Collaboratori attivi, più quello del costo in modifica se nel frattempo è stato disattivato. */
+  readonly collaboratori = signal<{ id: number; nome: string }[]>([]);
+  private nomi: NomeDipendente[] | null = null;
   readonly tipi = ETICHETTA_TIPO_COSTO;
   readonly elencoTipi = Object.entries(ETICHETTA_TIPO_COSTO) as [TipoCosto, string][];
   readonly euro = euro;
@@ -188,6 +210,7 @@ export class CommessaCostiComponent extends Scheda {
     this.importo = '';
     this.fornitore.set('');
     this.form.set(VUOTO());
+    void this.caricaCollaboratori(null);
   }
 
   modifica(c: CostoEsterno): void {
@@ -201,7 +224,32 @@ export class CommessaCostiComponent extends Scheda {
       importo: c.importo,
       fornitoreId: c.fornitoreId,
       riferimento: c.riferimento,
+      collaboratoreId: c.collaboratoreId,
     });
+    void this.caricaCollaboratori(c);
+  }
+
+  private async caricaCollaboratori(c: CostoEsterno | null): Promise<void> {
+    await this.esegui(async () => {
+      this.nomi ??= await this.fascicolo.dipendenti();
+      const elenco = this.nomi
+        .filter((d) => d.rapporto === 'Collaboratore')
+        .map((d) => ({ id: d.id, nome: `${d.nome} ${d.cognome}` }));
+      if (c?.collaboratoreId && !elenco.some((p) => p.id === c.collaboratoreId))
+        elenco.push({ id: c.collaboratoreId, nome: c.collaboratore ?? '' });
+      this.collaboratori.set(elenco);
+    });
+  }
+
+  /** Solo una lavorazione esterna può essere il compenso di un collaboratore. */
+  aCorpo(f: DatiCosto): boolean {
+    return f.tipo === 'LavorazioneEsterna' && f.collaboratoreId !== null;
+  }
+
+  dettagli(c: CostoEsterno): string {
+    return [this.tipi[c.tipo], c.collaboratore && `a corpo di ${c.collaboratore}`, c.riferimento]
+      .filter(Boolean)
+      .join(' · ');
   }
 
   scegli(v: Voce | null): void {
@@ -217,7 +265,11 @@ export class CommessaCostiComponent extends Scheda {
       return;
     }
     const ok = await this.esegui(async () => {
-      await this.api.salvaCosto(this.commessaId(), { ...f, importo }, this.id);
+      await this.api.salvaCosto(
+        this.commessaId(),
+        { ...f, importo, collaboratoreId: this.aCorpo(f) ? f.collaboratoreId : null },
+        this.id,
+      );
       this.costi.set(await this.api.costi(this.commessaId()));
     });
     if (ok) {

@@ -10,8 +10,32 @@ public enum OrigineRicavo { Preventivo, Fatturato, DaFatturare }
 
 /// <param name="Fatturato">Imponibile fatturato (bozze comprese), al netto delle note di credito emesse.</param>
 /// <param name="Residuo">Imponibile ancora da fatturare.</param>
+/// <param name="MinutiACorpo">Minuti compresi nel compenso a corpo di un collaboratore.</param>
 public record DatiCommessa(DatiConsuntivo Dati, OrigineRicavo Origine, decimal Fatturato, decimal Residuo,
-    List<string> MancanzeRicavo, int Minuti, bool HaPrelievi);
+    List<string> MancanzeRicavo, int Minuti, bool HaPrelievi, int MinutiACorpo);
+
+/// <summary>
+/// La regola del compenso a corpo: se su una commessa c'è un costo intestato a un collaboratore, tutte le sue ore lì sono
+/// già pagate da quel costo. Si applica in lettura, quindi non conta l'ordine in cui si inseriscono ore e accordo.
+/// </summary>
+public sealed class OreACorpo
+{
+    private readonly HashSet<(int CommessaId, int DipendenteId)> _accordi;
+
+    private OreACorpo(IEnumerable<(int, int)> accordi) => _accordi = [.. accordi];
+
+    public static OreACorpo Da(IEnumerable<CostoCommessa> costi)
+        => new(costi.Where(c => c.CollaboratoreId is not null).Select(c => (c.CommessaId, c.CollaboratoreId!.Value)));
+
+    /// <summary>Gli accordi di tutte le commesse dell'azienda corrente.</summary>
+    public static async Task<OreACorpo> CaricaAsync(AllestimentiDbContext db, CancellationToken ct)
+        => Da(await db.CostiCommessa.AsNoTracking().Where(c => c.CollaboratoreId != null).ToListAsync(ct));
+
+    public bool Comprende(int? commessaId, int dipendenteId)
+        => commessaId is { } id && _accordi.Contains((id, dipendenteId));
+
+    public bool Comprende(RegistrazioneOre r) => Comprende(r.CommessaId, r.DipendenteId);
+}
 
 /// <summary>Ciò che serve a proporre la fattura di un Intervento senza preventivo (design D4).</summary>
 public record DaFatturare(IReadOnlyList<(int ArticoloId, decimal Quantita)> Materiali,
@@ -64,7 +88,9 @@ public sealed class CaricatoreConsuntivo(AllestimentiDbContext db)
         _lavorazioni = await db.TipiLavorazione.AsNoTracking().ToDictionaryAsync(t => t.Id, ct);
         _aliquote = await db.AliquoteIva.AsNoTracking().ToDictionaryAsync(a => a.Id, ct);
         _unita = await db.UnitaMisura.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.Sigla, ct);
-        var costoOrario = reale ? await CostiRealiAsync(ore, ct) : CostoStandard;
+        var aCorpo = OreACorpo.Da(esterni);
+        var costoPersona = reale ? await CostiRealiAsync(ore, ct) : CostoStandard;
+        decimal? CostoOrario(RegistrazioneOre r) => aCorpo.Comprende(r) ? 0 : costoPersona(r);
 
         var orePer = ore.ToLookup(r => r.CommessaId!.Value);
         var movimentiPer = movimenti.ToLookup(m => m.CommessaId!.Value);
@@ -87,7 +113,7 @@ public sealed class CaricatoreConsuntivo(AllestimentiDbContext db)
             }
             else
             {
-                var proposta = Proposta(Cose(orePer[c.Id], movimentiPer[c.Id], esterniPer[c.Id]), 0, c.ListinoId);
+                var proposta = Proposta(Cose(orePer[c.Id], movimentiPer[c.Id], [.. esterniPer[c.Id]]), 0, c.ListinoId);
                 ricavo = residuo = proposta.Righe.Sum(r => r.Importo);
                 origine = OrigineRicavo.DaFatturare;
                 if (proposta.MinutiSenzaTariffa > 0)
@@ -101,14 +127,14 @@ public sealed class CaricatoreConsuntivo(AllestimentiDbContext db)
                         v.Quantita, v.Minuti, v.Costo,
                         v.ArticoloId is not { } a || (_articoli.GetValueOrDefault(a)?.GestitoAMagazzino ?? false))),
                 ],
-                [.. orePer[c.Id].Select(r => new OraConsuntivo(r.Minuti, costoOrario(r), r.TipoLavorazioneId))],
+                [.. orePer[c.Id].Select(r => new OraConsuntivo(r.Minuti, CostoOrario(r), r.TipoLavorazioneId))],
                 [
                     .. movimentiPer[c.Id].Select(m => new MovimentoConsuntivo(m.Id, m.ArticoloId,
                         _articoli[m.ArticoloId].Descrizione, m.Quantita, m.Valore, m.StornoDiId)),
                 ],
                 [.. esterniPer[c.Id].Select(x => x.Importo)]);
             return new DatiCommessa(dati, origine, netto, residuo, mancanze, orePer[c.Id].Sum(r => r.Minuti),
-                movimentiPer[c.Id].Sum(m => m.Quantita) != 0);
+                movimentiPer[c.Id].Sum(m => m.Quantita) != 0, orePer[c.Id].Where(aCorpo.Comprende).Sum(r => r.Minuti));
         });
     }
 
@@ -129,16 +155,21 @@ public sealed class CaricatoreConsuntivo(AllestimentiDbContext db)
             : CostoInVigore.Alla(costi[r.DipendenteId], r.Data);
     }
 
-    /// <summary>Netto prelevato per articolo, ore per lavorazione e costi esterni.</summary>
+    /// <summary>
+    /// Netto prelevato per articolo, ore per lavorazione e costi esterni. Le ore a corpo mancano: si fattura il costo.
+    /// </summary>
     public static DaFatturare Cose(IEnumerable<RegistrazioneOre> ore, IEnumerable<MovimentoMagazzino> movimenti,
-        IEnumerable<CostoCommessa> esterni)
-        => new(
+        IReadOnlyCollection<CostoCommessa> esterni)
+    {
+        var aCorpo = OreACorpo.Da(esterni);
+        return new(
             [
                 .. movimenti.GroupBy(m => m.ArticoloId).Select(g => (g.Key, -g.Sum(m => m.Quantita)))
                     .Where(x => x.Item2 > 0),
             ],
-            [.. ore.GroupBy(r => r.TipoLavorazioneId).Select(g => (g.Key, g.Sum(r => r.Minuti)))],
+            [.. ore.Where(r => !aCorpo.Comprende(r)).GroupBy(r => r.TipoLavorazioneId).Select(g => (g.Key, g.Sum(r => r.Minuti)))],
             [.. esterni]);
+    }
 
     /// <summary>
     /// Le righe della fattura a consuntivo: materiali al listino della commessa (o al prezzo base), ore alla tariffa della lavorazione, costi

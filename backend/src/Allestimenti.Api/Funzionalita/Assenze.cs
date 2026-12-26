@@ -196,6 +196,9 @@ public static class AssenzeEndpoints
             if (!d.Attivo) return Esiti.Campo("dipendenteId", "Dipendente disattivato");
             if (!d.RegistraOre) return Esiti.Campo("dipendenteId", "Il dipendente non registra ore");
         }
+        // Ferie, permessi e malattia sono istituti del lavoro dipendente: per un collaboratore non si raccolgono.
+        if (d.Rapporto == RapportoPersona.Collaboratore && req.Tipo != TipoAssenza.Altro)
+            return Esiti.Campo("tipo", "Per un collaboratore si registra solo l'indisponibilità");
 
         if (!req.GiornataIntera)
         {

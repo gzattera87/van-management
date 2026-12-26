@@ -1,12 +1,14 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonContent, IonText, ToastController, type ViewWillEnter } from '@ionic/angular';
 
+import { AziendaCorrenteService } from '../../core/azienda-corrente.service';
 import { ConnessioneService } from '../../core/connessione.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { dataIt, oggiIso } from '../../core/formati';
 import {
   ETICHETTA_ASSENZA,
+  ETICHETTA_INDISPONIBILE,
   OreService,
   etichettaCommessaOre,
   formatoMinuti,
@@ -86,38 +88,42 @@ interface Giorno {
         <p data-testid="nessuna-ora">Nessuna ora registrata nelle ultime 4 settimane.</p>
       }
 
-      <h2>Assenze</h2>
+      <h2 data-testid="titolo-assenze">{{ collaboratore() ? 'Indisponibilità' : 'Assenze' }}</h2>
       @if (!connessione.online()) {
-        <p>Le assenze si gestiscono con la rete.</p>
+        <p>{{ collaboratore() ? 'Le indisponibilità' : 'Le assenze' }} si gestiscono con la rete.</p>
       } @else {
         @for (a of assenze(); track a.id) {
           <div class="riga" data-testid="assenza">
             <span
-              >{{ data(a.data) }} · {{ tipi[a.tipo] }} · {{ a.giornataIntera ? 'giornata intera' : formato(a.minuti ?? 0) }}</span
+              >{{ data(a.data) }} · {{ collaboratore() ? indisponibile : tipi[a.tipo] }} · {{ a.giornataIntera ? 'giornata intera' : formato(a.minuti ?? 0) }}</span
             >
             <ion-button size="small" fill="clear" color="danger" (click)="eliminaAssenza(a)">Elimina</ion-button>
           </div>
         }
         @if (!assenze().length) {
-          <p>Nessuna assenza registrata.</p>
+          <p>{{ collaboratore() ? 'Nessuna indisponibilità registrata.' : 'Nessuna assenza registrata.' }}</p>
         }
-        <h3>Nuova assenza</h3>
-        <label for="tipo">Tipo</label>
-        <select id="tipo" [(ngModel)]="tipo" data-testid="assenza-tipo">
-          @for (t of elencoTipi; track t) {
-            <option [value]="t">{{ tipi[t] }}</option>
-          }
-        </select>
+        <h3>{{ collaboratore() ? 'Nuova indisponibilità' : 'Nuova assenza' }}</h3>
+        @if (!collaboratore()) {
+          <label for="tipo">Tipo</label>
+          <select id="tipo" [(ngModel)]="tipo" data-testid="assenza-tipo">
+            @for (t of elencoTipi; track t) {
+              <option [value]="t">{{ tipi[t] }}</option>
+            }
+          </select>
+        }
         <label for="dal">Dal</label>
         <input id="dal" type="date" [(ngModel)]="dal" data-testid="assenza-dal" />
         <label for="al">Al (facoltativo)</label>
         <input id="al" type="date" [(ngModel)]="al" data-testid="assenza-al" />
         <label><input type="checkbox" [(ngModel)]="intera" data-testid="assenza-intera" style="width:auto;min-height:0" /> Giornata intera</label>
         @if (!intera) {
-          <label for="ore">Ore di assenza</label>
+          <label for="ore">{{ collaboratore() ? 'Ore di indisponibilità' : 'Ore di assenza' }}</label>
           <input id="ore" inputmode="decimal" [(ngModel)]="ore" data-testid="assenza-ore" />
         }
-        <ion-button class="ion-margin-top" (click)="creaAssenza()" data-testid="assenza-salva">Registra assenza</ion-button>
+        <ion-button class="ion-margin-top" (click)="creaAssenza()" data-testid="assenza-salva">{{
+          collaboratore() ? 'Registra indisponibilità' : 'Registra assenza'
+        }}</ion-button>
       }
     </ion-content>
   `,
@@ -126,6 +132,7 @@ export class StoricoOfficinaPage implements ViewWillEnter {
   private readonly api = inject(OreService);
   private readonly sync = inject(SincronizzazioneService);
   private readonly toast = inject(ToastController);
+  private readonly azienda = inject(AziendaCorrenteService);
   readonly connessione = inject(ConnessioneService);
 
   readonly giorni = signal<Giorno[]>([]);
@@ -134,6 +141,9 @@ export class StoricoOfficinaPage implements ViewWillEnter {
   readonly formato = formatoMinuti;
   readonly data = dataIt;
   readonly titolo = etichettaCommessaOre;
+  /** Un collaboratore non ha ferie, permessi o malattia: dice solo quando non c'è. */
+  readonly collaboratore = computed(() => !!this.azienda.corrente()?.collaboratore);
+  readonly indisponibile = ETICHETTA_INDISPONIBILE;
   readonly tipi = ETICHETTA_ASSENZA;
   readonly elencoTipi = Object.keys(ETICHETTA_ASSENZA) as TipoAssenza[];
 
@@ -170,17 +180,17 @@ export class StoricoOfficinaPage implements ViewWillEnter {
   async creaAssenza(): Promise<void> {
     this.errore.set('');
     const minuti = this.intera ? null : Math.round(Number(this.ore.replace(',', '.')) * 60);
-    if (!this.intera && !(minuti && minuti > 0)) return void this.errore.set('Indica le ore di assenza');
+    if (!this.intera && !(minuti && minuti > 0)) return void this.errore.set(`Indica le ore di ${this.collaboratore() ? 'indisponibilità' : 'assenza'}`);
     try {
       await this.api.creaAssenza({
         dal: this.dal,
         al: this.al || null,
-        tipo: this.tipo,
+        tipo: this.collaboratore() ? 'Altro' : this.tipo,
         giornataIntera: this.intera,
         minuti,
         note: null,
       });
-      await (await this.toast.create({ message: 'Assenza registrata', duration: 2500, color: 'success', position: 'top' })).present();
+      await (await this.toast.create({ message: this.collaboratore() ? 'Indisponibilità registrata' : 'Assenza registrata', duration: 2500, color: 'success', position: 'top' })).present();
       await this.leggiAssenze();
     } catch (e) {
       this.errore.set(messaggioErroreApi(e));

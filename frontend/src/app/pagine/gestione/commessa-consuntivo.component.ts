@@ -57,6 +57,11 @@ import { Scheda } from '../../shared/scheda';
         @if (d.conPreventivo) {
           su {{ formato(d.minutiPrevisti) }} previste
         }
+        @if (d.minutiACorpo) {
+          <span data-testid="ore-a-corpo"
+            >· di cui {{ formato(d.minutiACorpo) }} a corpo, senza costo orario: il compenso è tra gli altri costi</span
+          >
+        }
         @if (d.residuo > 0) {
           · da fatturare {{ euro(d.residuo) }}
         }

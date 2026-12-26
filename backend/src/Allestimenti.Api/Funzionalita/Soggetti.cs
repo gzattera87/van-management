@@ -117,6 +117,11 @@ public static class SoggettiEndpoints
 
         if (await db.VerificaListinoAsync(req.ListinoId, x.ListinoId, ct) is { } errore) return errore;
 
+        if (x.Fornitore && !req.Fornitore
+            && await db.Dipendenti.Where(d => d.SoggettoId == x.Id).OrderBy(d => d.Cognome).ThenBy(d => d.Nome)
+                .Select(d => d.Nome + " " + d.Cognome).ToListAsync(ct) is { Count: > 0 } collaboratori)
+            return Esiti.Conflitto($"Deve restare fornitore: è collegato a {string.Join(", ", collaboratori)}");
+
         Applica(x, req);
         // Fuori da Applica: l'importazione non ha il listino e non deve toglierlo.
         x.ListinoId = req.ListinoId;

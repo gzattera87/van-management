@@ -7,7 +7,7 @@ import { IonBadge, IonButton, IonContent, IonText } from '@ionic/angular';
 import { messaggioErroreApi } from '../../core/errori';
 import { dataOraIt } from '../../core/formati';
 import { scaricaFile } from '../../core/file';
-import { ETICHETTA_ASSENZA, ETICHETTA_PERIODO, formatoMinuti } from '../../core/ore.service';
+import { ETICHETTA_ASSENZA, ETICHETTA_INDISPONIBILE, ETICHETTA_PERIODO, formatoMinuti } from '../../core/ore.service';
 import { PeriodiService, type Anomalia, type Periodo, type Prospetto } from '../../core/periodi.service';
 import { Scheda } from '../../shared/scheda';
 
@@ -169,6 +169,28 @@ const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'lug
           </tfoot>
         </table>
         <ion-button fill="outline" (click)="scarica()" data-testid="scarica-excel">Scarica l'Excel per il consulente</ion-button>
+        @if (pr.collaboratori.length) {
+          <h2>Collaboratori</h2>
+          <p>A partita IVA: non sono nei totali né nell'Excel per il consulente.</p>
+          <table data-testid="prospetto-collaboratori">
+            <thead>
+              <tr>
+                <th scope="col">Collaboratore</th>
+                <th scope="col" class="num">Lavorate</th>
+                <th scope="col">Indisponibilità</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (d of pr.collaboratori; track d.id) {
+                <tr data-testid="collaboratore-riga">
+                  <td>{{ d.nome }}</td>
+                  <td class="num">{{ ore(d.totali.minutiLavorati) }}</td>
+                  <td>{{ indisponibilita(d.totali) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
       }
     </ion-content>
   `,
@@ -217,6 +239,11 @@ export class OreMesePage extends Scheda implements OnInit {
       .filter((a) => a.minuti)
       .map((a) => `${ETICHETTA_ASSENZA[a.tipo]} ${this.ore(a.minuti)}`)
       .join(' · ');
+  }
+
+  indisponibilita(t: Prospetto['totali']): string {
+    const minuti = t.assenze.reduce((s, a) => s + a.minuti, 0);
+    return minuti ? `${ETICHETTA_INDISPONIBILE} ${this.ore(minuti)}` : '';
   }
 
   avvia = () => this.transizione(() => this.api.avviaVerifica(this.anno(), this.mese()));

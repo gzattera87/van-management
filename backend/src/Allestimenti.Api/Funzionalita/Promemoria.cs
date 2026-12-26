@@ -128,7 +128,8 @@ public static class TestiNotifiche
 public sealed class EsecuzionePromemoria(AllestimentiDbContext db, ServizioNotifiche notifiche, TimeProvider clock)
 {
     /// <summary>
-    /// Nei giorni lavorativi, passato l'orario dell'azienda, ricorda le ore a chi non ha né ore né assenze. Il giorno
+    /// Nei giorni lavorativi, passato l'orario dell'azienda, ricorda le ore a chi non ha né ore né assenze; a un
+    /// collaboratore solo se quel giorno ha un lavoro pianificato. Il giorno
     /// dell'ultimo invio si segna prima di inviare: una seconda esecuzione non ripete.
     /// </summary>
     public async Task<EsecuzionePromemoriaDto> GiornalieroAsync(CancellationToken ct)
@@ -144,6 +145,8 @@ public sealed class EsecuzionePromemoria(AllestimentiDbContext db, ServizioNotif
                             && (d.UltimoPromemoriaIl == null || d.UltimoPromemoriaIl < oggi))
                 .Where(d => !db.RegistrazioniOre.IgnoreQueryFilters().Any(r => r.DipendenteId == d.Id && r.Data == oggi))
                 .Where(d => !db.Assenze.IgnoreQueryFilters().Any(a => a.DipendenteId == d.Id && a.Data == oggi))
+                .Where(d => d.Rapporto != RapportoPersona.Collaboratore
+                    || PianificazioneEndpoints.Previsti(db).IgnoreQueryFilters().Any(l => l.DipendenteId == d.Id && l.Data == oggi))
                 .Select(d => new { d.Id, UtenteId = d.UtenteId!.Value })
                 .ToListAsync(ct);
             foreach (var d in candidati)

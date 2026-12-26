@@ -30,7 +30,7 @@ public record FaseDaPianificareDto(int FaseId, string Fase, int CommessaId, shor
 /// <param name="Assenza">Minuti di assenza; il tipo non esce da qui.</param>
 public record OccupazionePersonaDto(int DipendenteId, int Capienza, int Pianificati, int Assenza);
 public record OccupazioneGiornoDto(DateOnly Data, bool Lavorativo, List<OccupazionePersonaDto> Persone);
-public record PersonaPianificabileDto(int Id, string Nome);
+public record PersonaPianificabileDto(int Id, string Nome, bool Collaboratore);
 public record OccupazioneDto(int PassoMinuti, List<PersonaPianificabileDto> Persone, List<OccupazioneGiornoDto> Giorni);
 
 public record VeicoloPresenteDto(int CommessaId, short Anno, int Numero, string Titolo, string? Veicolo, DateOnly Dal,
@@ -271,6 +271,11 @@ public static class PianificazioneEndpoints
         })];
     }
 
+    /// <summary>I lavori che valgono davvero: quelli di una commessa annullata non si fanno.</summary>
+    internal static IQueryable<LavoroPianificato> Previsti(AllestimentiDbContext db)
+        => db.LavoriPianificati.AsNoTracking().Where(l => db.FasiCommessa.Any(f => f.Id == l.FaseId
+            && db.Commesse.Any(c => c.Id == f.CommessaId && c.Stato != StatoCommessa.Annullata)));
+
     /// <summary>
     /// Per giorno e persona: capienza (ore giornaliere meno le assenze, zero nei giorni non lavorativi) e minuti
     /// pianificati. Persone: chi registra le ore ed è attivo, più chi ha comunque lavori nell'intervallo.
@@ -278,9 +283,8 @@ public static class PianificazioneEndpoints
     internal static async Task<OccupazioneDto> OccupazioneAsync(AllestimentiDbContext db, int aziendaId, DateOnly dal,
         DateOnly al, CancellationToken ct)
     {
-        var lavori = await db.LavoriPianificati.AsNoTracking()
-            .Where(l => l.Data >= dal && l.Data <= al && db.FasiCommessa.Any(f => f.Id == l.FaseId
-                && db.Commesse.Any(c => c.Id == f.CommessaId && c.Stato != StatoCommessa.Annullata)))
+        var lavori = await Previsti(db)
+            .Where(l => l.Data >= dal && l.Data <= al)
             .GroupBy(l => new { l.DipendenteId, l.Data })
             .Select(g => new { g.Key.DipendenteId, g.Key.Data, Minuti = g.Sum(l => l.Minuti) })
             .ToListAsync(ct);
@@ -288,7 +292,7 @@ public static class PianificazioneEndpoints
         var persone = await db.Dipendenti.AsNoTracking()
             .Where(d => d.Attivo && d.RegistraOre || conLavori.Contains(d.Id))
             .OrderBy(d => d.Nome).ThenBy(d => d.Cognome).ThenBy(d => d.Id)
-            .Select(d => new { d.Id, Nome = d.Nome + " " + d.Cognome, d.OreGiornata, Disponibile = d.Attivo && d.RegistraOre })
+            .Select(d => new { d.Id, Nome = d.Nome + " " + d.Cognome, d.OreGiornata, d.Rapporto, Disponibile = d.Attivo && d.RegistraOre })
             .ToListAsync(ct);
         var assenze = (await db.Assenze.AsNoTracking().Where(a => a.Data >= dal && a.Data <= al).ToListAsync(ct))
             .ToLookup(a => (a.DipendenteId, a.Data));
@@ -310,7 +314,8 @@ public static class PianificazioneEndpoints
                 }),
             ]));
         }
-        return new OccupazioneDto(passo, [.. persone.Select(p => new PersonaPianificabileDto(p.Id, p.Nome))], giorni);
+        return new OccupazioneDto(passo, [.. persone.Select(p => new PersonaPianificabileDto(p.Id, p.Nome,
+            p.Rapporto == RapportoPersona.Collaboratore))], giorni);
     }
 
     /// <summary>

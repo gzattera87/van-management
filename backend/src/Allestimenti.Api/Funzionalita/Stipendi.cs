@@ -97,7 +97,7 @@ public static class StipendiEndpoints
             : mese is null or < 1 or > 12 ? Esiti.Campo("mese", "Mese da 1 a 12")
             : null;
 
-    /// <summary>Gli attivi, più chi è stato disattivato ma nel mese ha compensi, ore o assenze.</summary>
+    /// <summary>I dipendenti assunti (mai i collaboratori) attivi, più chi è stato disattivato ma nel mese ha compensi, ore o assenze.</summary>
     private static async Task<StipendiMeseDto> TabellaAsync(AllestimentiDbContext db, int anno, int mese, CancellationToken ct)
     {
         var (dal, al) = PeriodoMensile.Intervallo(anno, mese);
@@ -105,9 +105,9 @@ public static class StipendiEndpoints
             .OrderBy(c => c.Tipo).ToListAsync(ct);
         var conCompensi = compensi.Select(c => c.DipendenteId).Distinct().ToList();
         var dipendenti = await db.Dipendenti.AsNoTracking()
-            .Where(d => d.Attivo || conCompensi.Contains(d.Id)
+            .Where(d => d.Rapporto == RapportoPersona.Dipendente && (d.Attivo || conCompensi.Contains(d.Id)
                 || db.RegistrazioniOre.Any(r => r.DipendenteId == d.Id && r.Data >= dal && r.Data <= al)
-                || db.Assenze.Any(a => a.DipendenteId == d.Id && a.Data >= dal && a.Data <= al))
+                || db.Assenze.Any(a => a.DipendenteId == d.Id && a.Data >= dal && a.Data <= al)))
             .OrderBy(d => d.Cognome).ThenBy(d => d.Nome).ThenBy(d => d.Id)
             .Select(d => new { d.Id, d.Nome, d.Cognome, d.Attivo }).ToListAsync(ct);
         var perDipendente = compensi.ToLookup(c => c.DipendenteId);
@@ -123,6 +123,8 @@ public static class StipendiEndpoints
         var ids = req.Righe.Select(r => r.DipendenteId).Distinct().ToList();
         if (await db.Dipendenti.CountAsync(d => ids.Contains(d.Id), ct) != ids.Count)
             return Esiti.Campo("righe", "Dipendente non trovato");
+        if (await db.Dipendenti.AnyAsync(d => ids.Contains(d.Id) && d.Rapporto == RapportoPersona.Collaboratore, ct))
+            return Esiti.Campo("righe", "Un collaboratore non ha compensi mensili: fattura");
 
         var esistenti = await db.CompensiMensili.Where(c => c.Anno == anno && c.Mese == mese && ids.Contains(c.DipendenteId))
             .ToDictionaryAsync(c => (c.DipendenteId, c.Tipo), ct);
@@ -165,7 +167,10 @@ public static class StipendiEndpoints
     private static async Task<IResult> CostoEffettivoAsync(int id, AllestimentiDbContext db, ContestoRichiesta ctx,
         TimeProvider clock, CancellationToken ct)
     {
-        if (!await db.Dipendenti.AnyAsync(d => d.Id == id, ct)) return Results.NotFound();
+        if (await db.Dipendenti.Where(d => d.Id == id).Select(d => (RapportoPersona?)d.Rapporto).FirstOrDefaultAsync(ct)
+            is not { } rapporto) return Results.NotFound();
+        if (rapporto == RapportoPersona.Collaboratore)
+            return Esiti.Conflitto("Il costo effettivo non si calcola per un collaboratore: la sua tariffa è concordata");
         var oggi = await db.OggiAsync(ctx.AziendaId, clock, ct);
 
         var chiusi = await db.PeriodiMensili.AsNoTracking().Where(p => p.Stato == StatoPeriodo.Chiuso)

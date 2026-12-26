@@ -222,7 +222,8 @@ export class ShellPage {
         voce('/gestione/scadenzario', 'Scadenzario', 'menu-scadenzario');
         if (admin) voce('/gestione/risultati', 'Risultati', 'menu-risultati');
       }
-      if (admin) voce('/gestione/dipendenti', 'Dipendenti', 'menu-dipendenti');
+      if (admin) voce('/gestione/dipendenti', 'Dipendenti e collaboratori', 'menu-dipendenti');
+      if (admin) voce('/gestione/collaboratori', 'Collaboratori', 'menu-collaboratori');
       if (admin) voce('/gestione/ore', 'Ore e mesi', 'menu-ore');
       if (admin) voce('/gestione/stipendi', 'Stipendi', 'menu-stipendi');
       if (this.azienda.gestione()) {

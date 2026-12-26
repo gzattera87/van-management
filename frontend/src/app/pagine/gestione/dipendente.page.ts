@@ -26,7 +26,10 @@ import {
 import { AnagraficheService } from '../../core/anagrafiche.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { dataIt, euro, numero, oggiIso } from '../../core/formati';
-import type { Costo, Dipendente, DipendenteInput, Ruolo } from '../../core/modelli';
+import type { Costo, Dipendente, DipendenteInput, RapportoPersona, Ruolo } from '../../core/modelli';
+import { SoggettiService, type Soggetto } from '../../core/soggetti.service';
+import { CampoRicercaComponent, type Voce } from '../../shared/campo-ricerca/campo-ricerca.component';
+import { CreazioneRapidaSoggettoComponent } from '../../shared/creazione-rapida-soggetto.component';
 import { CostoEffettivoComponent } from './costo-effettivo.component';
 import { InvitoDipendente } from './invito-dipendente';
 
@@ -37,9 +40,11 @@ const NUOVO: DipendenteInput = {
   ruolo: 'Operatore',
   registraOre: true,
   oreGiornata: 8,
+  rapporto: 'Dipendente',
+  soggettoId: null,
 };
 
-/** Scheda di un dipendente: dati, invito e storico del costo orario (solo Amministratore). */
+/** Scheda di un dipendente o collaboratore: dati, invito e storico del costo orario (solo Amministratore). */
 @Component({
   selector: 'app-dipendente',
   imports: [
@@ -63,7 +68,14 @@ const NUOVO: DipendenteInput = {
     IonBadge,
     InvitoDipendente,
     CostoEffettivoComponent,
+    CampoRicercaComponent,
+    CreazioneRapidaSoggettoComponent,
   ],
+  styles: `
+    .fornitore {
+      padding: 8px 16px;
+    }
+  `,
   template: `
     <ion-header>
       <ion-toolbar>
@@ -78,9 +90,46 @@ const NUOVO: DipendenteInput = {
         >
       }
 
-      @if (form(); as f) {
+      @if (nuovoFornitore() !== null) {
+        <app-creazione-rapida-soggetto
+          [testo]="nuovoFornitore()!"
+          (creato)="creato($event)"
+          (annullato)="nuovoFornitore.set(null)"
+        />
+      } @else if (form(); as f) {
         <form (ngSubmit)="salva(f)">
           <ion-list lines="full">
+            <ion-item>
+              <ion-select
+                label="Rapporto"
+                name="rapporto"
+                interface="popover"
+                [ngModel]="f.rapporto"
+                (ngModelChange)="cambiaRapporto($event)"
+                data-testid="campo-rapporto"
+              >
+                <ion-select-option value="Dipendente">Dipendente</ion-select-option>
+                <ion-select-option value="Collaboratore">Collaboratore (partita IVA)</ion-select-option>
+              </ion-select>
+            </ion-item>
+            @if (f.rapporto === 'Collaboratore') {
+              <div class="fornitore" data-testid="campo-fornitore">
+                @if (fornitore(); as s) {
+                  Fornitore che fattura: <strong>{{ s.etichetta }}</strong>
+                  <ion-button fill="clear" size="small" (click)="scegliFornitore(null)" data-testid="cambia-fornitore"
+                    >Cambia</ion-button
+                  >
+                } @else {
+                  <app-campo-ricerca
+                    etichetta="Fornitore che fattura"
+                    nuovo="+ Nuovo fornitore"
+                    [cerca]="cercaFornitore"
+                    (scelta)="scegliFornitore($event)"
+                    (nuovoRichiesto)="nuovoFornitore.set($event)"
+                  />
+                }
+              </div>
+            }
             <ion-item>
               <ion-input
                 label="Nome"
@@ -118,6 +167,7 @@ const NUOVO: DipendenteInput = {
                 name="ruolo"
                 interface="popover"
                 [(ngModel)]="f.ruolo"
+                [disabled]="f.rapporto === 'Collaboratore'"
                 data-testid="campo-ruolo"
               >
                 @for (r of ruoli; track r) {
@@ -173,7 +223,9 @@ const NUOVO: DipendenteInput = {
         }
 
         <ion-list lines="full" class="ion-margin-top" data-testid="costi">
-          <ion-list-header>Costo orario aziendale</ion-list-header>
+          <ion-list-header data-testid="titolo-costi">{{
+            aTariffa() ? 'Tariffa oraria concordata (IVA esclusa)' : 'Costo orario aziendale'
+          }}</ion-list-header>
           @for (c of costi(); track c.id) {
             <ion-item data-testid="costo">
               <ion-label>Dal {{ data(c.dal) }}: {{ importo(c.costoOrario) }}/h</ion-label>
@@ -186,12 +238,16 @@ const NUOVO: DipendenteInput = {
                 color="danger"
                 (click)="eliminaCosto(c)"
                 data-testid="elimina-costo"
-                [attr.aria-label]="'Elimina il costo dal ' + data(c.dal)"
+                [attr.aria-label]="(aTariffa() ? 'Elimina la tariffa dal ' : 'Elimina il costo dal ') + data(c.dal)"
                 >Elimina</ion-button
               >
             </ion-item>
           } @empty {
-            <ion-item><ion-label>Nessun costo registrato</ion-label></ion-item>
+            <ion-item
+              ><ion-label>{{
+                aTariffa() ? 'Nessuna tariffa registrata' : 'Nessun costo registrato'
+              }}</ion-label></ion-item
+            >
           }
         </ion-list>
         <form (ngSubmit)="aggiungiCosto()">
@@ -208,7 +264,7 @@ const NUOVO: DipendenteInput = {
             </ion-item>
             <ion-item>
               <ion-input
-                label="Costo orario (€)"
+                [label]="aTariffa() ? 'Tariffa oraria concordata (€)' : 'Costo orario (€)'"
                 labelPlacement="floating"
                 name="costo"
                 type="number"
@@ -225,35 +281,43 @@ const NUOVO: DipendenteInput = {
               ><p role="alert" data-testid="errore-costo">{{ erroreCosto() }}</p></ion-text
             >
           }
-          <ion-button type="submit" fill="outline" [disabled]="inCorso()" data-testid="aggiungi-costo"
-            >Aggiungi costo</ion-button
-          >
+          <ion-button type="submit" fill="outline" [disabled]="inCorso()" data-testid="aggiungi-costo">{{
+            aTariffa() ? 'Aggiungi tariffa' : 'Aggiungi costo'
+          }}</ion-button>
         </form>
 
-        <app-costo-effettivo [dipendenteId]="d.id" (usato)="ricaricaCosti(d.id)" />
+        @if (!aTariffa()) {
+          <app-costo-effettivo [dipendenteId]="d.id" (usato)="ricaricaCosti(d.id)" />
+        }
       }
     </ion-content>
   `,
 })
 export class DipendentePage implements OnInit {
   private readonly api = inject(AnagraficheService);
+  private readonly soggetti = inject(SoggettiService);
   private readonly router = inject(Router);
   private readonly alert = inject(AlertController);
   private readonly toast = inject(ToastController);
 
-  /** Parametro della rotta; assente per un nuovo dipendente. */
+  /** Parametro della rotta; assente per una persona nuova. */
   readonly id = input<string>();
   readonly ruoli: Ruolo[] = ['Amministratore', 'Ufficio', 'Operatore'];
 
   readonly dipendente = signal<Dipendente | null>(null);
   readonly form = signal<DipendenteInput | null>(null);
+  readonly fornitore = signal<Voce | null>(null);
+  /** Testo da cui creare un fornitore; null = non se ne sta creando uno. */
+  readonly nuovoFornitore = signal<string | null>(null);
+  /** Collaboratore già salvato: il costo orario è la tariffa concordata e non ci sono stipendi. */
+  readonly aTariffa = computed(() => this.dipendente()?.rapporto === 'Collaboratore');
   readonly costi = signal<Costo[]>([]);
   readonly errore = signal('');
   readonly erroreCosto = signal('');
   readonly inCorso = signal(false);
   readonly titolo = computed(() => {
     const d = this.dipendente();
-    return d ? `${d.nome} ${d.cognome}` : 'Nuovo dipendente';
+    return d ? `${d.nome} ${d.cognome}` : 'Nuova persona';
   });
   /** Il costo più recente non successivo a oggi. */
   readonly inVigore = computed(() => this.costi().find((c) => c.dal <= oggiIso())?.id ?? null);
@@ -263,6 +327,9 @@ export class DipendentePage implements OnInit {
 
   readonly data = dataIt;
   readonly importo = euro;
+
+  readonly cercaFornitore = async (q: string): Promise<Voce[]> =>
+    (await this.soggetti.cercaFornitori(q)).map((s) => ({ id: s.id, etichetta: s.nomeCompleto }));
 
   async ngOnInit(): Promise<void> {
     const id = Number(this.id());
@@ -278,12 +345,32 @@ export class DipendentePage implements OnInit {
     }
   }
 
+  /** Un collaboratore lavora solo in officina; un dipendente non ha un fornitore. */
+  cambiaRapporto(rapporto: RapportoPersona): void {
+    this.form.update((f) => f && { ...f, rapporto, ruolo: rapporto === 'Collaboratore' ? 'Operatore' : f.ruolo });
+    if (rapporto === 'Dipendente') this.scegliFornitore(null);
+  }
+
+  scegliFornitore(v: Voce | null): void {
+    this.fornitore.set(v);
+    this.form.update((f) => f && { ...f, soggettoId: v?.id ?? null });
+  }
+
+  creato(s: Soggetto): void {
+    this.nuovoFornitore.set(null);
+    this.scegliFornitore({ id: s.id, etichetta: s.nomeCompleto });
+  }
+
   async salva(f: DipendenteInput): Promise<void> {
+    if (f.rapporto === 'Collaboratore' && !f.soggettoId) {
+      this.errore.set('Scegli il fornitore che fattura il lavoro del collaboratore');
+      return;
+    }
     await this.esegui(this.errore, async () => {
       const esistente = this.dipendente()?.id;
       const d = await this.api.salvaDipendente({ ...f, oreGiornata: numero(f.oreGiornata) ?? 8 }, esistente);
       this.mostra(d);
-      await this.avvisa('Dipendente salvato');
+      await this.avvisa(d.rapporto === 'Collaboratore' ? 'Collaboratore salvato' : 'Dipendente salvato');
       // La scheda appena creata mostra invito e costi.
       if (!esistente) await this.router.navigate(['/gestione/dipendenti', d.id], { replaceUrl: true });
     });
@@ -313,7 +400,7 @@ export class DipendentePage implements OnInit {
     const id = this.dipendente()!.id;
     const costoOrario = numero(this.costo);
     if (!this.dal || costoOrario === null) {
-      this.erroreCosto.set('Indica la data e il costo orario');
+      this.erroreCosto.set(`Indica la data e ${this.aTariffa() ? 'la tariffa oraria' : 'il costo orario'}`);
       return;
     }
     await this.esegui(this.erroreCosto, async () => {
@@ -325,7 +412,14 @@ export class DipendentePage implements OnInit {
 
   async eliminaCosto(c: Costo): Promise<void> {
     const id = this.dipendente()!.id;
-    if (!(await this.conferma(`Eliminare il costo dal ${dataIt(c.dal)}?`, '', 'Elimina'))) return;
+    if (
+      !(await this.conferma(
+        `Eliminare ${this.aTariffa() ? 'la tariffa' : 'il costo'} dal ${dataIt(c.dal)}?`,
+        '',
+        'Elimina',
+      ))
+    )
+      return;
     await this.esegui(this.erroreCosto, async () => {
       await this.api.eliminaCosto(id, c.id);
       await this.caricaCosti(id);
@@ -343,8 +437,9 @@ export class DipendentePage implements OnInit {
 
   private mostra(d: Dipendente): void {
     this.dipendente.set(d);
-    const { nome, cognome, email, ruolo, registraOre, oreGiornata } = d;
-    this.form.set({ nome, cognome, email, ruolo, registraOre, oreGiornata });
+    const { nome, cognome, email, ruolo, registraOre, oreGiornata, rapporto, soggettoId } = d;
+    this.form.set({ nome, cognome, email, ruolo, registraOre, oreGiornata, rapporto, soggettoId });
+    this.fornitore.set(soggettoId ? { id: soggettoId, etichetta: d.soggetto ?? '' } : null);
   }
 
   private async esegui(errore: { set(v: string): void }, azione: () => Promise<void>): Promise<void> {

@@ -11,6 +11,10 @@ public class CostoCommessa : IDiAzienda, IConAudit, IConAutore
     public TipoCostoCommessa Tipo { get; set; }
     public string Descrizione { get; set; } = "";
     public int? FornitoreId { get; set; }
+    /// <summary>
+    /// Valorizzato per il compenso a corpo di un collaboratore: le sue ore su questa commessa non costano altro.
+    /// </summary>
+    public int? CollaboratoreId { get; set; }
     public DateOnly Data { get; set; }
     public decimal Importo { get; set; }
     public string? Riferimento { get; set; }

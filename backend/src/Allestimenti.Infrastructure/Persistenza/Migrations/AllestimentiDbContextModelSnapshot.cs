@@ -1012,6 +1012,9 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                     b.Property<int>("AziendaId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("CollaboratoreId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("CommessaId")
                         .HasColumnType("integer");
 
@@ -1057,12 +1060,17 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
 
                     b.HasIndex("ModificatoDaId");
 
+                    b.HasIndex("AziendaId", "CollaboratoreId")
+                        .HasFilter("\"CollaboratoreId\" IS NOT NULL");
+
                     b.HasIndex("AziendaId", "CommessaId");
 
                     b.HasIndex("AziendaId", "FornitoreId");
 
                     b.ToTable("CostiCommessa", null, t =>
                         {
+                            t.HasCheckConstraint("CK_CostiCommessa_Collaboratore", "\"CollaboratoreId\" IS NULL OR (\"Tipo\" = 1 AND \"FornitoreId\" IS NOT NULL)");
+
                             t.HasCheckConstraint("CK_CostiCommessa_Importo", "\"Importo\" > 0");
 
                             t.HasCheckConstraint("CK_CostiCommessa_Tipo", "\"Tipo\" IN (1, 2, 3)");
@@ -1170,6 +1178,11 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
+                    b.Property<short>("Rapporto")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1);
+
                     b.Property<bool>("RegistraOre")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -1177,6 +1190,9 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
 
                     b.Property<short>("Ruolo")
                         .HasColumnType("smallint");
+
+                    b.Property<int?>("SoggettoId")
+                        .HasColumnType("integer");
 
                     b.Property<string>("TokenCalendario")
                         .HasMaxLength(64)
@@ -1201,13 +1217,19 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                     b.HasIndex("AziendaId", "Email")
                         .IsUnique();
 
+                    b.HasIndex("AziendaId", "SoggettoId");
+
                     b.HasIndex("AziendaId", "UtenteId")
                         .IsUnique()
                         .HasFilter("\"UtenteId\" IS NOT NULL");
 
                     b.ToTable("Dipendenti", t =>
                         {
+                            t.HasCheckConstraint("CK_Dipendenti_Collaboratore", "(\"Rapporto\" = 2) = (\"SoggettoId\" IS NOT NULL) AND (\"Rapporto\" = 1 OR \"Ruolo\" = 2)");
+
                             t.HasCheckConstraint("CK_Dipendenti_OreGiornata", "\"OreGiornata\" > 0 AND \"OreGiornata\" <= 24");
+
+                            t.HasCheckConstraint("CK_Dipendenti_Rapporto", "\"Rapporto\" IN (1, 2)");
                         });
                 });
 
@@ -4384,6 +4406,12 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         .HasForeignKey("ModificatoDaId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Allestimenti.Domain.Entita.Dipendente", null)
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "CollaboratoreId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Allestimenti.Domain.Entita.Commessa", null)
                         .WithMany()
                         .HasForeignKey("AziendaId", "CommessaId")
@@ -4442,7 +4470,15 @@ namespace Allestimenti.Infrastructure.Persistenza.Migrations
                         .HasForeignKey("UtenteId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Allestimenti.Domain.Entita.Soggetto", "Soggetto")
+                        .WithMany()
+                        .HasForeignKey("AziendaId", "SoggettoId")
+                        .HasPrincipalKey("AziendaId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Azienda");
+
+                    b.Navigation("Soggetto");
 
                     b.Navigation("Utente");
                 });

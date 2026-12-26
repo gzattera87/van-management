@@ -114,7 +114,11 @@
         <tbody>
           @for (persona of persone(); track persona.id) {
           <tr>
-            <th scope="row">{{ persona.nome }}</th>
+            <th scope="row" [attr.data-testid]="'persona-' + persona.id">
+              {{ persona.nome }} @if (persona.collaboratore) {
+              <ion-badge color="light">Collaboratore</ion-badge>
+              }
+            </th>
             @for (g of giorni(); track g) {
             <td
               cdkDropList
@@ -188,7 +192,7 @@
         </h3>
         @for (l of nel(g); track l.id) {
         <button type="button" class="voce" (click)="modifica(l)" data-testid="lavoro">
-          <strong>{{ l.dipendenteNome }} · {{ formato(l.minuti) }}</strong>
+          <strong>{{ nomePersona(l.dipendenteId) || l.dipendenteNome }} · {{ formato(l.minuti) }}</strong>
           <span>{{ titolo(l) }} · {{ l.fase }}</span>
           @if (carico(g, l.dipendenteId); as c) {
           <span [class.superata]="c.superata">{{ c.testo }}{{ c.assente ? ' · Assente' : '' }}</span>
