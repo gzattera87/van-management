@@ -23,7 +23,8 @@ const lavorazione = { id: 2, nome: 'Meccanica', tariffaOraria: 45 };
 const aliquote = [{ id: 1, codice: '22', percentuale: 22, predefinita: true, attivo: true }];
 
 /** Backend simulato: tiene l'ultima bozza salvata e calcola i totali come farebbe il server. */
-async function simula(page: Page, salvataggi: Corpo[], conflitto = false) {
+async function simula(page: Page, salvataggi: Corpo[], conflitto = false, stato = 'Bozza') {
+  const invii: object[] = [];
   let corpo: Corpo | null = null;
   let xmin = 1;
   const scheda = () => {
@@ -58,7 +59,7 @@ async function simula(page: Page, salvataggi: Corpo[], conflitto = false) {
       anno: 2027,
       numero: 12,
       revisione: 0,
-      stato: 'Bozza',
+      stato,
       scaduto: false,
       rapido: true,
       soggettoId: 1,
@@ -85,7 +86,8 @@ async function simula(page: Page, salvataggi: Corpo[], conflitto = false) {
       motivoRifiuto: null,
       xmin,
       sezioni,
-      revisioni: [{ id: 9, revisione: 0, stato: 'Bozza' }],
+      revisioni: [{ id: 9, revisione: 0, stato }],
+      invii,
     };
   };
 
@@ -112,7 +114,8 @@ async function simula(page: Page, salvataggi: Corpo[], conflitto = false) {
     }
     // Scegliendo il cliente si legge la sua scheda, per proporne il listino. Un 404 farebbe tornare alla pagina iniziale.
     if (percorso === 'soggetti/1') return r.fulfill({ json: { id: 1, listinoId: null } });
-    if (percorso === 'soggetti/1/veicoli') return r.fulfill({ json: [] });
+    // In ritardo apposta: Invio sull'oggetto deve valere anche se i veicoli non sono ancora arrivati.
+    if (percorso === 'soggetti/1/veicoli') return void setTimeout(() => void r.fulfill({ json: [] }), 1500);
     if (percorso === 'tipi-lavorazione') return pagina([lavorazione]);
     if (percorso === 'aliquote-iva') return pagina(aliquote);
     if (percorso === 'articoli/cerca') {
@@ -150,6 +153,23 @@ async function simula(page: Page, salvataggi: Corpo[], conflitto = false) {
       corpo = inviato;
       xmin++;
       return r.fulfill({ json: scheda() });
+    }
+    if (percorso === 'preventivi/9/email' && req.method() === 'GET') {
+      return r.fulfill({
+        json: {
+          destinatario: 'cliente@test.it',
+          oggetto: 'Preventivo 12/2027 – Pompa',
+          testo: 'Buongiorno',
+          allegato: 'Preventivo 12-2027.pdf',
+          postaConfigurata: true,
+        },
+      });
+    }
+    if (percorso === 'preventivi/9/email') {
+      const email = req.postDataJSON() as { destinatario: string; oggetto: string };
+      const invio = { id: 1, inviatoIl: '2027-03-02T09:00:00Z', ...email, inviatoDa: 'Anna Ufficio' };
+      invii.unshift(invio);
+      return r.fulfill({ json: invio });
     }
     if (percorso === 'preventivi/9') return r.fulfill({ json: scheda() });
     if (percorso === 'preventivi/9/peso') {
@@ -229,4 +249,30 @@ test('Se un’altra persona ha salvato nel frattempo, l’editor propone di rica
   await page.getByTestId('ricarica').click();
   await expect(page.getByTestId('salvataggio')).toHaveAttribute('data-stato', 'salvato');
   expect(salvataggi).toHaveLength(1);
+});
+
+test('Un preventivo inviato si spedisce per email e l’invio compare nello storico', async ({ page }) => {
+  await simula(page, [], false, 'Inviato');
+
+  await page.goto('/gestione/preventivi/9');
+  await page.getByTestId('email').click();
+  await expect(page.getByTestId('email-a')).toHaveValue('cliente@test.it');
+  await expect(page.getByTestId('email-allegato')).toContainText('Preventivo 12-2027.pdf');
+  // Nulla parte senza "Invia".
+  await expect(page.getByTestId('invio')).toHaveCount(0);
+
+  await page.getByTestId('email-oggetto').fill('Il suo preventivo');
+  await page.getByTestId('email-invia').click();
+
+  await expect(page.getByTestId('finestra-email')).toBeHidden();
+  await expect(page.getByTestId('invio')).toContainText('cliente@test.it · Il suo preventivo · Anna Ufficio');
+});
+
+test('Su una bozza non c’è “Scrivi email”', async ({ page }) => {
+  await simula(page, []);
+
+  await page.goto('/gestione/preventivi/9');
+
+  await expect(page.getByTestId('invia')).toBeVisible();
+  await expect(page.getByTestId('email')).toHaveCount(0);
 });

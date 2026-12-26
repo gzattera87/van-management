@@ -14,7 +14,9 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Allestimenti.Api.Funzionalita;
 using Allestimenti.Domain.Entita;
+using Allestimenti.Domain.Posta;
 using Allestimenti.Infrastructure.Persistenza;
+using Allestimenti.Infrastructure.Posta;
 using Testcontainers.PostgreSql;
 
 namespace Allestimenti.Tests;
@@ -50,16 +52,22 @@ public sealed class AppFactory : WebApplicationFactory<Program>
 
     public string CartellaArchivio { get; } = Path.Combine(Path.GetTempPath(), "allestimenti-test-" + Guid.NewGuid().ToString("N"));
 
+    /// <summary>Nessuna email parte davvero: qui si leggono quelle "spedite".</summary>
+    public PostaFinta Posta { get; } = new();
+    public static readonly string ChiavePosta = Convert.ToBase64String(Encoding.UTF8.GetBytes("chiave-di-prova-della-posta-32by"));
+    private readonly bool _senzaChiavePosta;
 
-    private AppFactory(string cs, string? bootstrapEmail, TimeProvider? orologio)
+
+    private AppFactory(string cs, string? bootstrapEmail, TimeProvider? orologio, bool senzaChiavePosta)
     {
-        _connectionString = cs; _bootstrapEmail = bootstrapEmail; _orologio = orologio;
+        _connectionString = cs; _bootstrapEmail = bootstrapEmail; _orologio = orologio; _senzaChiavePosta = senzaChiavePosta;
     }
 
     /// <param name="orologio">Orologio dell'app (es. FakeTimeProvider); null = ora di sistema.</param>
-    public static async Task<AppFactory> CreaAsync(PostgresFixture pg, string? bootstrapEmail = null, TimeProvider? orologio = null)
+    public static async Task<AppFactory> CreaAsync(PostgresFixture pg, string? bootstrapEmail = null, TimeProvider? orologio = null,
+        bool senzaChiavePosta = false)
     {
-        var f = new AppFactory(await pg.NuovoDatabaseAsync(), bootstrapEmail, orologio);
+        var f = new AppFactory(await pg.NuovoDatabaseAsync(), bootstrapEmail, orologio, senzaChiavePosta);
         await using var scope = f.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<AllestimentiDbContext>().Database.MigrateAsync();
         return f;
@@ -83,6 +91,7 @@ public sealed class AppFactory : WebApplicationFactory<Program>
         builder.UseSetting("Cache:TtlSecondi", "0");
         builder.UseSetting("Archivio:Provider", "Locale");
         builder.UseSetting("Archivio:Cartella", CartellaArchivio);
+        builder.UseSetting(CifraturaPosta.Impostazione, _senzaChiavePosta ? "" : ChiavePosta);
         if (_bootstrapEmail is not null) builder.UseSetting("Bootstrap:AdminEmail", _bootstrapEmail);
         builder.ConfigureServices(s =>
         {
@@ -96,6 +105,8 @@ public sealed class AppFactory : WebApplicationFactory<Program>
                     // Con l'orologio finto i token (firmati con l'ora reale) non devono scadere "nel passato".
                     if (_orologio is not null) o.TokenValidationParameters.ValidateLifetime = false;
                 });
+            s.RemoveAll<IInvioPosta>();
+            s.AddSingleton<IInvioPosta>(Posta);
             if (_orologio is not null)
             {
                 s.RemoveAll<TimeProvider>();
@@ -204,4 +215,18 @@ public static class HttpClientExtensions
 {
     public static Task<Allestimenti.Api.Funzionalita.MeDto?> MeAsync(this HttpClient c)
         => c.GetFromJsonAsync<Allestimenti.Api.Funzionalita.MeDto>("/api/v1/me");
+}
+
+public sealed class PostaFinta : IInvioPosta
+{
+    public List<(ServerPosta Server, MessaggioPosta Messaggio)> Spedite { get; } = [];
+    /// <summary>Valorizzato: il server rifiuta con questo messaggio.</summary>
+    public string? Errore { get; set; }
+
+    public Task InviaAsync(ServerPosta server, MessaggioPosta messaggio, CancellationToken ct)
+    {
+        if (Errore is not null) throw new ErroreInvioPosta(Errore);
+        Spedite.Add((server, messaggio));
+        return Task.CompletedTask;
+    }
 }

@@ -64,6 +64,8 @@ public class AllestimentiDbContext(
 
     public DbSet<LavoroPianificato> LavoriPianificati => Set<LavoroPianificato>();
     public DbSet<DispositivoNotifiche> DispositiviNotifiche => Set<DispositivoNotifiche>();
+    public DbSet<ImpostazioniPosta> ImpostazioniPosta => Set<ImpostazioniPosta>();
+    public DbSet<InvioPreventivo> InviiPreventivo => Set<InvioPreventivo>();
 
     /// <summary>Nome della proprietà ombra xmin di <see cref="DistintaBase"/> ("Versione" è la versione della distinta).</summary>
     public const string Revisione = "Revisione";
@@ -1248,6 +1250,37 @@ public class AllestimentiDbContext(
         b.Entity<RigaFattura>().HasOne<Articolo>().WithMany().HasForeignKey(x => x.ArticoloId)
             .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
 
+        // Posta in uscita: al più una per azienda.
+        b.Entity<ImpostazioniPosta>(e =>
+        {
+            e.ToTable("ImpostazioniPosta", t => t.HasCheckConstraint("CK_ImpostazioniPosta_Porta",
+                $"\"Porta\" IN ({string.Join(", ", Domain.Entita.ImpostazioniPosta.PorteAmmesse)})"));
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Provider).HasConversion<short>();
+            e.Property(x => x.Server).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Utente).HasMaxLength(254).IsRequired();
+            e.Property(x => x.PasswordCifrata).IsRequired();
+            e.Property(x => x.Mittente).HasMaxLength(254).IsRequired();
+            e.Property(x => x.NomeMittente).HasMaxLength(120);
+            e.Property(x => x.Ccn).HasMaxLength(254);
+            e.HasOne<Azienda>().WithOne().HasForeignKey<ImpostazioniPosta>(x => x.AziendaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Storico degli invii: riga figlia del preventivo.
+        b.Entity<InvioPreventivo>(e =>
+        {
+            e.ToTable("InviiPreventivo");
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Destinatario).HasMaxLength(254).IsRequired();
+            e.Property(x => x.Oggetto).HasMaxLength(300).IsRequired();
+            e.HasOne<Preventivo>().WithMany().HasForeignKey(x => x.PreventivoId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.CreatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Dipendente>().WithMany().HasForeignKey(x => x.ModificatoDaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.PreventivoId);
+        });
+
         // Audit: timestamptz su ogni tabella; filtro per azienda su ogni IDiAzienda.
         foreach (var et in b.Model.GetEntityTypes())
         {
@@ -1310,6 +1343,9 @@ public class AllestimentiDbContext(
     {
         if (ChangeTracker.Entries<MovimentoMagazzino>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("MovimentiMagazzino: un movimento non si modifica né si elimina, si storna.");
+
+        if (ChangeTracker.Entries<InvioPreventivo>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("InviiPreventivo: un invio registrato non si modifica né si elimina.");
 
         var ora = _clock.GetUtcNow();
         foreach (var entry in ChangeTracker.Entries())

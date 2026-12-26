@@ -6,21 +6,25 @@ import { IonButton, IonText } from '@ionic/angular';
 import { CommesseService, commessaEsistente } from '../../core/commesse.service';
 import { messaggioErroreApi } from '../../core/errori';
 import { scaricaFile } from '../../core/file';
-import { euro, oggiIso } from '../../core/formati';
-import { etichettaNumero, PreventiviService, type Preventivo } from '../../core/preventivi.service';
+import { dataOraIt, euro, oggiIso } from '../../core/formati';
+import { PreventiviService, type InvioPreventivo, type Preventivo } from '../../core/preventivi.service';
 import { Scheda } from '../../shared/scheda';
 
-/** Anteprima e PDF, invio, accettazione, rifiuto, revisione, duplicazione ed eliminazione. */
+import { InvioEmailComponent } from './invio-email.component';
+
+/** Anteprima e PDF, invio, accettazione, rifiuto, revisione, duplicazione, eliminazione e invio per email. */
 @Component({
   selector: 'app-preventivo-azioni',
-  imports: [FormsModule, IonButton, IonText],
+  imports: [FormsModule, IonButton, IonText, InvioEmailComponent],
   template: `
     <div class="azioni">
       <ion-button fill="outline" [disabled]="inCorso()" (click)="pdf()" data-testid="pdf">
         {{ p().stato === 'Bozza' ? 'Anteprima PDF' : 'Scarica PDF' }}
       </ion-button>
       @if (p().stato !== 'Bozza') {
-        <ion-button fill="outline" [href]="email()" data-testid="email">Scrivi email</ion-button>
+        <ion-button fill="outline" [disabled]="inCorso()" (click)="scriviEmail()" data-testid="email">
+          Scrivi email
+        </ion-button>
       }
       @if (p().stato === 'Bozza') {
         <ion-button [disabled]="inCorso()" (click)="invia()" data-testid="invia">Invia</ion-button>
@@ -59,6 +63,24 @@ import { Scheda } from '../../shared/scheda';
       >
     }
 
+    @if (scrive()) {
+      <app-invio-email [preventivoId]="p().id" (inviata)="registrata($event)" (chiusa)="scrive.set(false)" />
+    }
+    @if (p().invii?.length) {
+      <section data-testid="invii">
+        <h2>Invii per email</h2>
+        <ul>
+          @for (i of p().invii; track i.id) {
+            <li data-testid="invio">
+              {{ dataOra(i.inviatoIl) }} a {{ i.destinatario }} · {{ i.oggetto }}
+              @if (i.inviatoDa) {
+                · {{ i.inviatoDa }}
+              }
+            </li>
+          }
+        </ul>
+      </section>
+    }
     @if (pannello() === 'accetta') {
       <form class="pannello" (ngSubmit)="accetta()" data-testid="pannello-accetta">
         <label>
@@ -121,6 +143,9 @@ import { Scheda } from '../../shared/scheda';
       padding: 12px;
       max-width: 520px;
     }
+    h2 {
+      font-size: 1rem;
+    }
     label {
       display: flex;
       flex-direction: column;
@@ -153,17 +178,14 @@ export class PreventivoAzioniComponent extends Scheda {
   confermaScaduto = false;
   motivo = '';
   readonly euro = euro;
+  readonly dataOra = dataOraIt;
+  /** La finestra di invio è aperta. */
+  readonly scrive = signal(false);
 
   readonly accettabile = computed(
     () => this.p().stato === 'Inviato' || (this.p().stato === 'Bozza' && this.p().rapido),
   );
   readonly opzioni = computed(() => this.p().sezioni.filter((s) => s.facoltativa));
-  readonly email = computed(() => {
-    const p = this.p();
-    const oggetto = `Preventivo ${etichettaNumero(p)} – ${p.oggetto}`;
-    const corpo = `Buongiorno,\n\nin allegato il preventivo ${etichettaNumero(p)} per: ${p.oggetto}.\n\nCordiali saluti`;
-    return `mailto:${p.soggettoEmail ?? ''}?subject=${encodeURIComponent(oggetto)}&body=${encodeURIComponent(corpo)}`;
-  });
 
   apri(quale: 'accetta' | 'rifiuta'): void {
     this.scelte.set(
@@ -194,6 +216,12 @@ export class PreventivoAzioniComponent extends Scheda {
     await this.esegui(azione);
   }
 
+  async scriviEmail(): Promise<void> {
+    await this.fai(async () => this.scrive.set(true));
+  }
+  registrata(invio: InvioPreventivo): void {
+    this.aggiornato.emit({ ...this.p(), invii: [invio, ...(this.p().invii ?? [])] });
+  }
   async pdf(): Promise<void> {
     // La finestra si apre subito, finché il browser la lega al tocco: l'indirizzo firmato arriva dopo.
     const finestra = this.p().stato === 'Bozza' ? null : window.open('', '_blank');
@@ -211,7 +239,7 @@ export class PreventivoAzioniComponent extends Scheda {
     if (!(await this.conferma('Dopo l’invio il preventivo non si modifica più. Procedere?', 'Invia'))) return;
     await this.fai(async () => {
       this.aggiornato.emit(await this.api.invia(this.p().id, this.p().xmin));
-      await this.avvisa('Preventivo inviato: scarica il PDF e spediscilo al cliente');
+      await this.avvisa('Preventivo inviato: per spedirlo al cliente usa “Scrivi email”');
     });
   }
 

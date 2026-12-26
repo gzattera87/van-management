@@ -45,7 +45,8 @@ public record PreventivoDto(int Id, short Anno, int Numero, short Revisione, Sta
     string? Note, string? NoteInterne, decimal Imponibile, decimal Iva, decimal Totale, decimal CostoTotale,
     decimal Margine, bool CostoParziale, List<RiepilogoIva> Riepilogo, DateTimeOffset? InviatoIl, DateOnly? DecisoIl,
     string? MotivoRifiuto, uint Xmin, List<SezionePreventivoDto> Sezioni, List<RevisioneDto> Revisioni,
-    int? CommessaId = null, string? Commessa = null, int? ListinoId = null, string? Listino = null);
+    int? CommessaId = null, string? Commessa = null, int? ListinoId = null, string? Listino = null,
+    List<InvioPreventivoDto>? Invii = null);
 
 public record PreventivoElencoDto(int Id, short Anno, int Numero, short Revisione, StatoPreventivo Stato, bool Scaduto,
     bool Rapido, DateOnly Data, DateOnly ValidoFino, int SoggettoId, string Soggetto, string? Veicolo, string Oggetto,

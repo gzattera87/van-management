@@ -28,6 +28,7 @@ import type { Impostazioni, StatoBackup } from '../../core/modelli';
 import { ridimensionaLogo } from '../../core/ridimensiona-logo';
 import { SessioneService } from '../../core/sessione.service';
 import { LogoAziendaComponent } from '../shell/logo-azienda.component';
+import { ImpostazioniPostaComponent } from './impostazioni-posta.component';
 
 type CampoTesto =
   | 'ragioneSociale'
@@ -96,6 +97,7 @@ const SEZIONI: { titolo: string; campi: Campo[] }[] = [
     IonText,
     IonNote,
     LogoAziendaComponent,
+    ImpostazioniPostaComponent,
   ],
   template: ` <ion-content class="ion-padding">
     <h1>Impostazioni</h1>
@@ -383,6 +385,9 @@ const SEZIONI: { titolo: string; campi: Campo[] }[] = [
       >
         Salva la numerazione
       </ion-button>
+    }
+    @if (form()) {
+      <app-impostazioni-posta />
     }
     @if (!form() && errore()) {
       <ion-text color="danger"

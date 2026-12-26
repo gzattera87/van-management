@@ -396,7 +396,7 @@ public static partial class PreventiviEndpoints
                     ])),
             ],
             revisioni, x.CommessaId, commessa is null ? null : $"{commessa.Numero}/{commessa.Anno}",
-            x.ListinoId, await db.NomeListinoAsync(x.ListinoId, ct));
+            x.ListinoId, await db.NomeListinoAsync(x.ListinoId, ct), await InviiAsync(db, id, ct));
     }
 
     private static void Ordina(List<SezionePreventivo> sezioni)

@@ -260,6 +260,8 @@ test('Listino, cliente, preventivo, commessa e saldo con gli stessi prezzi; fatt
   await page.getByTestId('crea').click();
   await expect(page).toHaveURL(/\/gestione\/preventivi\/9$/);
   expect(inviati['preventivo'].listinoId).toBe(1);
+  // L'editor porta il cursore sulla riga nuova poco dopo l'apertura: scrivendo prima, l'elenco si chiude.
+  await expect(page.getByTestId('nuova-riga').locator('input')).toBeFocused();
   await page.getByTestId('nuova-riga').locator('input').fill('pom');
   await expect(page.getByTestId('voce').first()).toContainText('70,00');
   await page.getByTestId('voce').first().click();
