@@ -1,0 +1,68 @@
+{
+    // Use IntelliSense to learn about possible attributes.
+    // Hover to view descriptions of existing attributes.
+    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "compounds": [
+        {
+            "name": "Allestimenti (API + frontend)",
+            // Browser normale: Google rifiuta l'accesso nelle finestre aperte dal debugger.
+            "configurations": ["C#: Allestimenti.Api [http]"],
+            "preLaunchTask": "frontend: apri nel browser",
+            "presentation": { "group": "0", "order": 1 }
+        }
+    ],
+    "configurations": [
+
+        {
+            "name": "Frontend (Chrome)",
+            "type": "chrome",
+            "request": "launch",
+            "url": "http://localhost:4200",
+            "webRoot": "${workspaceFolder}/frontend",
+            "preLaunchTask": "frontend: npm start"
+        },
+        {
+            "name": "C#: Launch Startup Project",
+            "type": "dotnet",
+            "request": "launch",
+            "__csdevkitLaunchStartupProject": true
+        },
+        {
+            "name": "C#: Allestimenti.Api [Default Configuration]",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "D:\\sviluppo\\gestionale mattia\\van-management\\backend\\src\\Allestimenti.Api\\Allestimenti.Api.csproj"
+        },
+        {
+            "name": "C#: Allestimenti.Api [http]",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "D:\\sviluppo\\gestionale mattia\\van-management\\backend\\src\\Allestimenti.Api\\Allestimenti.Api.csproj",
+            "launchProfileName": "http",
+            "launchConfigurationId": "http"
+        },
+        {
+            "name": "C#: Allestimenti.Api [https]",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "D:\\sviluppo\\gestionale mattia\\van-management\\backend\\src\\Allestimenti.Api\\Allestimenti.Api.csproj",
+            "launchProfileName": "https",
+            "launchConfigurationId": "https"
+        },
+        {
+            "name": "C#: Allestimenti.Tests",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "D:\\sviluppo\\gestionale mattia\\van-management\\backend\\tests\\Allestimenti.Tests\\Allestimenti.Tests.csproj",
+            "launchProfileName": "Allestimenti.Tests",
+            "launchConfigurationId": "Allestimenti.Tests"
+        },
+        {
+            "name": "C#: Debug Active File",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "${file}"
+        }
+    ]
+}
