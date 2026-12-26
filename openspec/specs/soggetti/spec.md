@@ -92,3 +92,14 @@ Amministratore e Ufficio MUST poter indicare su un cliente o potenziale un listi
 #### Scenario: Operatore
 - **WHEN** un Operatore salva un soggetto
 - **THEN** il sistema risponde 403
+
+### Requirement: Fornitore di un collaboratore
+Un soggetto collegato a un collaboratore MUST restare fornitore e MUST NOT essere cancellato.
+
+#### Scenario: Eliminazione
+- **WHEN** si elimina un fornitore collegato a un collaboratore
+- **THEN** il soggetto è disattivato e il collegamento resta
+
+#### Scenario: Ruolo di fornitore tolto
+- **WHEN** si toglie il ruolo di fornitore a un soggetto collegato a un collaboratore
+- **THEN** il sistema risponde 409 con il nome del collaboratore

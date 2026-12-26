@@ -8,6 +8,7 @@ Confronto tra costi previsti ed effettivi di una commessa, margine, costi estern
 
 ### Requirement: Costi esterni
 Amministratore e Ufficio MUST poter registrare sulla commessa lavorazioni di terzi, acquisti diretti e altri costi, al netto dell'IVA.
+Una lavorazione di terzi SHALL poter essere il compenso a corpo di un collaboratore: il fornitore è quello a cui è collegato.
 
 #### Scenario: Verniciatura esterna
 - **WHEN** l'Ufficio registra 450,00 € per la verniciatura di un fornitore
@@ -16,6 +17,22 @@ Amministratore e Ufficio MUST poter registrare sulla commessa lavorazioni di ter
 #### Scenario: Fornitore di un'altra azienda
 - **WHEN** si indica un fornitore di un'altra azienda
 - **THEN** il sistema risponde 400
+
+#### Scenario: Compenso a corpo
+- **WHEN** l'Ufficio registra 600,00 € come compenso a corpo di Paolo, collaboratore
+- **THEN** il costo riporta Paolo e il fornitore a cui è collegato
+
+#### Scenario: Persona non valida
+- **WHEN** si registra un compenso a corpo per un dipendente assunto o per una persona di un'altra azienda
+- **THEN** il sistema risponde 400 sul campo `collaboratoreId`
+
+#### Scenario: Tipo di costo non adatto
+- **WHEN** si indica un collaboratore su un acquisto diretto o su un altro costo
+- **THEN** il sistema risponde 400 sul campo `collaboratoreId`
+
+#### Scenario: Operatore
+- **WHEN** un Operatore, anche collaboratore, chiede i costi esterni di una commessa
+- **THEN** il sistema risponde 403 e non riceve importi
 
 ### Requirement: Confronto tra previsto ed effettivo
 Il sistema SHALL confrontare per manodopera, materiali e altri costi il budget con i valori effettivi e calcolare il margine di commessa.
@@ -55,6 +72,7 @@ indicata come stima.
 
 ### Requirement: Fattura a consuntivo
 Per un Intervento senza preventivo il sistema SHALL proporre una bozza di fattura con materiali prelevati al prezzo del listino della commessa (o al prezzo base), ore alla tariffa della lavorazione e costi esterni con il ricarico indicato.
+Le ore comprese in un compenso a corpo MUST NOT generare righe: al loro posto c'è il costo esterno.
 
 #### Scenario: Piccola manutenzione
 - **GIVEN** un Intervento con una pompa a prezzo base 95,00 € e 90 minuti a 42,00 €/h
@@ -81,6 +99,11 @@ Per un Intervento senza preventivo il sistema SHALL proporre una bozza di fattur
 #### Scenario: Operatore
 - **WHEN** un Operatore chiede la fattura a consuntivo
 - **THEN** il sistema risponde 403 e non riceve importi
+
+#### Scenario: Ore a corpo
+- **GIVEN** un Intervento con 600 minuti di Paolo e un suo compenso a corpo di 600,00 €
+- **WHEN** l'Ufficio chiede la fattura a consuntivo con ricarico del 10%
+- **THEN** la bozza ha una riga da 660,00 € e nessuna riga per quelle ore
 
 ### Requirement: Chiusura del consuntivo
 L'Amministratore MUST poter chiudere il consuntivo di una commessa consegnata, congelandone i valori. Dopo la chiusura ore, prelievi e costi

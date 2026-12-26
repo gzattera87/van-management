@@ -7,7 +7,7 @@ Compensi mensili comunicati dal consulente, stato dei pagamenti e costo orario e
 ## Requirements
 
 ### Requirement: Compensi del mese
-L'Amministratore MUST poter registrare per ogni dipendente e mese netto, lordo, costo azienda e data di pagamento, anche per le mensilità aggiuntive.
+L'Amministratore MUST poter registrare per ogni dipendente e mese netto, lordo, costo azienda e data di pagamento, anche per le mensilità aggiuntive. I collaboratori MUST essere esclusi.
 
 #### Scenario: Tabella del mese
 - **WHEN** l'Amministratore apre marzo 2027
@@ -28,6 +28,18 @@ L'Amministratore MUST poter registrare per ogni dipendente e mese netto, lordo, 
 #### Scenario: Dipendente di un'altra azienda
 - **WHEN** si registra un compenso per un dipendente di un'altra azienda
 - **THEN** il sistema risponde 400
+
+#### Scenario: Collaboratori esclusi
+- **WHEN** l'Amministratore apre un mese in cui Paolo, collaboratore, ha registrato ore
+- **THEN** la tabella non contiene Paolo
+
+#### Scenario: Compenso per un collaboratore
+- **WHEN** si registra un compenso mensile per un collaboratore
+- **THEN** il sistema risponde 400
+
+#### Scenario: Costo orario effettivo di un collaboratore
+- **WHEN** si chiede il costo orario effettivo di un collaboratore
+- **THEN** il sistema risponde 409, perché la sua tariffa è concordata
 
 ### Requirement: Riservatezza dei compensi
 I compensi MUST essere accessibili solo all'Amministratore, e nessun'altra vista SHALL rivelarne l'esistenza o il totale.
